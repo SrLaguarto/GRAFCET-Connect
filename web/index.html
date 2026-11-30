@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GRAFCET Connect | Simulador de Diagramas GRAFCET, Modbus TCP y Factory I/O</title>
+  <meta name="description"
+        content="Simulador de diagramas GRAFCET (IEC 60848) gratis y open source. Conecta en tiempo real con Factory I/O (Web Server) y otros simuladores vía Modbus TCP.">
+  <link rel="canonical" href="https://grafcetconnect.com/">
+  <link rel="alternate" hreflang="es" href="https://grafcetconnect.com/">
+  <link rel="alternate" hreflang="x-default" href="https://grafcetconnect.com/">
+  <!-- Al publicar la traducción, añade aquí hreflang="en" con href="https://grafcetconnect.com/en/". -->
+  <meta property="og:title" content="GRAFCET Connect | Simulador de Diagramas GRAFCET, Modbus TCP y Factory I/O">
+  <meta property="og:description"
+        content="Simulador de diagramas GRAFCET (IEC 60848) gratis y open source. Conecta en tiempo real con Factory I/O (Web Server) y otros simuladores vía Modbus TCP.">
+  <meta property="og:url" content="https://grafcetconnect.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="es_ES">
+  <meta property="og:image" content="https://grafcetconnect.com/img/captura.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Ejemplo Marcha y paro en simulación, con la etapa 1 y la salida motor activas.">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="./estilos.css">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "GRAFCET Connect",
+      "description": "Simulador de diagramas GRAFCET (IEC 60848) gratis y open source. Conecta en tiempo real con Factory I/O (Web Server) y otros simuladores vía Modbus TCP.",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Windows 10, Windows 11",
+      "offers": {
+        "@type": "Offer",
+        "price": 0,
+        "priceCurrency": "EUR"
+      },
+      "license": "https://github.com/SrLaguarto/GRAFCET-Connect/blob/main/LICENSE",
+      "url": "https://grafcetconnect.com/",
+      "downloadUrl": "https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe",
+      "softwareVersion": "1.2.0",
+      "author": {
+        "@type": "Person",
+        "name": "SrLaguarto",
+        "url": "https://github.com/SrLaguarto"
+      }
+    }
+  </script>
+</head>
+<body>
+  <a class="salto" href="#contenido">Saltar al contenido</a>
+  <header class="cabecera">
+    <div class="contenedor fila-cabecera">
+      <a class="marca" href="./">
+        GRAFCET Connect
+      </a>
+      <nav aria-label="Navegación principal">
+        <a href="#caracteristicas">Características</a>
+        <a href="#conexion">Conexión</a>
+        <a href="#descarga">Descarga</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="contenido" tabindex="-1">
+    <section class="portada" aria-labelledby="titulo">
+      <div class="contenedor dos-columnas">
+        <div>
+          <h1 id="titulo">Editor y simulador de diagramas <span>GRAFCET</span></h1>
+          <p class="entradilla">
+            Dibuja secuencias de automatización, simúlalas en tiempo real y conéctalas a un simulador de procesos.
+            Gratis, de código abierto y basado en IEC 60848.
+          </p>
+          <div class="enlaces">
+            <a class="boton"
+               href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe">
+              Descargar para Windows
+            </a>
+            <a href="https://github.com/SrLaguarto/GRAFCET-Connect">Ver en GitHub</a>
+          </div>
+          <p class="nota">Windows 10 y 11 de 64 bits</p>
+        </div>
+        <figure class="captura">
+          <img src="./img/captura_aula_marcha.png" width="1600" height="900"
+               alt="Etapa 1 resaltada en el diagrama y salida motor a 1 en la consola de simulación.">
+          <figcaption>Ejemplo «Marcha y paro» durante la simulación</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section class="contenedor intro">
+      <h2>Qué es GRAFCET Connect</h2>
+      <p>Es una aplicación para aprender, enseñar y practicar automatización. Guarda el dibujo, los planos y la configuración de entradas y salidas en un único proyecto <code>.grafnet</code>.</p>
+    </section>
+
+    <section id="caracteristicas" class="contenedor bloque">
+      <h2>Características</h2>
+      <div class="tarjetas">
+        <section class="tarjeta">
+          <h3>Editor GRAFCET</h3>
+          <p>Arrastra etapas, transiciones y acciones desde la barra de favoritos. Define condiciones con bloques o escríbelas a mano.</p>
+        </section>
+        <section class="tarjeta">
+          <h3>Simulación en tiempo real</h3>
+          <p>Prueba las entradas desde el panel lateral y sigue las etapas activas, los temporizadores y la traza.</p>
+        </section>
+        <section class="tarjeta">
+          <h3>Planos con cajetín</h3>
+          <p>Coloca diagramas y textos en hojas de A5 a A0. Usa una plantilla de lámina y exporta los planos en PDF o SVG.</p>
+        </section>
+      </div>
+      <div class="dos-columnas capturas-caracteristicas">
+        <figure class="captura">
+          <img src="./img/captura_aula_simultaneidad.png" width="1600" height="900" loading="lazy"
+               alt="Barra de favoritos del editor y diagrama completo de simultaneidad con dos ramas en paralelo.">
+          <figcaption>Ejemplo «Simultaneidad» en edición</figcaption>
+        </figure>
+        <figure class="captura">
+          <img src="./img/captura_planos.png" width="1600" height="900" loading="lazy"
+               alt="Diagrama de simultaneidad centrado en una hoja A4 con cajetín en la pestaña Planos.">
+          <figcaption>Hoja A4 en la pestaña Planos</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="conexion" class="conexion bloque">
+      <div class="contenedor dos-columnas">
+        <div>
+          <h2>Conexión con simuladores de procesos</h2>
+          <dl>
+            <dt>Modbus TCP</dt>
+            <dd>Configura el servidor y asigna tus variables a canales digitales o numéricos.</dd>
+            <dt>Conexión directa con Factory I/O</dt>
+            <dd>Activa su Web Server y usa «Traer E/S» para importar las señales de la escena.</dd>
+          </dl>
+          <p class="nota">Requisitos para la conexión por Web Server: Factory I/O 2.5.2 o superior (Ultimate Edition) con el servidor activado (<code>app.web_server = True</code>). Para otras versiones, ediciones o simuladores de procesos, usa la conexión Modbus TCP.</p>
+          <p class="nota">Usa una sola vía de conexión a la vez.</p>
+        </div>
+        <figure class="captura">
+          <img src="./img/captura_es.png" width="1600" height="900" loading="lazy"
+               alt="Asignación de E/S externas con tres sensores y dos actuadores vinculados a canales digitales.">
+          <figcaption>Mapa de E/S Modbus TCP</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="descarga" class="contenedor bloque">
+      <div class="panel-descarga">
+        <div>
+          <h2>Descarga GRAFCET Connect</h2>
+          <p>Abre uno de los ejemplos editables o empieza un proyecto propio.</p>
+          <div class="enlaces">
+            <a class="boton"
+               href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe">
+              Descargar instalador
+            </a>
+            <a href="https://github.com/SrLaguarto/GRAFCET-Connect/releases">Ver versiones en Releases</a>
+            <a href="https://github.com/SrLaguarto/GRAFCET-Connect">Ver código fuente</a>
+          </div>
+        </div>
+        <div class="datos">
+          <section>
+            <h2>Requisitos</h2>
+            <p>Windows 10 o Windows 11 de 64 bits</p>
+          </section>
+          <section>
+            <h2>Licencia</h2>
+            <p><a href="https://github.com/SrLaguarto/GRAFCET-Connect/blob/main/LICENSE">GPL-3.0</a></p>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <section class="contenedor ayuda">
+      <h2>Comunicar un fallo</h2>
+      <p>Abre una incidencia en GitHub e indica la versión y los pasos para reproducir el fallo.</p>
+      <a href="https://github.com/SrLaguarto/GRAFCET-Connect/issues">Ir a Issues</a>
+    </section>
+  </main>
+
+  <footer class="pie">
+    <div class="contenedor">
+      <p><strong>GRAFCET Connect</strong> · <a href="https://github.com/SrLaguarto/GRAFCET-Connect/blob/main/LICENSE">GPL-3.0</a></p>
+      <p>Factory I/O es una marca registrada de Real Games. GRAFCET Connect es un proyecto independiente de código abierto y no está afiliado, patrocinado ni respaldado oficialmente por Real Games.</p>
+    </div>
+  </footer>
+</body>
+</html>
