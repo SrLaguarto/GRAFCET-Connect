@@ -1,0 +1,36 @@
+{
+  "host": "192.168.1.133",
+  "puerto": 502,
+  "unidad": 1,
+  "periodo_ms": 50,
+  "timeout_ms": 500,
+  "modelo": "prueba-factoryio-digital",
+  "senales": [
+    {
+      "variable": "Q00",
+      "area": "coil",
+      "direccion": 0,
+      "formato": "BOOL",
+      "escala": "1"
+    }
+  ],
+  "canales": {
+    "discrete": {
+      "offset": 0,
+      "cantidad": 16
+    },
+    "coil": {
+      "offset": 0,
+      "cantidad": 16
+    },
+    "input-register": {
+      "offset": 0,
+      "cantidad": 4
+    },
+    "holding": {
+      "offset": 0,
+      "cantidad": 4
+    }
+  },
+  "version": 1
+}

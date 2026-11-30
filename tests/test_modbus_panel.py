@@ -273,7 +273,7 @@ class PanelTests(unittest.TestCase):
                 # El ensayo edita el mapa: usar una copia aislada, nunca el ejemplo del repositorio.
                 import json
                 import shutil
-                origen = Path(__file__).resolve().parents[1] / "pruebas_manuales" / "factoryio_digital"
+                origen = Path(__file__).resolve().parent / "fixtures" / "prueba_modbus_digital"
                 copia = Path(tmp) / "prueba"
                 shutil.copytree(origen, copia)
                 ruta_mapa = copia / "conexion-factoryio.json"

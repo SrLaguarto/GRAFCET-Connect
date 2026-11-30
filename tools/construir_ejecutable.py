@@ -111,7 +111,7 @@ def _construir(fuentes, clave, motor) -> int:
     sys.path.insert(0,str(ROOT))
     from grafcet.contenedor import empaquetar,guardar_atomico
     from escritorio.sello import CLAVE as CLAVE_DESARROLLO
-    guardar_atomico(dist/"Prueba-Modbus.grafnet",empaquetar(ROOT/"pruebas_manuales"/"factoryio_digital",clave if clave is not None else CLAVE_DESARROLLO))
+    guardar_atomico(dist/"Prueba-Modbus.grafnet",empaquetar(ROOT/"tests"/"fixtures"/"prueba_modbus_digital",clave if clave is not None else CLAVE_DESARROLLO))
     shutil.copy(ROOT / "docs" / "PRIMERA_CONEXION_MODBUS.md", dist / "PRIMERA_CONEXION_MODBUS.md")
     _copiar_licencias(dist / "licencias")
     # Un build correcto no basta: comprobar la carga de Qt y el dibujo en el EXE.
