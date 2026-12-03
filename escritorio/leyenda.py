@@ -12,14 +12,15 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QGraphicsScene, QHBoxLayout, QLabel, QScrollArea,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QFrame, QGraphicsScene, QHBoxLayout, QLabel, QSizePolicy, QWidget
 
 from grafcet.builder import M
 from grafcet.view import Vista
 
 from . import estilo
 from .diagrama import COL, SX, dibujar
+from .dialogo_base import DialogoBase
+from .estilo_dialogos import ajustar_dialogo_al_contenido
 
 ESCALA = 0.9  # tamaño de las miniaturas respecto al dibujo
 ANCHO_MINIATURA = 190  # columna de las imágenes: todas centradas en el mismo ancho
@@ -240,17 +241,17 @@ SECCIONES: tuple[tuple[str, tuple[Entrada, ...]], ...] = (
                 "grafcet. {*} es la actual, {INIT} la inicial y { } la vacía.", _orden_forzado),
     )),
     ("Temporizadores", (
-        Entrada("Temporizador contando", "Sobre la duración («3 s») aparece el tiempo que lleva contado.",
+        Entrada("Temporizador contando", "Sobre la duración («3 s») aparece el tiempo que lleva contado en una cápsula azul.",
                 _temporizador_contando),
-        Entrada("Temporizador vencido", "Cuando se cumple el tiempo sale «3 s ✓».", _temporizador_vencido),
+        Entrada("Temporizador vencido", "Cuando se cumple el tiempo la cápsula muestra «3,00 s ✓».", _temporizador_vencido),
     )),
     ("Ratón y teclado", (
-        Entrada("Ver el estado", "Pase el ratón por una etapa o una transición para ver su estado."),
+        Entrada("Ver el estado", "Pasa el ratón por una etapa o una transición para ver su estado."),
         Entrada("Acercar y alejar", "Ctrl + rueda del ratón o el pellizco del panel táctil hacen zoom "
                 "alrededor del puntero. La rueda sola desplaza el dibujo arriba y abajo; Mayús + rueda, en horizontal; con dos dedos del panel táctil, en los dos ejes. "
                 "También se mueve arrastrándolo con el botón central."),
         Entrada("Encajar el dibujo", "«Centrar todo» (Ctrl+0) lo encaja entero; al simular, el doble clic también."),
-        Entrada("Editar", "Doble clic en un elemento abre sus opciones abajo. Supr borra; Ctrl+Z y Ctrl+Y "
+        Entrada("Editar", "Doble clic abre Propiedades. Supr elimina directamente. Ctrl+Z y Ctrl+Y "
                 "deshacen y rehacen."),
     )),
 )
@@ -293,48 +294,61 @@ def dibujo(entrada: Entrada) -> QPixmap | None:
 def _fila(entrada: Entrada) -> QWidget:
     fila = QWidget()
     lay = QHBoxLayout(fila)
-    lay.setContentsMargins(0, 4, 0, 4)
+    lay.setContentsMargins(0, estilo.E1, 0, estilo.E1)
+    lay.setSpacing(estilo.E3)
     imagen = QLabel()
     imagen.setFixedWidth(ANCHO_MINIATURA)
     imagen.setAlignment(Qt.AlignmentFlag.AlignCenter)
     pm = dibujo(entrada)
     if pm is not None:
         imagen.setPixmap(pm)
-        imagen.setStyleSheet(f"background: {COL['panel']}; border: 1px solid {estilo.BORDE}; border-radius: {estilo.R_S}px")
+        imagen.setStyleSheet(
+            f"background:{COL['panel']}; border:1px solid {estilo.BORDE}; border-radius:{estilo.R_S}px;"
+        )
     lay.addWidget(imagen, 0, Qt.AlignmentFlag.AlignTop)
     texto = QLabel(f"<b>{entrada.titulo}</b><br>{entrada.frase}")
     texto.setWordWrap(True)
     texto.setTextFormat(Qt.TextFormat.RichText)
+    texto.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
     lay.addWidget(texto, 1)
     return fila
 
 
 def _seccion(titulo: str, entradas: tuple[Entrada, ...]) -> list[QWidget]:
-    cabecera = QLabel(f"<h3>{titulo}</h3>")
+    cabecera = QLabel(titulo)
+    cabecera.setStyleSheet(
+        f"font-family:{estilo.FAMILIA_TITULO}; font-size:{estilo.T_SECCION}px; "
+        f"font-weight:700; color:{estilo.TINTA}; padding-top:{estilo.E2}px;"
+    )
     raya = QFrame()
-    raya.setFrameShape(QFrame.Shape.HLine)
-    raya.setFrameShadow(QFrame.Shadow.Sunken)
+    raya.setFixedHeight(1)
+    raya.setStyleSheet(f"background:{estilo.BORDE}; border:0;")
     return [cabecera, raya, *(_fila(e) for e in entradas)]
 
 
-class Leyenda(QDialog):
+class Leyenda(DialogoBase):
     """La ventana de la leyenda: no modal, desplazable, con una sección por tema."""
 
+    ANCHO_PREFERIDO = 720
+    ALTO_MAXIMO_DESEADO = 10000
+
     def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle("Leyenda del dibujo")
-        self.resize(760, 620)
-        self.setMinimumWidth(520)
-        contenido = QWidget()
-        lay = QVBoxLayout(contenido)
+        super().__init__(
+            parent,
+            titulo="Leyenda del dibujo",
+            solo_cerrar=True,
+            mostrar_cerrar_cabecera=True,
+            margen_contenido=(estilo.E4, estilo.E3, estilo.E4, estilo.E4),
+            espaciado=estilo.E2,
+        )
+        self.zona = self.area_scroll
         for titulo, entradas in SECCIONES:
             for w in _seccion(titulo, entradas):
-                lay.addWidget(w)
-        lay.addStretch(1)
-        self.zona = QScrollArea()
-        self.zona.setWidgetResizable(True)
-        self.zona.setFrameShape(QFrame.Shape.NoFrame)
-        self.zona.setWidget(contenido)
-        raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(0, 0, 0, 0)
-        raiz.addWidget(self.zona)
+                self.cuerpo.addWidget(w)
+        self.cuerpo.addStretch(1)
+        self.ajustar_tamano()
+
+    def ajustar_tamano(self, preferido=None):
+        if preferido is not None:
+            return super().ajustar_tamano(preferido)
+        return ajustar_dialogo_al_contenido(self, self.ANCHO_PREFERIDO, self.ALTO_MAXIMO_DESEADO)

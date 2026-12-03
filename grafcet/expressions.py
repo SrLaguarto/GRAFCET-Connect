@@ -400,7 +400,11 @@ def typecheck(m: dict[str, Any], ctx: CheckContext) -> TypeInfo:
         if kids[1].kind != "bool":
             ctx.err("D-TIPO", "la condición de delay debe ser booleana")
         if kids[1].event:
-            ctx.err("D-TIPO-EVENTO", "un evento no puede ser condición base de delay")
+            ctx.err(
+                "D-TIPO-EVENTO",
+                "Un flanco (↑a) no puede usarse en una temporización, "
+                "ni a la conexión ni a la desconexión, porque dura un instante.",
+            )
         return TypeInfo("bool", "", False, True)
     if op in ("eq", "ne") and kids[0].kind == "bool" and kids[1].kind == "bool":
         return TypeInfo("bool", "", ev, tm)
@@ -554,6 +558,13 @@ class Support:
     elapsed: set[str] = field(default_factory=set)
     events: list[Node] = field(default_factory=list)
     temporals: list[Node] = field(default_factory=list)
+
+
+def es_flanco_de_actividad(n: Node) -> bool:
+    """Flanco (rise/fall) cuyo operando depende solo de actividad (etapas, parciales, macroetapas): decisión del
+    responsable, 20-11-2026, U-03. Con entradas, variables internas, temporales o elapsed no cuenta."""
+    s = support(n.kids[0])
+    return bool(s.steps or s.partials or s.macros) and not (s.vars or s.elapsed or s.temporals or s.events)
 
 
 def support(n: Node, s: Support | None = None) -> Support:

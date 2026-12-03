@@ -25,7 +25,7 @@ from grafcet.diagnostics import DiagnosticError  # noqa: E402
 from grafcet.editor import Editor, new_grafcet_document  # noqa: E402
 from grafcet.ids import IdGenerator  # noqa: E402
 from grafcet.model import validate_model  # noqa: E402
-from grafcet.view import layout_from_presentation  # noqa: E402
+from grafcet.view import display_names, layout_from_presentation  # noqa: E402
 
 try:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -56,11 +56,12 @@ def posiciones(ed):
 
 def etiquetas(doc):
     """Nombre de cada elemento (variable, etapa, parcial, macroetapa, transición): los ID del editor no se comparan."""
+    nombres = display_names(doc)
     out = {v["id"]: v["name"] for v in doc["variables"]}
     for coll in ("steps", "partials"):
         out.update({x["id"]: x["label"] for x in doc[coll]})
     out.update({x["id"]: x["label"] for x in doc["hierarchy"]["macros"]})
-    out.update({t["id"]: t.get("label", t["id"]) for t in doc["transitions"]})
+    out.update({t["id"]: nombres.get(t["id"], t.get("label", t["id"])) for t in doc["transitions"]})
     return out
 
 
@@ -582,6 +583,8 @@ class BaseQt(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def setUp(self):
+        if not getattr(self, "app", None):
+            self.app = QApplication.instance() or QApplication([])
         self.addCleanup(self.app.sendPostedEvents, None, QEvent.Type.DeferredDelete)
         self.tmp = tempfile.TemporaryDirectory()
         from escritorio.ventana import Ventana
@@ -605,7 +608,6 @@ class BaseQt(unittest.TestCase):
         w.nuevo()
         e = w.edicion
         e.ed.dirty = False
-        e.confirmar_borrado = lambda plan: True
         e.pedir_texto = lambda titulo, etiqueta, actual: actual
         return w, e
 
@@ -1016,7 +1018,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         # el menú de una etapa conserva lo suyo y añade la opción al final
         opciones = [t for t, _ in e.menu(centro(e.M, ids[2]))]
         self.assertEqual(opciones[:1], ["Colocación de las acciones"])
-        self.assertEqual(opciones[-1], self.OPCION)
+        self.assertEqual(opciones[-4:], [self.OPCION, "-", "Propiedades…", "Eliminar"])
         # una transición (con el giro de su evolución antes) y un enlace (solo esa opción): el clic derecho los selecciona
         self.assertEqual([t for t, _ in e.menu(centro(e.M, ids[1]))],
                          ["Girar en sentido antihorario", "Girar en sentido horario", "-", self.OPCION])
@@ -1330,7 +1332,7 @@ class FichaDeForzado(BaseQt):
         # conserva «Forzar un parcial…», «Editar orden…» y «Quitar orden» del menú
         self.assertIn("Forzar un parcial…", dict(e.menu(ch)))
         self.assertEqual([t for t, _ in e.menu(centro_orden(w, fid))],
-                         ["Tipo de acción", "-", "Editar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
 
     def test_SEDI255_cancelar_el_dialogo_no_haber_otro_parcial_o_un_ciclo_no_cambian_nada_y_encima_de_otro_elemento_no_se_coloca(self):
         """REQ-EDT-02, REQ-JER-02, REQ-EDT-09: soltar la ficha encima de una transición, una macroetapa, una barra o una acción
@@ -1751,9 +1753,8 @@ class GrafcetParcialSuelto(BaseQt):
     def test_SEDI284_un_parcial_suelto_es_destino_de_la_ficha_forzado_y_se_borra_con_aviso_y_un_deshacer(self):
         """REQ-JER-02, REQ-JER-03, REQ-EDT-05, REQ-SIM-03: un parcial suelto sale en el diálogo de la ficha «Forzado» (con sus
         etapas, si las tiene) y la orden creada fuerza de verdad ese parcial al simular; Supr sobre su marco lo borra con sus
-        órdenes, consultando antes si lo hay, en una sola operación de deshacer (y cancelar no borra nada)."""
+        órdenes, avisa en la barra de estado y se revierte en una sola operación de deshacer."""
         from unittest import mock
-        from PySide6.QtWidgets import QMessageBox
         from escritorio.diagrama import cajas_parciales
         w, e = self.vacio()
         e.colocar("etapa", QPointF(260, 60))
@@ -1788,33 +1789,25 @@ class GrafcetParcialSuelto(BaseQt):
         # una segunda orden, sobre el parcial vacío, y borrar ese parcial con Supr: el aviso, una operación, deshacer
         e.pedir_forzado = lambda datos: {"destino": g2, "forma": "empty", "etapas": []}
         f2 = e.forzar(h)
-        planes = []
-        e.confirmar_borrado = lambda plan: planes.append(plan) or True
         e.seleccionar([g2])
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        self.assertTrue(e.borrar())
-        self.assertEqual(len(planes), 1, "con una orden que lo apunta, pregunta antes de borrar")
-        self.assertTrue({g2, f2} <= set(planes[0]["elements"]), planes[0])
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
+        texto = w.statusBar().currentMessage()
+        self.assertIn("orden", texto)
+        self.assertIn("G2", texto)
+        self.assertNotRegex(texto, r"\b[a-z]-[0-9a-f]{8,}", "sin ID internos")
+        self.assertNotIn(f2, {f["id"] for f in e.ed.model["forces"]})
         self.assertEqual((sorted(self.libres(e)), [f["id"] for f in e.ed.model["forces"]], len(e.ed.undo_stack)),
                          (["G1"], [f1["id"]], n + 1))
         self.assertNotIn(g2, cajas_parciales(e.M))
         e.deshacer()
         self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n), "una sola operación de deshacer")
-        # el aviso de la ventana dice con nombres lo que se lleva; cancelarlo no borra nada
-        e.confirmar_borrado = w._confirmar_borrado
-        e.seleccionar([g2])
-        with mock.patch("escritorio.ventana.QMessageBox.question", return_value=QMessageBox.StandardButton.No) as pregunta:
-            self.assertFalse(e.borrar())
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
-        texto = pregunta.call_args[0][2]
-        self.assertIn("G2", texto)
-        self.assertIn("orden", texto)
-        self.assertNotRegex(texto, r"\b[a-z]-[0-9a-f]{8,}", "sin ID internos")
-        # sin ninguna orden que lo apunte, se borra sin preguntar
-        g3 = e.poner_parcial(QPointF(1000, 300))
-        e.confirmar_borrado = lambda plan: self.fail("no hay nada que avisar")
-        self.assertTrue(e.borrar())
+        e.poner_parcial(QPointF(1000, 300))
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
         self.assertNotIn("G3", self.libres(e))
+        self.assertFalse(e.mensaje)
 
     def test_SEDI285_el_menu_del_hueco_omite_creacion_redundante_con_paleta(self):
         """REQ-EDT-02, REQ-JER-02: el botón derecho en un hueco ofrece «Nuevo grafcet parcial aquí» (lo mismo que soltar la
@@ -1874,7 +1867,7 @@ class EncuadrarYDependencias(BaseQt):
         lay = d.barra.layout()
         self.assertEqual([lay.itemAt(i).widget() for i in range(lay.count())],
                          [d.b_menos, d.l_zoom, d.b_mas, d.b_ajustar, d.b_seleccion], "controles de zoom sin dependencias")
-        self.assertIs(b.parent(), w.tb_edit)
+        self.assertIs(b.parent(), w.tb_vista_der)
         self.assertTrue(b.isVisible())
         self.assertIn("dependencias", b.toolTip())
         # en edición: una macroetapa con su expansión y una encapsulante con su recinto
@@ -2004,7 +1997,8 @@ class EncuadrarYDependencias(BaseQt):
             self.assertAlmostEqual(d.escala(), ZOOM_AJUSTE_MAX, places=6, msg=f"{como}: una etapa es pequeña, el tope es 1,6")
             e.parpadeo.parar()
         self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n), "solo navegación")
-        self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))][-2:], ["Encuadrar la macroetapa", "Forzar un parcial…"])
+        self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))][-5:],
+                         ["Encuadrar la macroetapa", "Forzar un parcial…", "-", "Propiedades…", "Eliminar"])
 
     def test_SEDI293_encuadrar_el_recinto_y_la_encapsulante_en_los_dos_sentidos(self):
         """REQ-EDT-08, REQ-JER-07: desde una encapsulante, «Encuadrar el recinto» (o «los recintos», con varios, todos juntos)
@@ -2169,7 +2163,7 @@ class OrdenDeForzadoSuelta(BaseQt):
                          (round(x + 3, 1), round(y + 3, 1), round(ancho - 6, 1), round(alto - 6, 1))} <= rects, "rectángulo doble")
         self.assertEqual((w.props.pagina, w.props.titulo.text()), ("orden", "Propiedades · Orden de forzado sin completar"))
         self.assertTrue(w.props.ficha_izq.isVisibleTo(w.props.izq))
-        self.assertEqual(w.props.ficha_izq.textos_visibles(), ["Configurar orden de forzado…", "Quitar orden de forzado"])
+        self.assertEqual(w.props.ficha_izq.textos_visibles(), ["Configurar orden de forzado…", "Eliminar orden de forzado"])
         avisos = [x for x in e.diagnosticos() if x["code"] == "D-FORZADO-PENDIENTE"]
         self.assertEqual([(x["message"], x["blocks"], x["target"]) for x in avisos],
                          [("Orden de forzado sin configurar suelta", True, did)])
@@ -2350,7 +2344,7 @@ class OrdenDeForzadoSuelta(BaseQt):
         menu = e.menu(centro_caja(w, did))
         self.assertEqual([t for t, _ in menu],
                          ["Tipo de acción", "-", "Configurar orden de forzado…", "Separar de la etapa",
-                          "Quitar orden de forzado"])
+                          "Eliminar orden de forzado"])
         n = len(e.ed.undo_stack)
         dict(menu)["Separar de la etapa"]()
         orden = next(x for x in e.ed.draft_actions() if x["id"] == did)
@@ -2358,7 +2352,7 @@ class OrdenDeForzadoSuelta(BaseQt):
         self.assertGreater(float(orden["x"]) + 100, sitio[0] + 30, "queda a la derecha de lo que dejó")
         e.deshacer()
         self.assertEqual(next(x for x in e.ed.draft_actions() if x["id"] == did)["etapa"], h)
-        # una orden del modelo: «Eliminar el enlace» de las acciones de la etapa separa también la orden
+        # una orden del modelo: «Quitar el enlace» de las acciones de la etapa separa también la orden
         e.pedir_forzado = lambda datos: {"destino": g1, "forma": "explicit", "etapas": [b]}
         e.configurar_orden(did)
         (fuerza,) = e.ed.model["forces"]
@@ -2413,7 +2407,7 @@ class OrdenDeForzadoSuelta(BaseQt):
         h, g1, b = d["h"], d["g1"], d["b"]
         did = self.suelta(w, e)
         self.assertEqual([t for t, _ in e.menu(centro_caja(w, did))],
-                         ["Tipo de acción", "-", "Configurar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Configurar orden de forzado…", "Eliminar orden de forzado"])
         self.assertEqual((e.sel, e.accion), ([did], did))
         pedidas = []
         e.pedir_forzado = lambda datos: pedidas.append(datos) or None
@@ -2433,7 +2427,7 @@ class OrdenDeForzadoSuelta(BaseQt):
         e.soltar(destino)
         self.assertEqual([t for t, _ in e.menu(centro_caja(w, did))],
                          ["Tipo de acción", "-", "Configurar orden de forzado…", "Separar del grupo",
-                          "Colocación de las acciones", "Quitar orden de forzado"])
+                          "Colocación de las acciones", "Eliminar orden de forzado"])
         # Supr quita solo la orden seleccionada, en una operación
         e.seleccionar([did])
         antes_otra = [x for x in e.ed.draft_actions() if x["id"] == otra]
@@ -2444,15 +2438,15 @@ class OrdenDeForzadoSuelta(BaseQt):
         e.deshacer()
         self.assertEqual(sorted(x["id"] for x in e.ed.draft_actions()), sorted([did, otra]))
         self.assertTrue(antes_otra)
-        # «Quitar orden de forzado» del menú, también
-        dict(e.menu(centro_caja(w, did)))["Quitar orden de forzado"]()
+        # «Eliminar orden de forzado» del menú, también
+        dict(e.menu(centro_caja(w, did)))["Eliminar orden de forzado"]()
         self.assertEqual([x["id"] for x in e.ed.draft_actions()], [otra])
         # las órdenes del modelo conservan su menú
         e.pedir_forzado = lambda datos: {"destino": g1, "forma": "empty", "etapas": []}
         fid = e.forzar(h)
         self.assertEqual([t for t, _ in e.menu(centro_orden(w, fid))],
-                         ["Tipo de acción", "-", "Editar orden de forzado…", "Quitar orden de forzado"])
-        self.assertEqual(w.props.ficha_izq.textos_visibles(), ["Editar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
+        self.assertEqual(w.props.ficha_izq.textos_visibles(), ["Editar orden de forzado…", "Eliminar orden de forzado"])
 
     def test_SEDI328_una_orden_suelta_no_ofrece_destinos_que_formarian_un_ciclo_con_la_etapa_de_cualquier_otro_parcial(self):
         """REQ-JER-02, REQ-JER-03, REQ-EDT-05: el diálogo de una orden suelta (aún sin etapa) no ofrece el parcial que formaría un ciclo
@@ -2530,8 +2524,8 @@ class AvisosConNombres(BaseQt):
         w, e, d = self.barra_con_tres()
         lineas = e.resumen(e.diagnosticos())
         borradores = [x for x in lineas if "Enlace en borrador" in x]
-        self.assertEqual(borradores, ["Enlace en borrador entre las etapas 2 y 0: dos etapas no pueden ir seguidas. Bórrelo o ponga una transición en medio.",
-                                      "Enlace en borrador entre las etapas 1 y 0: dos etapas no pueden ir seguidas. Bórrelo o ponga una transición en medio."])
+        self.assertEqual(borradores, ["Enlace en borrador entre las etapas 2 y 0: dos etapas no pueden ir seguidas. Quita el enlace o pon una transición en medio.",
+                                      "Enlace en borrador entre las etapas 1 y 0: dos etapas no pueden ir seguidas. Quita el enlace o pon una transición en medio."])
         for x in lineas:
             self.assertNotRegex(x, self.INTERNO)
         # el cuadro que sale al pulsar Play
@@ -2642,7 +2636,7 @@ class AvisosConNombres(BaseQt):
         fantasma = "s-" + "0123456789abcdef" * 2
         # los textos propios, tal cual lo escriba la aplicación o los pase quien los pase
         propios = ["Una acción suelta se une a la etapa y se pega a la otra", modulo.MSG_ORDEN_SUELTA, modulo.MSG_SOLAPE,
-                   modulo.MSG_SIN_SITIO, modulo.MSG_SIN_DESTINO, "Una acción se une a una etapa: suelte el enlace sobre ella."]
+                   modulo.MSG_SIN_SITIO, modulo.MSG_SIN_DESTINO, "Una acción se une a una etapa: suelta el enlace sobre ella."]
         for texto in propios:
             e.informar(texto)
             self.assertEqual((e.mensaje, e.mensaje_info), (texto, True))
@@ -2664,8 +2658,9 @@ class AvisosConNombres(BaseQt):
         # el texto de un diagnóstico del núcleo sí sustituye los ID por los nombres: el mensaje, la corrección y el resumen
         diags = [d for d in e.diagnosticos() if "valor inicial" in d["message"]]
         self.assertEqual(len(diags), 1)
-        self.assertTrue(diags[0]["message"].startswith("marcha declara valor inicial True,"), diags[0]["message"])
-        self.assertIn("Marcha declara valor inicial", " ".join(e.resumen(e.diagnosticos())))
+        inicio = "El valor inicial de «marcha» debe ser 0."
+        self.assertTrue(diags[0]["message"].startswith(inicio), diags[0]["message"])
+        self.assertIn(inicio, " ".join(e.resumen(e.diagnosticos())))
         self.assertEqual(e.sust(f"{fantasma} y a"), "un elemento y marcha")
         self.assertEqual(e.sust(""), "")
 

@@ -3,81 +3,97 @@ from copy import deepcopy
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QHBoxLayout,
                                QHeaderView, QLabel, QPushButton, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
 from conexion import filtro_directo as filtro
 from . import estilo
+from .componentes_comunes import acotar_desplegable
+from .entradas_salidas import DialogoES, ListaDentroDeVentana
+from .textos import nombre_tipo
+from .estilo_config_es import crear_tarjeta, hoja_dialogo_es
 
 AYUDA_UNIDAS = "Las señales ya unidas siguen mostrándose y funcionando, aunque estén marcadas en esta lista."
 
 
-class ConfiguracionDirecta(QDialog):
+class _SelectorSenal(ListaDentroDeVentana, QComboBox):
+    pass
+
+
+class ConfiguracionDirecta(DialogoES):
     def __init__(self, controlador):
-        super().__init__(controlador.panel)
+        super().__init__(controlador.panel, titulo="Configuración de conexión directa",
+                         margen_contenido=estilo.E4, espaciado=estilo.E2)
         from .entradas_salidas import _SpinConfiguracion
-        self.setWindowTitle("Configuración de conexión directa")
-        self.setStyleSheet(estilo.hoja_global())
+        self.setStyleSheet(estilo.hoja_global() + hoja_dialogo_es())
         self.config = deepcopy(controlador.panel.config)
         self.catalogo = controlador.catalogo
         if not self.config.filtro_senales:
             filtro.actualizar(self.config, self.catalogo)
         self.cambiando = False
         self.controles = {}
-        self.resize(min(840, max(500, controlador.panel.window().width() - 32)), 440)
-        raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(estilo.E2, estilo.E2, estilo.E2, estilo.E2)
-        form = QFormLayout()
-        for nombre, texto, minimo in (("periodo_ms", "Periodo (ms)", 5), ("timeout_ms", "Tiempo de espera (ms)", 10)):
+        self.etiquetas_tiempos = {}
+        contenido = self.cuerpo
+        tarjeta_tiempos, lay_tiempos = crear_tarjeta("Tiempos de lectura", self)
+        fila_tiempos = QHBoxLayout()
+        fila_tiempos.setContentsMargins(0, 0, 0, 0)
+        fila_tiempos.setSpacing(estilo.E3)
+        for nombre, texto, minimo in (("periodo_ms", "Periodo", 5), ("timeout_ms", "Tiempo de espera", 10)):
+            col = QVBoxLayout()
+            col.setContentsMargins(0, 0, 0, 0)
+            col.setSpacing(4)
+            etiq = QLabel(texto)
+            etiq.setStyleSheet(f"color:{estilo.TINTA_2}; font-weight:600; font-size:{estilo.T_PEQUENA}px;")
             spin = _SpinConfiguracion()
             spin.setRange(minimo, 10000)
+            spin.setSuffix(" ms")
             spin.setValue(getattr(self.config, nombre))
             self.controles[nombre] = spin
-            form.addRow(texto, spin)
-        raiz.addLayout(form)
-        self.b_avanzado = QPushButton("Opciones avanzadas ›")
-        self.b_avanzado.setCheckable(True)
-        raiz.addWidget(self.b_avanzado, 0, Qt.AlignmentFlag.AlignLeft)
+            self.etiquetas_tiempos[nombre] = etiq
+            col.addWidget(etiq)
+            col.addWidget(spin, 0, Qt.AlignmentFlag.AlignLeft)
+            fila_tiempos.addLayout(col)
+        fila_tiempos.addStretch(1)
+        lay_tiempos.addLayout(fila_tiempos)
+        contenido.addWidget(tarjeta_tiempos)
         self.avanzado = QWidget()
         self._crear_avanzado()
-        raiz.addWidget(self.avanzado)
-        self.avanzado.hide()
-        self.b_avanzado.toggled.connect(self.avanzado.setVisible)
-        self.botones = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        self.botones.button(QDialogButtonBox.StandardButton.Ok).setText("Aceptar")
-        self.botones.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
-        self.botones.accepted.connect(self.accept)
-        self.botones.rejected.connect(self.reject)
-        raiz.addWidget(self.botones)
+        contenido.addWidget(self.avanzado, 1)
+        self.b_cancelar = self.pie.boton_cancelar
+        self.b_aceptar = self.pie.boton_aceptar
         self.rellenar()
+        self._preferido = (840, self.sizeHint().height())
+
 
     def _crear_avanzado(self):
-        layout = QVBoxLayout(self.avanzado)
-        layout.setContentsMargins(0, estilo.E2, 0, 0)
-        from .paneles import TituloSeccion
-        titulo = TituloSeccion("Señales que no se traen")
-        titulo.setToolTip(AYUDA_UNIDAS)
-        layout.addWidget(titulo)
+        exterior = QVBoxLayout(self.avanzado)
+        exterior.setContentsMargins(0, 0, 0, 0)
+        exterior.setSpacing(0)
+        tarjeta, layout = crear_tarjeta("Señales que no se traen", self.avanzado, AYUDA_UNIDAS)
+        exterior.addWidget(tarjeta)
         self.tabla = QTableWidget(0, 4)
         self.tabla.setHorizontalHeaderLabels(["Excluir", "ID", "Señal", "Tipo"])
         self.tabla.verticalHeader().hide()
         self.tabla.setSelectionBehavior(QTableWidget.SelectionBehavior.SelectRows)
         self.tabla.setSelectionMode(QTableWidget.SelectionMode.SingleSelection)
-        self.tabla.setMinimumHeight(155)
+        self.tabla.setMinimumHeight(140)
         self.tabla.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
-        self.tabla.setColumnWidth(0, 64)
-        self.tabla.setColumnWidth(1, 270)
-        self.tabla.setColumnWidth(3, 75)
+        cab = self.tabla.horizontalHeader()
+        cab.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for col in (0, 1, 3):
+            cab.setSectionResizeMode(col, QHeaderView.ResizeMode.ResizeToContents)
+        self.tabla.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.tabla.itemChanged.connect(self.cambiar)
         layout.addWidget(self.tabla)
         fila = QHBoxLayout()
-        self.identidad = QComboBox()
+        self.identidad = _SelectorSenal()
         self.identidad.setEditable(True)
         self.identidad.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.identidad.setMinimumWidth(100)
+        self.identidad.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        acotar_desplegable(self.identidad)
         self.identidad.addItem("", "")
-        self.identidad.lineEdit().setPlaceholderText("ID o elija una señal de la última lectura")
+        self.identidad.lineEdit().setPlaceholderText("ID o elige una señal de la última lectura")
         for senal in self.catalogo:
             self.identidad.addItem(f'{senal["name"]} · {senal["type"]}', senal["id"])
         self.b_anadir = QPushButton("Añadir")
@@ -88,14 +104,14 @@ class ConfiguracionDirecta(QDialog):
         acciones = QHBoxLayout()
         self.b_quitar = QPushButton("Quitar")
         self.b_quitar.clicked.connect(self.quitar)
-        self.b_ausentes = QPushButton("Quitar las que no están")
+        self.b_ausentes = QPushButton("Quitar ausentes en la última lectura")
         self.b_ausentes.clicked.connect(self.quitar_ausentes)
         self.recordar = QCheckBox("Recordar mi selección")
         self.recordar.setChecked(self.config.recordar_filtro)
         self.recordar.setToolTip(
             "Sin marcar, la siguiente lectura vuelve a la lista inicial. Marcado, se guarda con el proyecto.")
         self.recordar.toggled.connect(self.cambiar_recuerdo)
-        acciones.addWidget(self.recordar)
+        layout.addWidget(self.recordar)
         acciones.addStretch()
         acciones.addWidget(self.b_quitar)
         acciones.addWidget(self.b_ausentes)
@@ -110,12 +126,12 @@ class ConfiguracionDirecta(QDialog):
         filas = [f for f in self.config.filtro_senales if not f.get("quitada", False)]
         presentes = {s["id"] for s in self.catalogo}
         self.tabla.setRowCount(len(filas))
-        tipos = {"bit": "Booleana", "int": "Entera", "float": "Decimal"}
+        tipos = {"bit": "bool", "int": "int", "float": "decimal"}
         for row, fila in enumerate(filas):
             nombre = fila.get("nombre", "")
             if fila["id"] not in presentes:
                 nombre += " · no está en la escena abierta"
-            textos = ("", fila["id"], nombre, tipos.get(fila.get("tipo", "").lower(), ""))
+            textos = ("", fila["id"], nombre, nombre_tipo(tipos.get(fila.get("tipo", "").lower(), "")))
             for col, texto in enumerate(textos):
                 item = QTableWidgetItem(texto)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -131,7 +147,13 @@ class ConfiguracionDirecta(QDialog):
                 if fila["id"] not in presentes:
                     item.setForeground(QColor(estilo.TINTA_3))
                 self.tabla.setItem(row, col, item)
+        self.tabla.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Interactive)
+        self.tabla.resizeColumnToContents(1)
+        self.tabla.setColumnWidth(1, min(self.tabla.columnWidth(1), self._ancho_id()))
         self.cambiando = False
+
+    def _ancho_id(self):
+        return self.fontMetrics().horizontalAdvance("0" * 20)
 
     def cambiar(self, item):
         if not self.cambiando and item.column() == 0:

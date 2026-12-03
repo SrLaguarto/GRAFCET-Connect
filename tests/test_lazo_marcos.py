@@ -1,5 +1,6 @@
 """Selección de marcos completos mediante los gestos reales del lazo."""
 import unittest
+from unittest import mock
 from test_editor_cadenas import BaseQt, QT
 
 if QT:
@@ -47,21 +48,16 @@ class LazoMarcos(BaseQt):
         self.enlazar_lazo(e, dict(c, x1=c["x1"] - 40), margen=8)
         self.assertNotIn(g, e.sel)
 
-    def test_SLAZ03_recinto_con_contenido_consulta_borrado_y_cancela(self):
-        """REQ-EDT-02, REQ-EDT-05: el recinto completo entra en el lazo y conserva la confirmación de jerarquía."""
+    def test_SLAZ03_recinto_con_contenido_se_borra_y_restaura(self):
+        """REQ-EDT-02, REQ-EDT-05: el lazo incluye el recinto completo y deshacer lo recupera."""
         w, e, d = self.con_recinto()
         c = cajas_parciales(e.M)[d["r"]]
         self.enlazar_lazo(e, c)
         self.assertTrue({d["r"], d["a"], d["b"]} <= set(e.sel))
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        planes = []
-        e.confirmar_borrado = lambda plan: planes.append(plan) or False
-        self.assertFalse(e.borrar())
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
-        self.assertEqual(len(planes), 1)
-        self.assertIn(d["r"], planes[0]["elements"])
-        e.confirmar_borrado = lambda plan: True
-        self.assertTrue(e.borrar())
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
+        self.assertTrue({d["a"], d["b"]}.isdisjoint({s["id"] for s in e.ed.model["steps"]}))
         self.assertNotIn(d["r"], {p["id"] for p in e.ed.model["partials"]})
         self.assertIn(d["e0"], {s["id"] for s in e.ed.model["steps"]})
         self.assertEqual(len(e.ed.undo_stack), n + 1)
@@ -99,7 +95,7 @@ class LazoMarcos(BaseQt):
         self.assertEqual(e.sel, [r])
 
     def test_SLAZ06_parcial_suelto_con_contenido_se_borra_y_restaura(self):
-        """REQ-EDT-02, REQ-EDT-05: el parcial suelto poblado se selecciona entero y Supr conserva su confirmación."""
+        """REQ-EDT-02, REQ-EDT-05: el parcial suelto se borra con su contenido y deshacer lo recupera."""
         w, e = self.vacio()
         g = e.poner_parcial(QPointF(700, 220))
         c = cajas_parciales(e.M)[g]
@@ -107,15 +103,9 @@ class LazoMarcos(BaseQt):
         self.enlazar_lazo(e, cajas_parciales(e.M)[g])
         self.assertEqual(set(e.sel), {g, sid})
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        planes = []
-        e.confirmar_borrado = lambda plan: planes.append(plan) or False
-        w.a_borrar.trigger()
-        self.assertEqual(len(planes), 1)
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
-        self.assertTrue({g, sid} <= set(planes[0]["elements"]))
-        e.confirmar_borrado = lambda plan: planes.append(plan) or True
-        w.a_borrar.trigger()
-        self.assertEqual(len(planes), 2)
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            w.a_borrar.trigger()
+        self.assertNotIn(sid, {s["id"] for s in e.ed.model["steps"]})
         self.assertNotIn(g, {p["id"] for p in e.ed.model["partials"]})
         self.assertEqual(len(e.ed.undo_stack), n + 1)
         e.deshacer()

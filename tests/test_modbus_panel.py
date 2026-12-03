@@ -1,6 +1,7 @@
 from helpers_grafnet import fixture_grafnet
 import copy
 import os
+os.environ.setdefault("GRAFCONNECT_SIN_SIMULADOR_REAL", "1")  # E6: sin el auto.cfg ni el servidor web del equipo
 import unittest
 import time
 from pathlib import Path
@@ -8,6 +9,8 @@ import tempfile
 from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if Path("C:/Windows/Fonts").is_dir():  # (como las demás pruebas de pantalla: sin esto, offscreen mide con una letra de reserva más ancha y el módulo suelto falla)
+    os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 try:
     from PySide6.QtWidgets import QApplication
     from escritorio.entradas_salidas import NIVEL_ACTIVO, PanelES
@@ -26,6 +29,12 @@ def ajustes_de_prueba(tmp):
 
 
 @unittest.skipUnless(QT, "Falta PySide6")
+
+def _estado(w):
+    """El estado del motor como lo lee la pantalla: con el candado cogido (V2-E7: el hilo de control puede estar avanzándolo)."""
+    with w.candado:
+        return w.v.state()
+
 class PanelTests(unittest.TestCase):
     def test_SFIO25_arrastre_desde_tarjeta_asignada(self):
         """REQ-SIM-03: el gesto comienza sobre la tarjeta, no solo sobre la lista."""
@@ -225,7 +234,7 @@ class PanelTests(unittest.TestCase):
             self.assertNotEqual(p.check.text(), "✓")
             p.mostrar_estado("conectado", "Conectado · Ejecutando")
             self.assertEqual(p.check.text(), "✓")
-            self.assertEqual(p.estado.text(), "Conectado")
+            self.assertEqual(p.pastilla_conexion.text(), f"● Conectado · {p.config.host}:{p.config.puerto}")
             p.mostrar_estado("error", "Conexión perdida")
             self.assertEqual(p.check.text(), "✕")
             p.b_configuracion.click()
@@ -239,18 +248,58 @@ class PanelTests(unittest.TestCase):
             p.deleteLater()
             app.processEvents()
 
+    def test_SFIO85_subtitulos_y_anchos_ip_puerto_5_cifras(self):
+        """IM3: las columnas conservan «Sensores»/«Actuadores» sin repetir un subtítulo, y el puerto admite 5 cifras."""
+        from PySide6.QtWidgets import QFrame
+        from escritorio import estilo
+        app = QApplication.instance() or QApplication([])
+        p = PanelES()
+        try:
+            estilo.activar_escala("normal")
+            p.escalar(estilo.hoja_global(), "normal")
+            p.cargar(M().var("s1").var("q1", "output").step("0", True).doc)
+            p.resize(1280, 720)
+            p.show()
+            for _ in range(3):
+                app.processEvents()
+            self.assertEqual(p.cuentas["input"].text(), "Sensores")
+            self.assertEqual(p.cuentas["output"].text(), "Actuadores")
+            from PySide6.QtWidgets import QLabel
+            self.assertEqual(p.findChildren(QLabel, "subtituloTarjetaES"), [])
+            self.assertEqual(p.lienzo.puerto.property("digitosColumna"), 5)
+            self.assertEqual(p.puerto.property("digitosColumna"), 5)
+            self.assertLessEqual(p.lienzo.edicion_destino.sizeHint().width(), 2 * p.ancho_interior)
+            self.assertGreaterEqual(p.lienzo.cabecera_marco.height(), p.lienzo.edicion_destino.sizeHint().height())
+            tarjetas = p.dialogo_config.findChildren(QFrame, "tarjetaConfigES")
+            self.assertGreaterEqual(len(tarjetas), 2)
+        finally:
+            p.dialogo_config.close()
+            p.close()
+            p.deleteLater()
+            app.processEvents()
+
     def test_SFIO17_etiquetas_y_direcciones_independientes(self):
         """REQ-SIM-03: etiquetas explicadas conservan claves de conexión y separan áreas."""
+        from PySide6.QtCore import Qt
+
         app = QApplication.instance() or QApplication([])
         p = PanelES()
         try:
             doc = M().var("PM").var("PP").var("Q", "output").step("0", True).doc
             p.cargar(doc)
             self.assertTrue(p.ayuda_vacio.isVisibleTo(p))
-            for fila in range(3):
+            for fila, (abreviatura, descripcion) in enumerate((
+                ("DI", "Entradas digitales (Discrete Inputs)"),
+                ("DI", "Entradas digitales (Discrete Inputs)"),
+                ("Coils", "Salidas digitales (Coils)"),
+            )):
                 p.tabla.cellWidget(fila, 0).setChecked(True)
-                self.assertIn("(", p.tabla.cellWidget(fila, 4).currentText())
-                self.assertIn("(", p.tabla.cellWidget(fila, 6).currentText())
+                area = p.tabla.cellWidget(fila, 4)
+                formato = p.tabla.cellWidget(fila, 6)
+                self.assertEqual(area.currentText(), abreviatura)
+                self.assertEqual(area.currentData(Qt.ItemDataRole.ToolTipRole), descripcion)
+                self.assertEqual(formato.currentText(), "BOOL")
+                self.assertEqual(formato.currentData(Qt.ItemDataRole.ToolTipRole), "BOOL (apagado/encendido)")
             config = p.obtener()
             self.assertEqual([(s.area, s.direccion, s.formato) for s in config.senales],
                              [("discrete", 0, "BOOL"), ("discrete", 1, "BOOL"), ("coil", 0, "BOOL")])
@@ -286,7 +335,7 @@ class PanelTests(unittest.TestCase):
                 self.assertIn("PM y dos cintas", w.edicion.titulo)
                 self.assertIn(w.edicion.archivo.name,w.windowTitle())
                 self.assertEqual(w.paginas_es.currentIndex(), 1)
-                w.panel_es.b_volver.click()
+                w.a_es.trigger()
                 self.assertEqual(w.paginas_es.currentIndex(), 0)
                 w.a_es.trigger()
                 self.assertEqual(w.paginas_es.currentIndex(), 1)
@@ -311,7 +360,7 @@ class PanelTests(unittest.TestCase):
                 w.a_ejecutar.setChecked(False)
                 for fila in range(3):
                     w.panel_es.tabla.cellWidget(fila, 0).setChecked(False)
-                with mock.patch.object(w.modbus,"iniciar") as iniciar:
+                with w.candado, mock.patch.object(w.modbus,"iniciar") as iniciar:  # (V2-E7: `patch` mira el atributo protegido: con el candado)
                     w._conectar_modbus()
                 self.assertFalse(iniciar.call_args.args[0].senales)
                 self.assertFalse(w.modbus.activo)
@@ -401,6 +450,9 @@ class PanelTests(unittest.TestCase):
         def responder(p):
             if p[0] == 15:
                 escrituras.append((int.from_bytes(p[1:3], "big"), p[6] & 1))
+            if p[0] == 4:  # (V2-E7: el ciclo ya no espera al reloj de la pantalla y lee en cuanto cambia el mapa: las entradas numéricas necesitan una respuesta de verdad)
+                n = int.from_bytes(p[3:5], "big")
+                return bytes([4, 2 * n]) + bytes(2 * n)
             return b"\x02\x01\x01" if p[0] == 2 else p[:5]
         return responder
 
@@ -495,7 +547,10 @@ class PanelTests(unittest.TestCase):
                 self._esperar(app,w,lambda:w.modbus.estado=="conectado")
                 socket=w.modbus.cliente._socket
                 self.assertIsNone(w.edicion.quitar_variable("luz"))
-                self._esperar(app,w,lambda:w.modbus._mapa_pendiente is None and w.modbus.fase!="mapa")
+                def mapa_depurado():  # (con el candado: el hilo de control publica el mapa nuevo y entre quitar el pendiente y marcar la fase «mapa» hay un hueco)
+                    with w.candado:
+                        return "luz" not in {s.variable for s in w.modbus.adaptador.config.senales} and w.modbus._mapa_pendiente is None
+                self._esperar(app,w,mapa_depurado)
                 self.assertNotIn("luz",{s.variable for s in w.modbus.adaptador.config.senales})
                 self.assertIn((1,False),escrituras)
                 with mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:w.a_ejecutar.setChecked(True)
@@ -562,8 +617,9 @@ class PanelTests(unittest.TestCase):
                 anterior = w.v.s
                 w.reiniciar()  # en Pausa: solo vuelve a pedir el cero
                 self.assertFalse(w.modbus.reiniciando)
-                w.a_ejecutar.setChecked(True)  # inmediato: sin dar tiempo a que termine el cero
-                self.assertTrue(w.modbus.reiniciando, "Play vincula una sesión nueva: primero espera, y lee sus entradas")
+                with w.candado:  # (V2-E7: el hilo de control ciclaría entre el Play y la comprobación; con el candado cogido no)
+                    w.a_ejecutar.setChecked(True)  # inmediato: sin dar tiempo a que termine el cero
+                    self.assertTrue(w.modbus.reiniciando, "Play vincula una sesión nueva: primero espera, y lee sus entradas")
                 self.assertTrue(w.a_ejecutar.isChecked())
                 esperar(lambda: not w.modbus.reiniciando and w.modbus.en_marcha)
                 for _ in range(15):  # varios tics más: Play no se desmarca solo
@@ -674,7 +730,7 @@ class PanelTests(unittest.TestCase):
                 .var("t", "input", "duration").var("q", "output").var("w", "output", "int").step("0", True).doc)
 
     def _panel_vista(self, app, ancho=1280, alto=720):
-        """Un panel mostrado con a, v, q y w asignados y los canales del simulador de procesos (8 + 8 + 2 + 2)."""
+        """Un panel mostrado con a, v, q y w asignados y los canales del simulador de fábricas (8 + 8 + 2 + 2)."""
         doc = self._doc_vista()
         c = Configuracion(host="192.168.1.133", puerto=502, unidad=1, modelo=doc["id"],
                           senales=[Senal("a", "discrete", 0), Senal("v", "input-register", 1, "INT16"),
@@ -699,7 +755,7 @@ class PanelTests(unittest.TestCase):
         for ancho, alto in ((1280, 720), (1000, 600)):
             p = self._panel_vista(app, ancho, alto)
             try:
-                self.assertEqual(p.destino.text(), "(192.168.1.133:502)\nEsclavo ID:1")
+                self.assertEqual(p.destino.text(), "(192.168.1.133:502) · ID 1")
                 izq = [p.terminales[k].canal.text() for k in sorted(p.terminales, key=lambda k: (k[0] != "discrete", k[1]))
                        if k[0] in ("discrete", "input-register")]
                 der = [p.terminales[k].canal.text() for k in sorted(p.terminales, key=lambda k: (k[0] != "coil", k[1]))
@@ -718,10 +774,10 @@ class PanelTests(unittest.TestCase):
                     self.assertFalse(t.barrita_nombre.isVisibleTo(t), "sin barrita junto al nombre")
                     if lado == "izq":
                         self.assertLessEqual(caja_der, marco_izq, "el nombre queda fuera del PLC")
-                        self.assertGreater(caja_der, marco_izq - 12, "pegado al marco")
+                        self.assertGreater(caja_der, marco_izq - 18, "pegado al marco con hueco del cable")
                     else:
                         self.assertGreaterEqual(caja_izq, marco_der, "el nombre queda fuera del PLC")
-                        self.assertLess(caja_izq, marco_der + 12, "pegado al marco")
+                        self.assertLess(caja_izq, marco_der + 18, "pegado al marco con hueco del cable")
                 self.assertEqual(p.terminales[("discrete", 1)].nombre.text(), "", "sin asignar no hay texto fuera")
                 scroll = p.findChild(QScrollArea, "scrollES")
                 self.assertFalse(scroll.verticalScrollBar().isVisible(), f"{ancho}x{alto}: sin desplazamiento")
@@ -1110,7 +1166,7 @@ class PanelTests(unittest.TestCase):
         """REQ-SIM-03: sin nada recordado ni mapa guardado, el panel propone 192.168.1.133, puerto 502 y esclavo 1; no se
         comparte el mismo valor inicial con la configuración de conexión."""
         app = QApplication.instance() or QApplication([])
-        self.assertEqual(Configuracion().host, "192.168.1.133", "valor inicial unificado con el simulador de procesos")
+        self.assertEqual(Configuracion().host, "192.168.1.133", "valor inicial unificado con el simulador de fábricas")
         p = PanelES()
         try:
             p.cargar(M().var("a").step("0", True).doc)
@@ -1147,7 +1203,8 @@ class PanelTests(unittest.TestCase):
                                                        senales=[Senal("sensor", "discrete", 0)]))
                 self.assertEqual(w.ajustes.value("modbus/host", "nada"), "nada", "escribir en el panel no recuerda nada")
                 w._conectar_modbus()
-                self._esperar(app, w, lambda: w.modbus.estado == "conectado")
+                # (V2-E7: el estado lo cambia el hilo de control y la pantalla lo recuerda en su siguiente refresco: se espera a las dos cosas)
+                self._esperar(app, w, lambda: w.modbus.estado == "conectado" and w.ajustes.value("modbus/host") is not None)
                 self.assertEqual((w.ajustes.value("modbus/host"), w.ajustes.value("modbus/puerto", type=int),
                                   w.ajustes.value("modbus/unidad", type=int)), ("127.0.0.1", sc.puerto, 7))
                 self.assertEqual(Path(w.ajustes.fileName()).parent, Path(tmp), "los ajustes de la prueba, no los del usuario")
@@ -1189,7 +1246,7 @@ class PanelTests(unittest.TestCase):
                 w.panel_es.cargar(m.doc, Configuracion(host="127.0.0.1", puerto=sc.puerto, unidad=3, periodo_ms=20,
                                                        senales=[Senal("sensor", "discrete", 0)]))
                 w._conectar_modbus(prueba=True)
-                self._esperar(app, w, lambda: w.modbus.mensaje.startswith("Conexión probada"))
+                self._esperar(app, w, lambda: w.modbus.mensaje.startswith("Conexión probada") and w.ajustes.value("modbus/host") is not None)  # (V2-E7: la pantalla lo recuerda en su refresco)
                 self.assertFalse(w.modbus.activo)
                 self.assertEqual((w.ajustes.value("modbus/host"), w.ajustes.value("modbus/puerto", type=int),
                                   w.ajustes.value("modbus/unidad", type=int)), ("127.0.0.1", sc.puerto, 3))
@@ -1296,11 +1353,11 @@ class PanelTests(unittest.TestCase):
                 # Play: situación inicial en la planta
                 w.a_ejecutar.setChecked(True)
                 esperar(lambda: w.modbus.escritos == {"motor": True, "luz": False, "vel": 150})
-                self.assertEqual(w.v.state()["situation"], ["E0"])
+                self.assertEqual(_estado(w)["situation"], ["E0"])
                 # el sensor se activa: evoluciona a E1
                 sensor[0] = 1
                 esperar(lambda: w.modbus.escritos == {"motor": False, "luz": True, "vel": 150})
-                self.assertEqual(w.v.state()["situation"], ["E1"])
+                self.assertEqual(_estado(w)["situation"], ["E1"])
                 self.assertGreater(w.t_vars.rowCount(), 0)
                 # Pausa: todo a 0
                 w.a_ejecutar.setChecked(False)
@@ -1309,8 +1366,8 @@ class PanelTests(unittest.TestCase):
                 ultimas = {(t, d): v for t, d, v in escrituras}
                 self.assertEqual((ultimas[("coil", 0)], ultimas[("coil", 1)], ultimas[("holding", 0)]), (0, 0, 0),
                                  "lo último que recibió la planta en cada coil y holding asignada es 0")
-                self.assertEqual(w.v.state().get("situation", []), [], "sin etapas activas")
-                self.assertEqual(w.v.state().get("temporal", {}), {}, "sin temporizadores")
+                self.assertEqual(_estado(w).get("situation", []), [], "sin etapas activas")
+                self.assertEqual(_estado(w).get("temporal", {}), {}, "sin temporizadores")
                 self.assertEqual((w.t_vars.rowCount(), w.t_temp.rowCount(), w.traza.count()), (0, 0, 0),
                                  "las tablas no enseñan la sesión anterior")
                 n = len(escrituras)
@@ -1328,7 +1385,7 @@ class PanelTests(unittest.TestCase):
                 w.a_ejecutar.setChecked(True)
                 self.assertIsNot(w.v.s, anterior)
                 esperar(lambda: w.modbus.escritos == {"motor": True, "luz": False, "vel": 150})
-                self.assertEqual(w.v.state()["situation"], ["E0"])
+                self.assertEqual(_estado(w)["situation"], ["E0"])
                 self.assertIs(w.modbus.cliente._socket, socket)
                 # Pausa y Play con el sensor a 1: arranca en E0 y lee antes las entradas de la conexión: evoluciona a E1
                 w.a_ejecutar.setChecked(False)
@@ -1336,7 +1393,7 @@ class PanelTests(unittest.TestCase):
                 sensor[0] = 1
                 w.a_ejecutar.setChecked(True)
                 esperar(lambda: w.modbus.escritos == {"motor": False, "luz": True, "vel": 150})
-                self.assertEqual(w.v.state()["situation"], ["E1"])
+                self.assertEqual(_estado(w)["situation"], ["E1"])
                 self.assertIs(w.v.s.z.values["sensor"], True)
                 w.a_ejecutar.setChecked(False)
                 esperar(lambda: w.modbus.escritos == cero)
@@ -1354,21 +1411,21 @@ class PanelTests(unittest.TestCase):
             try:
                 w.a_ejecutar.setChecked(True)
                 w.botones["sensor"].click()
-                self.assertEqual(w.v.state()["situation"], ["E1"])
-                self.assertEqual({k: x["value"] for k, x in w.v.state()["outputs"].items()}, {"motor": False, "luz": True})
+                self.assertEqual(_estado(w)["situation"], ["E1"])
+                self.assertEqual({k: x["value"] for k, x in _estado(w)["outputs"].items()}, {"motor": False, "luz": True})
                 w.a_ejecutar.setChecked(False)
-                self.assertEqual((w.v.state().get("situation", []), w.v.state().get("outputs", {}), w.v.state().get("values", {})),
+                self.assertEqual((_estado(w).get("situation", []), _estado(w).get("outputs", {}), _estado(w).get("values", {})),
                                  ([], {}, {}), "sin etapas, sin salidas y sin valores")
                 self.assertEqual((w.t_vars.rowCount(), w.t_temp.rowCount(), w.traza.count()), (0, 0, 0))
                 w.reiniciar()
-                self.assertEqual(w.v.state().get("situation", []), [])
+                self.assertEqual(_estado(w).get("situation", []), [])
                 self.assertFalse(w.a_ejecutar.isChecked())
                 w.a_ejecutar.setChecked(True)
-                self.assertEqual(w.v.state()["situation"], ["E0"], "Play: sesión nueva desde la situación inicial")
+                self.assertEqual(_estado(w)["situation"], ["E0"], "Play: sesión nueva desde la situación inicial")
                 self.assertEqual(w.botones["sensor"].text(), "sensor = 0")
                 w.a_ejecutar.setChecked(False)
                 w.a_ejecutar.setChecked(True)
-                self.assertEqual(w.v.state()["situation"], ["E0"])
+                self.assertEqual(_estado(w)["situation"], ["E0"])
                 w.a_ejecutar.setChecked(False)
             finally:
                 w.a_ejecutar.setChecked(False)
@@ -1391,14 +1448,14 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(w.modo, "simular")
                 w._conectar_modbus(prueba=True)
                 self.assertEqual((w.a_ejecutar.isChecked(), w.modo), (False, "editar"))
-                self.assertEqual(w.v.state().get("situation", []), [])
+                self.assertEqual(_estado(w).get("situation", []), [])
                 esperar(lambda: w.modbus.mensaje.startswith("Conexión probada"))
                 self.assertEqual(escrituras, [], "probar no escribe actuadores")
                 w.a_ejecutar.setChecked(True)
                 self.assertEqual(w.modo, "simular")
                 w._conectar_modbus()
                 self.assertEqual((w.a_ejecutar.isChecked(), w.modo), (False, "editar"))
-                self.assertEqual(w.v.state().get("situation", []), [])
+                self.assertEqual(_estado(w).get("situation", []), [])
                 esperar(lambda: w.modbus.estado == "conectado")
                 # P-IMP-172: conectar en Play pasa por Pausa (con su cero) y, ya conectado, vuelve a Play desde las iniciales
                 self.assertEqual(escrituras[:3], [("coil", 0, 0), ("coil", 1, 0), ("holding", 0, 0)], "conectar en Pausa: primero el cero")
@@ -1423,14 +1480,15 @@ class PanelTests(unittest.TestCase):
                     esperar(lambda: aviso.call_count == 1)
                     esperar(lambda: w.modbus.escritos == {"motor": False} and len(escrituras) > n and escrituras[-1] == ("coil", 0, 0))
                 self.assertEqual((w.a_ejecutar.isChecked(), w.modo, aviso.call_count), (False, "editar", 1))
-                self.assertEqual(w.v.state().get("situation", []), [], "sin etapas activas tras el diagnóstico")
+                self.assertEqual(_estado(w).get("situation", []), [], "sin etapas activas tras el diagnóstico")
                 self.assertTrue(w.modbus.activo)
             finally:
                 self._cerrar(app, w)
 
+    @mock.patch("conexion.coordinador.PLAZO_RECONEXION_S", 0.3)  # E2: plazo de reconexión corto para no alargar la suite
     def test_SFIO50_con_la_red_caida_en_play_acaba_en_pausa_sin_estado_y_no_se_garantiza_el_cero(self):
-        """REQ-ROB-01, REQ-SIM-02: si la red cae en Play, el programa acaba en Pausa sin etapas activas y el estado de la conexión
-        dice que las salidas no están garantizadas (no puede escribirse el cero); no se reconecta solo."""
+        """REQ-ROB-01, REQ-SIM-02: si la red cae en Play y no vuelve en el plazo de reconexión (E2), el programa acaba en Pausa
+        sin etapas activas y el estado de la conexión dice que las salidas no están garantizadas (no puede escribirse el cero)."""
         from test_modbus import servidor
         app = QApplication.instance() or QApplication([])
         escrituras, sensor, vivo = [], [0], [True]
@@ -1448,7 +1506,7 @@ class PanelTests(unittest.TestCase):
                 esperar(lambda: w.modbus.estado == "error")
                 esperar(lambda: not w.a_ejecutar.isChecked())
                 self.assertEqual(w.modo, "editar")
-                self.assertEqual(w.v.state().get("situation", []), [])
+                self.assertEqual(_estado(w).get("situation", []), [])
                 self.assertIn("Salidas no garantizadas", w.modbus.mensaje)
                 self.assertFalse(w.modbus.activo)
                 self.assertEqual((w.t_vars.rowCount(), w.t_temp.rowCount()), (0, 0))
@@ -1510,7 +1568,7 @@ class PanelTests(unittest.TestCase):
                 cliente = w.modbus.cliente
                 vivo[0] = False
                 w._desconectar_modbus()
-                esperar(lambda: not w.modbus.activo)
+                esperar(lambda: not w.modbus.activo and not w.ciclo.vivo)  # (V2-E7: la pantalla pinta el final cuando atiende el último aviso del hilo de control y lo para)
                 self.assertIsNone(cliente._socket, "se cierra igual")
                 self.assertIn("salidas no garantizadas", w.modbus.mensaje.lower())
                 self.assertIn("salidas no garantizadas", w.panel_es.estado.toolTip().lower(), "y el panel lo dice")
@@ -1644,7 +1702,7 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual(escribe[:3], [("coil", 0, 0), ("coil", 1, 1), ("holding", 0, 150)],
                                  "la primera escritura ya lleva el sensor: motor a 0, luz a 1 y la consigna")
                 self.assertNotIn(("coil", 0, 1), escribe, "el motor de la situación inicial nunca llega a la planta")
-                self.assertEqual(w.v.state()["situation"], ["E1"])
+                self.assertEqual(_estado(w)["situation"], ["E1"])
                 # Reiniciar en Play: sesión nueva (E0) que, con el sensor a 1, evoluciona a E1 antes de escribir nada
                 n = len(eventos)
                 w.reiniciar()
@@ -1652,7 +1710,7 @@ class PanelTests(unittest.TestCase):
                 fin = time.monotonic() + .1
                 esperar(lambda: time.monotonic() >= fin)
                 self.assertNotIn(("escribir", "coil", 0, 1), eventos[n:], "Reiniciar tampoco escribe antes de leer")
-                self.assertEqual(w.v.state()["situation"], ["E1"])
+                self.assertEqual(_estado(w)["situation"], ["E1"])
                 w.a_ejecutar.setChecked(False)
                 esperar(lambda: w.modbus.escritos == cero)
             finally:
@@ -1753,16 +1811,16 @@ class PanelTests(unittest.TestCase):
                 p.cargar(m.doc, self._mapa_pausa(m.doc, 502))
                 w.refrescar()
                 self.assertEqual((w.modo, w.a_ejecutar.isChecked()), ("editar", False))
-                self.assertEqual(w.v.state().get("situation", []), [])
+                self.assertEqual(_estado(w).get("situation", []), [])
                 self.assertEqual((w.t_vars.rowCount(), w.t_temp.rowCount(), w.traza.count()), (0, 0, 0))
                 self.assertFalse(any(b.isEnabled() for b in w.botones.values()), "sin sesión, las entradas no responden")
                 self.assertEqual([p.indicadores[v][1].text() for v in ("sensor", "motor", "luz", "vel")],
                                  ["", "", "", "—"])
                 self.assertEqual({p.indicadores[v][0].nivel for v in ("motor", "luz", "vel")}, {NIVEL_ASIGNADO})
                 w.a_ejecutar.setChecked(True)  # Play: situación inicial (E0: motor y la consigna memorizada)
-                self.assertEqual(w.v.state()["situation"], ["E0"])
+                self.assertEqual(_estado(w)["situation"], ["E0"])
                 self.assertEqual(p.indicadores["motor"][0].nivel, NIVEL_ACTIVO)
-                self.assertEqual(p.indicadores["vel"][1].text(), str(w.v.state()["values"]["vel"]))
+                self.assertEqual(p.indicadores["vel"][1].text(), str(_estado(w)["values"]["vel"]))
                 self.assertNotEqual(p.indicadores["vel"][1].text(), "—")
                 w.a_ejecutar.setChecked(False)
                 self.assertEqual(p.indicadores["vel"][1].text(), "—", "y Pausa vuelve a dejarlo sin estado")
@@ -1800,3 +1858,46 @@ class PanelTests(unittest.TestCase):
                                  ["«sensor» ya no es de entrada ni de salida", "la variable de Salida 0 ya no existe"])
             finally:
                 self._cerrar(app, w)
+
+    def test_SFIO68_dialogo_de_configuracion_de_anchura_fija_y_que_solo_crece_hacia_abajo(self):
+        """REQ-SIM-03: el diálogo de Configuración Modbus mide siempre lo mismo de ancho (plegado o desplegado), queda centrado y, al
+        desplegar la tabla, solo cambia el alto (el borde superior no se mueve)."""
+        app = QApplication.instance() or QApplication([])
+        p = PanelES()
+        try:
+            p.cargar(M().var("a").var("b").var("q", "output").step("0", True).doc)
+            p.resize(1200, 700)
+            p.show()
+            for _ in range(3):
+                app.processEvents()
+            d = p.dialogo_config
+            p.abrir_configuracion()
+            for _ in range(3):
+                app.processEvents()
+            self.assertTrue(p.avanzado.isHidden())
+            antes = d.frameGeometry()
+            p._alternar_avanzado()
+            for _ in range(3):
+                app.processEvents()
+            despues = d.frameGeometry()
+            self.assertEqual((despues.width(), despues.left(), despues.top()), (antes.width(), antes.left(), antes.top()))
+            self.assertEqual(despues.center().x(), antes.center().x())
+            self.assertGreater(despues.height(), antes.height())
+            libre = p.screen().availableGeometry()
+            self.assertLessEqual(despues.width(), libre.width())
+            self.assertLessEqual(despues.bottom(), libre.bottom())
+            p._alternar_avanzado()
+            for _ in range(3):
+                app.processEvents()
+            plegado = d.frameGeometry()
+            self.assertEqual((plegado.width(), plegado.left(), plegado.top(), plegado.height()),
+                             (antes.width(), antes.left(), antes.top(), antes.height()))
+            visible = p.window().frameGeometry().intersected(libre)
+            self.assertTrue(visible.contains(despues))
+            self.assertLessEqual(abs(antes.center().x() - visible.center().x()), 2)
+        finally:
+            p.dialogo_config.close()
+            p.close()
+            p.deleteLater()
+            app.processEvents()
+

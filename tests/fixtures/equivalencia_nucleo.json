@@ -1,0 +1,4315 @@
+{
+ "aula/aula_eleccion": {
+  "disposiciones": [
+   "ebdbcca0fb403988",
+   "b54283548884f395",
+   "a61c4df0f6ef37ab",
+   "24c06f54ea269955",
+   "38052ce9bccc728d",
+   "cdbeb8bbba35b5e4",
+   "1adafc0bcef4db93",
+   "96008fdddf66de81",
+   "26acb5363280af20",
+   "14137dd31b1bf103",
+   "2ab5d90ff29932ef",
+   "b48d97b29a0e51a8",
+   "0569aee6374f6d9d",
+   "ea7d0093778d826f",
+   "756219b9e409f14b",
+   "9977f2bd23371d44",
+   "085afd9ad2f633ca",
+   "f6a04412e2d129ca",
+   "a7008fc8d1446973",
+   "621d9825b423b50e",
+   "e222826928faab5d",
+   "914c03b22a4a4785",
+   "0e2d50549e75eb6a",
+   "b95e92480a660af9",
+   "adb903eb73ead95d"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e00651a2125a30b1",
+     "estructura": "18169cf6735c75ec",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "ca069a71490dcf90",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-9c9bda29191c93953924c6cc",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "159d03c594d4b379",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-9c9bda29191c93953924c6cc",
+     "revisionId": "rev-9c9bda29191c93953924c6cc",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-9c9bda29191c93953924c6cc",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "646dcbd810ebd396",
+     "evolucion": [
+      "85470da854d84482"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-9c9bda29191c93953924c6cc",
+     "revisionId": "rev-9c9bda29191c93953924c6cc",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-9c9bda29191c93953924c6cc",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "159d03c594d4b379",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-9c9bda29191c93953924c6cc",
+     "revisionId": "rev-9c9bda29191c93953924c6cc",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "ca069a71490dcf90",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e00651a2125a30b1",
+     "estructura": "18169cf6735c75ec",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e94f8b8ab74f81ca",
+     "estructura": "e9851b7ed1569103",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e00651a2125a30b1",
+     "estructura": "18169cf6735c75ec",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c6f00e04d3e7c23b",
+     "estructura": "ca069a71490dcf90",
+     "evolucion": [
+      "736d7188ff33d1f9"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-803dd1be6ae6f79bd8c616eb",
+     "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas"
+   ],
+   "cm_revision": "rev-803dd1be6ae6f79bd8c616eb",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "e94f8b8ab74f81ca",
+   "estructura": "e9851b7ed1569103",
+   "evolucion": [
+    "736d7188ff33d1f9",
+    "3e89b8af1c858f6b",
+    "77170a24d57c966c",
+    "57ad31b17b648168",
+    "81ee73a9031593fa",
+    "ec862bc8c32f46ce",
+    "1cdc0ea264724224",
+    "b0f078bfc275105f",
+    "5e3277e485ebf718",
+    "b6843d48c75722fb",
+    "ad37e67fcd5fdf28",
+    "95d5f819826b3ad8",
+    "a82af264444ac1d8"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 8,
+   "puede_simular": true,
+   "revision": "rev-803dd1be6ae6f79bd8c616eb",
+   "revisionId": "rev-803dd1be6ae6f79bd8c616eb",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_encapsulada": {
+  "disposiciones": [
+   "f7a5ca10cb001274",
+   "364f6232bd55b867",
+   "d13153b6fd6ab506",
+   "f41ccc7f1bb73840",
+   "e38975d1abecc25a",
+   "9d2fbdbfac1461e4",
+   "1c101c277830b6bf",
+   "267904d20f63c41a",
+   "ab554e630d0ed6d9",
+   "1ef7d9163f24a42a",
+   "70dfd6600f46eb38",
+   "b4cfe9686f905c0c",
+   "9c52cf8cc57eab8c",
+   "13bf6a6c0ab65c4f",
+   "23eeab99bc754ae5",
+   "94eb673359c68f68",
+   "2ba1846e4cb505f7",
+   "219958d9aef3c864",
+   "7e862536c98fd5a5",
+   "7391538b70c692df",
+   "6a85ab7940c5b261",
+   "69d71e59f35c9e7c",
+   "a5d2c1243b895b0c",
+   "4b47cc2ad4e85b2d",
+   "ade5bccc1ddee93d"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e54ab88e5b135039",
+     "estructura": "3b972f7ef15d83dc",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "e565fd76aefb0eb3",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-5aec86e8e6e771cdb5c85757",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "842f29d445929a60",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-5aec86e8e6e771cdb5c85757",
+     "revisionId": "rev-5aec86e8e6e771cdb5c85757",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-5aec86e8e6e771cdb5c85757",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "23eee009713cb57b",
+     "evolucion": [
+      "fdd791b99fc56c6e"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-5aec86e8e6e771cdb5c85757",
+     "revisionId": "rev-5aec86e8e6e771cdb5c85757",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-5aec86e8e6e771cdb5c85757",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "842f29d445929a60",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-5aec86e8e6e771cdb5c85757",
+     "revisionId": "rev-5aec86e8e6e771cdb5c85757",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "e565fd76aefb0eb3",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e54ab88e5b135039",
+     "estructura": "3b972f7ef15d83dc",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "a5aa867a4298fb6b",
+     "estructura": "c02a7d85b44e55d4",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "e54ab88e5b135039",
+     "estructura": "3b972f7ef15d83dc",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura"
+     ],
+     "cm_revision": "rev-0111caa66fe6485d07e45d62",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5bc151312e9e011f",
+     "estructura": "e565fd76aefb0eb3",
+     "evolucion": [
+      "a256e7b7e840b919"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-0111caa66fe6485d07e45d62",
+     "revisionId": "rev-0111caa66fe6485d07e45d62",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "jerarquia.encapsulacion",
+    "jerarquia.estructura"
+   ],
+   "cm_revision": "rev-0111caa66fe6485d07e45d62",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "a5aa867a4298fb6b",
+   "estructura": "c02a7d85b44e55d4",
+   "evolucion": [
+    "a256e7b7e840b919",
+    "036eac6d4cb185d9",
+    "6db7b31a49fa1eff",
+    "4f0feff8a76ed2c8",
+    "ada3abfccedda2c0",
+    "b753c39dffe25419",
+    "ae0edd7a3294be5a",
+    "b0f4372912ce840b",
+    "64484bcc75dea225",
+    "9f2a6f8e90e3721e",
+    "088fc39bec8888c5",
+    "0060be55af31400e",
+    "2629d3445f4e3a1f"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 6,
+   "puede_simular": true,
+   "revision": "rev-0111caa66fe6485d07e45d62",
+   "revisionId": "rev-0111caa66fe6485d07e45d62",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_macro": {
+  "disposiciones": [
+   "690f8d0afad104d3",
+   "c53bbaf42c16ff2b",
+   "a8d97f349e9a572a",
+   "c88aea5f53075e14",
+   "a8c7102377e03864",
+   "aa899f62eb7f2821",
+   "24dbe833b8c3ebe3",
+   "3cd671e5b9e14150",
+   "dca992e94f2a08ef",
+   "109cba0e6cffabe8",
+   "21475311f2332d65",
+   "c9272dea8e2e7550",
+   "40da0fea8016f6d3",
+   "504aeba2ee6f8c3f",
+   "cbcfd3b87517204a",
+   "aa73d02e19ccdb9a",
+   "f771ade77d014e03",
+   "1d2fb891aaa48477",
+   "0c374d41b4c10b7b",
+   "8fa8ecbdb02739c3",
+   "e56ded346245b18c",
+   "2660ae2ea074cb9f",
+   "586dff0128db6f9b",
+   "c3890b9673a45ddc",
+   "b2859461e7daf1d1"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b8c24e4c1db4e28f",
+     "estructura": "ab08668e4dab8bbd",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "aa89d2e8a45c0d13",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-a2a4ac87def34eaee79764a8",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "38558b50239919d6",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-a2a4ac87def34eaee79764a8",
+     "revisionId": "rev-a2a4ac87def34eaee79764a8",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-a2a4ac87def34eaee79764a8",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "407def3d57895941",
+     "evolucion": [
+      "637c74c6cf5f3a5d"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-a2a4ac87def34eaee79764a8",
+     "revisionId": "rev-a2a4ac87def34eaee79764a8",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-a2a4ac87def34eaee79764a8",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "38558b50239919d6",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-a2a4ac87def34eaee79764a8",
+     "revisionId": "rev-a2a4ac87def34eaee79764a8",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "aa89d2e8a45c0d13",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b8c24e4c1db4e28f",
+     "estructura": "ab08668e4dab8bbd",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "aa2ec1f50a3ad74e",
+     "estructura": "a6b50826979ff810",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b8c24e4c1db4e28f",
+     "estructura": "ab08668e4dab8bbd",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "jerarquia.estructura",
+      "jerarquia.macroetapas"
+     ],
+     "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b19c10def9863115",
+     "estructura": "aa89d2e8a45c0d13",
+     "evolucion": [
+      "025ab58454338559"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-b2b9787783ab17c6ac567fd6",
+     "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "jerarquia.estructura",
+    "jerarquia.macroetapas"
+   ],
+   "cm_revision": "rev-b2b9787783ab17c6ac567fd6",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "aa2ec1f50a3ad74e",
+   "estructura": "a6b50826979ff810",
+   "evolucion": [
+    "025ab58454338559",
+    "3cd837fac6dd4675",
+    "ab00b5abb23e4375",
+    "9e43cdc0d5e76f84",
+    "44f72af69d423563",
+    "1185a06d6eea9afe",
+    "1185a06d6eea9afe",
+    "1185a06d6eea9afe",
+    "RuntimeError:las entradas manuales se admiten en pausa estable"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 6,
+   "puede_simular": true,
+   "revision": "rev-b2b9787783ab17c6ac567fd6",
+   "revisionId": "rev-b2b9787783ab17c6ac567fd6",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_marcha": {
+  "disposiciones": [
+   "fdddda6c470f64aa",
+   "fca37a44b4afd841",
+   "177691386d050d4a",
+   "fba7dffcb166ede8",
+   "4600a68ed62cd52c",
+   "12b1f3b9ec811ca7",
+   "0c00b69935398114",
+   "2a8b2c4ca05e47f6",
+   "a7ee4184eef101a5",
+   "1af4c871200bc397",
+   "6d20e8e23bea55b7",
+   "1724d1da6c7cd3c4",
+   "da78e7c13cd0cb46",
+   "c1c789d3f732387f",
+   "498b37f8a033297a",
+   "401d6cfde8ef3865",
+   "1dd4316511c6df02",
+   "6e0bba9cebb2da98",
+   "038c036df5fe026f",
+   "b41d8e11599b4654",
+   "f7b57b1b857201b4",
+   "2d1c7ef983566b1e",
+   "34cf2d882de537a7",
+   "c62307fb98e80f75",
+   "0d8b1c80e49bd470"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9e35ab1c3beb0f14",
+     "estructura": "a72057d6c767f0b5",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "2bac0cf1e405eed8",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ea1c06ecc677da63c449d2c3",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "3cb2a8d57b0cd18c",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ea1c06ecc677da63c449d2c3",
+     "revisionId": "rev-ea1c06ecc677da63c449d2c3",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ea1c06ecc677da63c449d2c3",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "9d1a8d92a4236d4d",
+     "evolucion": [
+      "be0c8bb56ae93241"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ea1c06ecc677da63c449d2c3",
+     "revisionId": "rev-ea1c06ecc677da63c449d2c3",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ea1c06ecc677da63c449d2c3",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "3cb2a8d57b0cd18c",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ea1c06ecc677da63c449d2c3",
+     "revisionId": "rev-ea1c06ecc677da63c449d2c3",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "2bac0cf1e405eed8",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9e35ab1c3beb0f14",
+     "estructura": "a72057d6c767f0b5",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5c2bfb7e4ba3520a",
+     "estructura": "156e0a202b65144c",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9e35ab1c3beb0f14",
+     "estructura": "a72057d6c767f0b5",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-ff12eb6389c6011e1958104a",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "4349fe1be15d2cca",
+     "estructura": "2bac0cf1e405eed8",
+     "evolucion": [
+      "4939a554dd8239e8"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 4,
+     "puede_simular": true,
+     "revision": "rev-ff12eb6389c6011e1958104a",
+     "revisionId": "rev-ff12eb6389c6011e1958104a",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas"
+   ],
+   "cm_revision": "rev-ff12eb6389c6011e1958104a",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "5c2bfb7e4ba3520a",
+   "estructura": "156e0a202b65144c",
+   "evolucion": [
+    "4939a554dd8239e8",
+    "e7c7d3f702e147a7",
+    "56c4a10c44fbcc58",
+    "944128a7986b2bb7",
+    "9bb84f1d2a1316be",
+    "020df12b776259d1",
+    "833728b72c2b0025",
+    "8634307ea71af132",
+    "34e2ee6996fd1068",
+    "c29f8deaba70642c",
+    "aac534d9361dd93d",
+    "c9320a43d3ae88c6",
+    "8a4a3dd1abd3cb87"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 4,
+   "puede_simular": true,
+   "revision": "rev-ff12eb6389c6011e1958104a",
+   "revisionId": "rev-ff12eb6389c6011e1958104a",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_repeticion": {
+  "disposiciones": [
+   "1f0bd9fa216f9ea8",
+   "a312b27132dfecca",
+   "24cd01eb09fc5117",
+   "b8536e853a48853d",
+   "101c9925fa542899",
+   "7779e52147944608",
+   "f36a968f5ac7a509",
+   "98d86087f04e9fbe",
+   "55b5bbc60c3428a2",
+   "cee0e6ddd317370b",
+   "fac184754b368c4d",
+   "489aa0a19cb4dc79",
+   "a9daa89ed4fd50d9",
+   "1deb9b80045f2f20",
+   "7fecec4b9479134a",
+   "0614d10921015ee5",
+   "ec3e90b8b7e795c6",
+   "c5304fe442d2a933",
+   "b2a9c10da8fb4a4c",
+   "2338b3355847c4ae",
+   "51d72062ab5164cc",
+   "0980ad279afc3142",
+   "345dcf417d02c566",
+   "02da7a38bbca78ab",
+   "a9bcee0d6bc77368"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "de19a7dc1addd83b",
+     "estructura": "b75de36a29d80a88",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "7ce5ce0eaf25e06f",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-0ae368efd215535fd3b6a009",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "65ac9b0193a14c79",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-0ae368efd215535fd3b6a009",
+     "revisionId": "rev-0ae368efd215535fd3b6a009",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-0ae368efd215535fd3b6a009",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "ccfb03b05bb2d02c",
+     "evolucion": [
+      "83d5c3a0cfee980f"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-0ae368efd215535fd3b6a009",
+     "revisionId": "rev-0ae368efd215535fd3b6a009",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-0ae368efd215535fd3b6a009",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "65ac9b0193a14c79",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-0ae368efd215535fd3b6a009",
+     "revisionId": "rev-0ae368efd215535fd3b6a009",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "7ce5ce0eaf25e06f",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "de19a7dc1addd83b",
+     "estructura": "b75de36a29d80a88",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "b2a98ed523ddef81",
+     "estructura": "eff273f971eff6ec",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "de19a7dc1addd83b",
+     "estructura": "b75de36a29d80a88",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-836814f07ca83b565f2f82f1",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "97331fd5266728f1",
+     "estructura": "7ce5ce0eaf25e06f",
+     "evolucion": [
+      "dbbe6ad7d24a1a54"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 8,
+     "puede_simular": true,
+     "revision": "rev-836814f07ca83b565f2f82f1",
+     "revisionId": "rev-836814f07ca83b565f2f82f1",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas"
+   ],
+   "cm_revision": "rev-836814f07ca83b565f2f82f1",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "b2a98ed523ddef81",
+   "estructura": "eff273f971eff6ec",
+   "evolucion": [
+    "dbbe6ad7d24a1a54",
+    "d40ab5082c8009b6",
+    "201985eb707b7f46",
+    "14dade7328c13220",
+    "980865d355b7db96",
+    "61db77548908377d",
+    "c54742bfd7b429eb",
+    "fcfe35d4c8324872",
+    "46fa6112b80f8fc7",
+    "8064cf607eb119b1",
+    "1e8a63346eb30e35",
+    "1a9adba270db36f6",
+    "1a9adba270db36f6"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 8,
+   "puede_simular": true,
+   "revision": "rev-836814f07ca83b565f2f82f1",
+   "revisionId": "rev-836814f07ca83b565f2f82f1",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_simultaneidad": {
+  "disposiciones": [
+   "de1e98906d4e7d9f",
+   "6765b835bd7b4437",
+   "83094449cc036a85",
+   "7377e616aaa08f70",
+   "a3d887b9774338cc",
+   "01b55406cfdb722f",
+   "338a637584d747c0",
+   "20877ba87edcb5ea",
+   "51ff864c15ebd2bd",
+   "f30cdd21c9ace7d4",
+   "ce0c7e30ad033a78",
+   "2e2eee013c92c702",
+   "b7684a4bb5499714",
+   "cf32cdb3115a3ab1",
+   "334585d59cc91745",
+   "0bfb7f090084a303",
+   "cf655234a4c296fa",
+   "73320a2f31b45259",
+   "6cb262f59fe50917",
+   "2175db501847cb50",
+   "ef7d3329872185f3",
+   "d33d11702572e4f3",
+   "bf5116579a401b80",
+   "34180359a95e5c79",
+   "0741434fdb1e91e5"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9b97cb67eb978f5d",
+     "estructura": "373c880c45de89fb",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "215c87273b406fa6",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-60946a28604de07e5310bb00",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "90ae88e5cc7c1d34",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-60946a28604de07e5310bb00",
+     "revisionId": "rev-60946a28604de07e5310bb00",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-60946a28604de07e5310bb00",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "4ecf146ba607b24e",
+     "evolucion": [
+      "6655cf5048a6681b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-60946a28604de07e5310bb00",
+     "revisionId": "rev-60946a28604de07e5310bb00",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-60946a28604de07e5310bb00",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "90ae88e5cc7c1d34",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-60946a28604de07e5310bb00",
+     "revisionId": "rev-60946a28604de07e5310bb00",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "215c87273b406fa6",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9b97cb67eb978f5d",
+     "estructura": "373c880c45de89fb",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "ca167a7c0f9a55dc",
+     "estructura": "cd381ec20cf859c6",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "9b97cb67eb978f5d",
+     "estructura": "373c880c45de89fb",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas"
+     ],
+     "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5e07376e4b12a7e5",
+     "estructura": "215c87273b406fa6",
+     "evolucion": [
+      "1c720f4101c5f595"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 10,
+     "puede_simular": true,
+     "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+     "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+     "situacion_inicial": [
+      "0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas"
+   ],
+   "cm_revision": "rev-6b5f8f3580f4b642c3bba7f7",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "ca167a7c0f9a55dc",
+   "estructura": "cd381ec20cf859c6",
+   "evolucion": [
+    "1c720f4101c5f595",
+    "c60dfaa4d0539536",
+    "5b111a8444c04ccd",
+    "344f438f5404d859",
+    "41a12bf8b4dae2a0",
+    "4aec554fad64f42d",
+    "89639a79bffe6904",
+    "e7031d30f241a0fe",
+    "72501be2060b2776",
+    "d5a04b628ac119a5",
+    "03fa98289ee37afd",
+    "fb5b75f1b709641c",
+    "2e15e8d71d1a49ba"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 10,
+   "puede_simular": true,
+   "revision": "rev-6b5f8f3580f4b642c3bba7f7",
+   "revisionId": "rev-6b5f8f3580f4b642c3bba7f7",
+   "situacion_inicial": [
+    "0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "aula/aula_temporizacion": {
+  "disposiciones": [
+   "697d7eaf45424c42",
+   "859591b7c63529b1",
+   "24b04f1172412699",
+   "d1dd9839609d6488",
+   "c98c1bf0fbdcc219",
+   "8327c5be48e1ecd8",
+   "00d2002ff0b34cbc",
+   "6f7fe6f1c9d2f5f0",
+   "610abc22d03e94e1",
+   "ecd1081dcd29b5da",
+   "f81aad615feabf4a",
+   "4ba06832392e2520",
+   "905278d5ec77c28d",
+   "36ae3bad8a25fc49",
+   "26a0fc55cc6c43d7",
+   "833e411df2560539",
+   "8329d8c93d42f261",
+   "b9bb7275b2998900",
+   "2059fe2d0b5515e3",
+   "0c5c1b43a462a648",
+   "80d2b6eff96c1856",
+   "2d9aa6d7ef931085",
+   "8dd5583ec12fc9cc",
+   "15a5c59a047e9d05",
+   "24903a8964a4d6c7"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "cec9ce489590a59c",
+     "estructura": "9939d9d93fdf6dc9",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "268016d8f95fee8b",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-03a3542a89d68b174132fed6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "e698ffdefcf1c30d",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-03a3542a89d68b174132fed6",
+     "revisionId": "rev-03a3542a89d68b174132fed6",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-03a3542a89d68b174132fed6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "188758959a490d6d",
+     "evolucion": [
+      "f574f7edda5205b4"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-03a3542a89d68b174132fed6",
+     "revisionId": "rev-03a3542a89d68b174132fed6",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-03a3542a89d68b174132fed6",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "e698ffdefcf1c30d",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-03a3542a89d68b174132fed6",
+     "revisionId": "rev-03a3542a89d68b174132fed6",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "268016d8f95fee8b",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "cec9ce489590a59c",
+     "estructura": "9939d9d93fdf6dc9",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "eb7e4fb68af99592",
+     "estructura": "ee92abea88e36937",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "cec9ce489590a59c",
+     "estructura": "9939d9d93fdf6dc9",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3621e2cd852f6abc701ea700",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "33d9f12d5d7a410c",
+     "estructura": "268016d8f95fee8b",
+     "evolucion": [
+      "a9b06b452aa2bb5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 6,
+     "puede_simular": true,
+     "revision": "rev-3621e2cd852f6abc701ea700",
+     "revisionId": "rev-3621e2cd852f6abc701ea700",
+     "situacion_inicial": [
+      "E0"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "temporal.delay"
+   ],
+   "cm_revision": "rev-3621e2cd852f6abc701ea700",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "eb7e4fb68af99592",
+   "estructura": "ee92abea88e36937",
+   "evolucion": [
+    "a9b06b452aa2bb5b",
+    "442a5d4adf76ed08",
+    "d514d110daff2b28",
+    "53f47a1469bcf887",
+    "339661c7586ac8bc",
+    "e6acce728bb2ddb7",
+    "1b6144c299307180",
+    "7400bdf8a5b64f6e",
+    "7b831250761ab69a",
+    "679a4c29563f2493",
+    "2a34ca28476bf7e9",
+    "5d965f5dcd661077",
+    "20998a78bab8f00b"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 6,
+   "puede_simular": true,
+   "revision": "rev-3621e2cd852f6abc701ea700",
+   "revisionId": "rev-3621e2cd852f6abc701ea700",
+   "situacion_inicial": [
+    "E0"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "fixtures/aa117/desaparece.grafnet": {
+  "disposiciones": [
+   "b9b0d1ba5dbfdb95",
+   "803133e988c2157d",
+   "a81aee94e1ba876e",
+   "9495a397c7857631",
+   "65bbfecbfc0fca9c",
+   "a3aa7107d0166ab8",
+   "6fd82f9a9af06bfa",
+   "8d37687c5306aad8",
+   "e483f2072d28da56",
+   "c7842095ea88522c",
+   "35d97e7080803738",
+   "eec3894dadbd31b7",
+   "8c7a606795ba80f3",
+   "816163179b8fdefe",
+   "b57306af4513f653",
+   "11a6909940fe5504",
+   "cfaf578ab9bbcd60",
+   "da855dce9b13f620",
+   "51885e8a31e764a0",
+   "c32a749cc49307b4",
+   "febbd5a186d21a23",
+   "9ae71768fd624824",
+   "e58238d6d5af9b54",
+   "bdda2f43240bab46",
+   "a50cac03002ad1e8"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "4847e4f734478e53",
+     "estructura": "aa5acc22405455ed",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "711c128efadd96a8",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "1a9cc142d4bdc4bc",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "revisionId": "rev-b75b0e7ec0e424160ee56ad6",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "4cfb12fc5fc3016f",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "revisionId": "rev-b75b0e7ec0e424160ee56ad6",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "1a9cc142d4bdc4bc",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-b75b0e7ec0e424160ee56ad6",
+     "revisionId": "rev-b75b0e7ec0e424160ee56ad6",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "711c128efadd96a8",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "4847e4f734478e53",
+     "estructura": "aa5acc22405455ed",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "db19e1ff314c0640",
+     "estructura": "4f766955b413b88c",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "4847e4f734478e53",
+     "estructura": "aa5acc22405455ed",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay",
+      "transiciones.sumidero"
+     ],
+     "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "compile_diags": "1bac504ac6eb5466",
+     "editor_validate": "1bac504ac6eb5466",
+     "enlaces": "1a75c23806dd4e4d",
+     "estructura": "711c128efadd96a8",
+     "n_diag": 2,
+     "n_enlaces": 9,
+     "puede_simular": false,
+     "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+     "validacion": "1bac504ac6eb5466"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "acciones.memorizadas",
+    "eventos.entradas",
+    "temporal.delay",
+    "transiciones.sumidero"
+   ],
+   "cm_revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+   "compile_diags": "1bac504ac6eb5466",
+   "editor_validate": "1bac504ac6eb5466",
+   "enlaces": "db19e1ff314c0640",
+   "estructura": "4f766955b413b88c",
+   "n_diag": 2,
+   "n_enlaces": 9,
+   "puede_simular": false,
+   "revision": "rev-a0d0e0ff53cf023ad0ade8c4",
+   "revisionId": "rev-a0d0e0ff53cf023ad0ade8c4",
+   "validacion": "1bac504ac6eb5466"
+  }
+ },
+ "fixtures/aa117/reto6.grafnet": {
+  "disposiciones": [
+   "cf20b04324fc4dfb",
+   "5e5a2ff1ea7c6c52",
+   "cad6b1562f00ddde",
+   "66de38d3ab59678b",
+   "d83e515f119a0467",
+   "68fd27a74e6d6b50",
+   "3f3bbc9a69c85a56",
+   "821847e064402e38",
+   "105aa5826b8eac7e",
+   "2e1978843733cc9d",
+   "b6b3964fddd6a04a",
+   "dad65e2ccedcb8e0",
+   "06ad3f2eac72be39",
+   "43efed9e23409d61",
+   "6e800cfbb08404b7",
+   "b9a15cba65191e19",
+   "3df663a48c6d95e7",
+   "fdeb013a3508f01c",
+   "f933150365acdfd9",
+   "b3e69b6a0693b918",
+   "6f264ecab7df8c3c",
+   "ab5a5935eb05b7f5",
+   "9deabc5c76faf61f",
+   "1b205196e43596cb",
+   "0294c78c4c4bc808"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "38e87f215ac3233f",
+     "estructura": "3a4f28b3f2e292ff",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "27dc292a48fc5e96",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-40da16934e6f38fa36369a0f",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "da47359b88b1e356",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-40da16934e6f38fa36369a0f",
+     "revisionId": "rev-40da16934e6f38fa36369a0f",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-40da16934e6f38fa36369a0f",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "4426f24fa956e7d9",
+     "evolucion": [
+      "ce910e280deef481"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-40da16934e6f38fa36369a0f",
+     "revisionId": "rev-40da16934e6f38fa36369a0f",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-40da16934e6f38fa36369a0f",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "da47359b88b1e356",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-40da16934e6f38fa36369a0f",
+     "revisionId": "rev-40da16934e6f38fa36369a0f",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "27dc292a48fc5e96",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "38e87f215ac3233f",
+     "estructura": "3a4f28b3f2e292ff",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "d71d0aae77f12859",
+     "estructura": "60b819f6a17af48c",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "38e87f215ac3233f",
+     "estructura": "3a4f28b3f2e292ff",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "f32758bc3c94cbc5",
+     "estructura": "27dc292a48fc5e96",
+     "evolucion": [
+      "3fbe85da7d42d28c"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 20,
+     "puede_simular": true,
+     "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+     "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+     "situacion_inicial": [
+      "s-a6b9fd5c266f423aaf27426e8319e6f6"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "eventos.entradas",
+    "temporal.delay"
+   ],
+   "cm_revision": "rev-7ee4c8b3b8fe58066d56b51c",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "d71d0aae77f12859",
+   "estructura": "60b819f6a17af48c",
+   "evolucion": [
+    "3fbe85da7d42d28c",
+    "a24a0148f5efe8aa",
+    "bb82badaf1984616",
+    "1e149029dd386620",
+    "1a5981f67dc9344a",
+    "43d928ff7e38c550",
+    "708db473cc641e4a",
+    "31bc8ff40ebabf30",
+    "aa9fee7ee9873896",
+    "fa92ddfdf40bb47d",
+    "e35d9082ec9f8a11",
+    "9ed245291cd647b5",
+    "5fee04ac14bbad6c"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 20,
+   "puede_simular": true,
+   "revision": "rev-7ee4c8b3b8fe58066d56b51c",
+   "revisionId": "rev-7ee4c8b3b8fe58066d56b51c",
+   "situacion_inicial": [
+    "s-a6b9fd5c266f423aaf27426e8319e6f6"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "fixtures/referencia/guia_gemma.grafnet": {
+  "disposiciones": [
+   "4608d05703b9c48e",
+   "912f3024838354b5",
+   "4d0543480a2379d3",
+   "7a9b6462188969cc",
+   "364a434a378b0c34",
+   "4658c8f8a05e62c9",
+   "a2039fe173f94174",
+   "27d3977d4d9f7cb0",
+   "e67487f12d8f57da",
+   "ec06b340ba5b4136",
+   "af960f3721a26558",
+   "30c60a79d74298cc",
+   "ff4c19e187b5a4dc",
+   "38c50a897ec23c4e",
+   "a5c89c706bc55ea1",
+   "25e48810ebd558dc",
+   "1c673700a46f3222",
+   "759e707989b0f8c8",
+   "e2907d3725286d87",
+   "1a999bfc02340a2c",
+   "8a1f55c77c6653b1",
+   "764a0413ae2ee3cc",
+   "9fa373366abf1f5c",
+   "e234f556a3ce0e2f",
+   "5d5a70ed2b43207f"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c228ea1d486cccdf",
+     "estructura": "5db7d1a792a4db95",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "558eb6e065c740f1",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-eea0a405d9bd55f0924a5860",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "8ce7de1177cd4307",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-eea0a405d9bd55f0924a5860",
+     "revisionId": "rev-eea0a405d9bd55f0924a5860",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-eea0a405d9bd55f0924a5860",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "7d6057045ae5d4c4",
+     "evolucion": [
+      "50435c7858acfa51"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-eea0a405d9bd55f0924a5860",
+     "revisionId": "rev-eea0a405d9bd55f0924a5860",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-eea0a405d9bd55f0924a5860",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "8ce7de1177cd4307",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-eea0a405d9bd55f0924a5860",
+     "revisionId": "rev-eea0a405d9bd55f0924a5860",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "558eb6e065c740f1",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c228ea1d486cccdf",
+     "estructura": "5db7d1a792a4db95",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "5d82c4fa6dbd1861",
+     "estructura": "18e6aebd7ec5aa89",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "c228ea1d486cccdf",
+     "estructura": "5db7d1a792a4db95",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.actividad",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-39f2e02d7b14c933736f474c",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "396d51f480507a50",
+     "estructura": "558eb6e065c740f1",
+     "evolucion": [
+      "24c2463264be4a5b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 60,
+     "puede_simular": true,
+     "revision": "rev-39f2e02d7b14c933736f474c",
+     "revisionId": "rev-39f2e02d7b14c933736f474c",
+     "situacion_inicial": [
+      "s-0157b6b8cfa749438f50c0b6b33b9a30",
+      "s-37bd1f004d474e60bd663d0a2a641fc4",
+      "s-6073dc57f028471cb052d574e0fbcbe4"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "acciones.memorizadas",
+    "eventos.actividad",
+    "eventos.entradas",
+    "jerarquia.encapsulacion",
+    "jerarquia.estructura",
+    "jerarquia.forzado",
+    "temporal.delay"
+   ],
+   "cm_revision": "rev-39f2e02d7b14c933736f474c",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "5d82c4fa6dbd1861",
+   "estructura": "18e6aebd7ec5aa89",
+   "evolucion": [
+    "24c2463264be4a5b",
+    "c6882789d281c0a6",
+    "60a37c70e69157d7",
+    "93d527428e4e8e28",
+    "c44858a531b0dc90",
+    "6947e5e5eafd21ab",
+    "51ad0c5ca0918358",
+    "6a4a353e84f2b9f1",
+    "232fa95227b1f1f0",
+    "b5758a62d825bbeb",
+    "54b69e345b92132d",
+    "d80f2bbef8f509ed",
+    "7e186f6e9d8b8231"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 60,
+   "puede_simular": true,
+   "revision": "rev-39f2e02d7b14c933736f474c",
+   "revisionId": "rev-39f2e02d7b14c933736f474c",
+   "situacion_inicial": [
+    "s-0157b6b8cfa749438f50c0b6b33b9a30",
+    "s-37bd1f004d474e60bd663d0a2a641fc4",
+    "s-6073dc57f028471cb052d574e0fbcbe4"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "fixtures/referencia/linea_larga.grafnet": {
+  "disposiciones": [
+   "24d80289ff3e4e40",
+   "f2f8903e6e1a8ef4",
+   "d763101ef0816efa",
+   "982db3d9e2b6daa0",
+   "041611163ed03e24",
+   "7e0c838cb5288c81",
+   "829e6f92bf82bb19",
+   "0142b0af25994f10"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "88d6283cba129752",
+     "estructura": "5a97b199d26b7552",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "bb6f2d77ee82dfbf",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3f9de856bf2b46dfb8950e64",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "cb3abb970e13d815",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-3f9de856bf2b46dfb8950e64",
+     "revisionId": "rev-3f9de856bf2b46dfb8950e64",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3f9de856bf2b46dfb8950e64",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "4e5962c89b212842",
+     "evolucion": [
+      "ac4af7ddc6a67a73"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-3f9de856bf2b46dfb8950e64",
+     "revisionId": "rev-3f9de856bf2b46dfb8950e64",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-3f9de856bf2b46dfb8950e64",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "cb3abb970e13d815",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-3f9de856bf2b46dfb8950e64",
+     "revisionId": "rev-3f9de856bf2b46dfb8950e64",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "bb6f2d77ee82dfbf",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "88d6283cba129752",
+     "estructura": "5a97b199d26b7552",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "75ee9813d032a1fd",
+     "estructura": "663ba97e3a2cb461",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "88d6283cba129752",
+     "estructura": "5a97b199d26b7552",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "10a96334b426cf0b",
+     "estructura": "bb6f2d77ee82dfbf",
+     "evolucion": [
+      "cab9711587b11536"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 224,
+     "puede_simular": true,
+     "revision": "rev-d0ff2e6956142d51a87dbd40",
+     "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+     "situacion_inicial": [
+      "s-02f65fb564cf41dcad114d85c2046f5f",
+      "s-1642b67e71ce4c34857b4f3cfece72d0",
+      "s-1b9154045b1447e9a582676fbc609fc7",
+      "s-4a60014904ab48f788689f2f70dea6e7",
+      "s-5012ec9a748047aca24be01488280236",
+      "s-62e09c3cc316440aa47d7f63b9bc7864",
+      "s-6c67621fdd0b42acbd2faed96b17b13f",
+      "s-7a9beac4af984546b86775a4ea490121",
+      "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+      "s-9422c2a1a0524f93ac8f740cea9ae95a",
+      "s-abfcf0f1e82645fa9e87ca702724feb8",
+      "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+      "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "acciones.memorizadas",
+    "eventos.entradas",
+    "temporal.delay"
+   ],
+   "cm_revision": "rev-d0ff2e6956142d51a87dbd40",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "75ee9813d032a1fd",
+   "estructura": "663ba97e3a2cb461",
+   "evolucion": [
+    "cab9711587b11536",
+    "fd9bcf2baa4d0336",
+    "f4b70779c2d551d3",
+    "961a4983e6ee897a",
+    "21f83a7fcdb62946",
+    "f3cec03ec283c564",
+    "fbb421f8288fabe6",
+    "1c90adae8680d5ff",
+    "ae071a6cccd6dfa5",
+    "1f2ca922014ddf41",
+    "079c9e923cf3aa8b",
+    "5e231975b2a6ae77",
+    "f8e56a6d6857748f"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 224,
+   "puede_simular": true,
+   "revision": "rev-d0ff2e6956142d51a87dbd40",
+   "revisionId": "rev-d0ff2e6956142d51a87dbd40",
+   "situacion_inicial": [
+    "s-02f65fb564cf41dcad114d85c2046f5f",
+    "s-1642b67e71ce4c34857b4f3cfece72d0",
+    "s-1b9154045b1447e9a582676fbc609fc7",
+    "s-4a60014904ab48f788689f2f70dea6e7",
+    "s-5012ec9a748047aca24be01488280236",
+    "s-62e09c3cc316440aa47d7f63b9bc7864",
+    "s-6c67621fdd0b42acbd2faed96b17b13f",
+    "s-7a9beac4af984546b86775a4ea490121",
+    "s-7d4dcd905f9d4d7fa46eb0238b17df62",
+    "s-9422c2a1a0524f93ac8f740cea9ae95a",
+    "s-abfcf0f1e82645fa9e87ca702724feb8",
+    "s-d2f2c5a0f4444acb8deec87ce2df7f3d",
+    "s-f5646f0c95eb4e9dbabcd8fc3323b748"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ },
+ "generado/referencia_100": {
+  "disposiciones": [
+   "16eed7bcd0a52f79",
+   "a2490cd248e528ed",
+   "d18b788d66580ae6",
+   "234bafef1e797df9",
+   "3b2b86954daca6d8",
+   "1483e14de6304a52",
+   "5064aa76620fe849",
+   "23587b40e7364952"
+  ],
+  "ediciones": [
+   [
+    "mover",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "3227ded58eca6081",
+     "estructura": "6fe885dfa9bb8a71",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "mover_otra",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "91082ced5c436917",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "anadir_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-e5b19376602260fec8de0099",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "f0fd7955fa2737da",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-e5b19376602260fec8de0099",
+     "revisionId": "rev-e5b19376602260fec8de0099",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-e5b19376602260fec8de0099",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "4a5d33f75050c580",
+     "evolucion": [
+      "b37bfdc190cb024b"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-e5b19376602260fec8de0099",
+     "revisionId": "rev-e5b19376602260fec8de0099",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_renombrar",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-e5b19376602260fec8de0099",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "f0fd7955fa2737da",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-e5b19376602260fec8de0099",
+     "revisionId": "rev-e5b19376602260fec8de0099",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer_etapa",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "91082ced5c436917",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "3227ded58eca6081",
+     "estructura": "6fe885dfa9bb8a71",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "deshacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "105b3d09bb564da1",
+     "estructura": "93d53e641b772b31",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "3227ded58eca6081",
+     "estructura": "6fe885dfa9bb8a71",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ],
+   [
+    "rehacer2",
+    {
+     "capacidades": [
+      "acciones.continuas",
+      "acciones.limitadas",
+      "acciones.memorizadas",
+      "eventos.entradas",
+      "jerarquia.encapsulacion",
+      "jerarquia.estructura",
+      "jerarquia.forzado",
+      "jerarquia.macroetapas",
+      "temporal.delay"
+     ],
+     "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+     "compile_diags": "4f53cda18c2baa0c",
+     "editor_validate": "4f53cda18c2baa0c",
+     "enlaces": "49404ea94f70c74c",
+     "estructura": "91082ced5c436917",
+     "evolucion": [
+      "ce1b29d41a5aceaf"
+     ],
+     "n_diag": 0,
+     "n_enlaces": 204,
+     "puede_simular": true,
+     "revision": "rev-68070cbd83e2b71c1c309cf4",
+     "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+     "situacion_inicial": [
+      "ref-s-13",
+      "ref-s-140",
+      "ref-s-216",
+      "ref-s-257",
+      "ref-s-55",
+      "ref-s-97"
+     ],
+     "start_diags": "4f53cda18c2baa0c",
+     "validacion": "4f53cda18c2baa0c"
+    }
+   ]
+  ],
+  "inicial": {
+   "capacidades": [
+    "acciones.continuas",
+    "acciones.limitadas",
+    "acciones.memorizadas",
+    "eventos.entradas",
+    "jerarquia.encapsulacion",
+    "jerarquia.estructura",
+    "jerarquia.forzado",
+    "jerarquia.macroetapas",
+    "temporal.delay"
+   ],
+   "cm_revision": "rev-68070cbd83e2b71c1c309cf4",
+   "compile_diags": "4f53cda18c2baa0c",
+   "editor_validate": "4f53cda18c2baa0c",
+   "enlaces": "105b3d09bb564da1",
+   "estructura": "93d53e641b772b31",
+   "evolucion": [
+    "ce1b29d41a5aceaf",
+    "6cc53c74115b9f56",
+    "36d8fae9ba7f2747",
+    "826c4d7c983e6dc5",
+    "5d7c4bc088bd504d",
+    "fd6225c854b075dd",
+    "98af65598f47908d",
+    "093d59805577f2f5",
+    "548637b7ac34bf41",
+    "d904b606b12ef7ef",
+    "9c553bc00611d2a8",
+    "342021a48d75dc83",
+    "4d43fd8f1cc2a5a0"
+   ],
+   "n_diag": 0,
+   "n_enlaces": 204,
+   "puede_simular": true,
+   "revision": "rev-68070cbd83e2b71c1c309cf4",
+   "revisionId": "rev-68070cbd83e2b71c1c309cf4",
+   "situacion_inicial": [
+    "ref-s-13",
+    "ref-s-140",
+    "ref-s-216",
+    "ref-s-257",
+    "ref-s-55",
+    "ref-s-97"
+   ],
+   "start_diags": "4f53cda18c2baa0c",
+   "validacion": "4f53cda18c2baa0c"
+  }
+ }
+}

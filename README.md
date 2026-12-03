@@ -1,8 +1,8 @@
 # GRAFCET Connect — Simulador de diagramas GRAFCET Open Source
 
-**[GRAFCET Connect](https://grafcetconnect.com)** es un editor y simulador de diagramas **GRAFCET** gratuito y de código abierto, basado en la norma **IEC 60848**. Se conecta en tiempo real a **Factory I/O** por **Modbus TCP** o por **conexión directa**, y a otros simuladores compatibles por **Modbus TCP**. Web: **[grafcetconnect.com](https://grafcetconnect.com)**.
+**[GRAFCET Connect](https://grafcetconnect.com)** es un editor y simulador de diagramas **GRAFCET** gratuito y de código abierto, basado en la norma **IEC 60848**, con conexión en tiempo real a simuladores de procesos mediante **Modbus TCP** y al **Web Server de Factory I/O**. Web: **[grafcetconnect.com](https://grafcetconnect.com)**.
 
-Pensado para quien aprende, enseña o trabaja con automatización. Permite dibujar un grafcet, simularlo con entradas pulsables, documentarlo en planos con cajetín y, si hace falta, conectarlo a un simulador de fábricas. Es una herramienta de aprendizaje y consulta: no es una declaración de conformidad con la norma.
+Pensado para quien aprende, enseña o trabaja con automatización. Permite dibujar un grafcet, simularlo con entradas pulsables, documentarlo en planos con cajetín y, si hace falta, conectarlo a un simulador de fábricas por Modbus TCP o por conexión directa. Es una herramienta de aprendizaje y consulta: no es una declaración de conformidad con la norma.
 
 **Contenido:** [Características principales](#características-principales) · [Conexión Modbus TCP y Factory I/O Web Server](#conexión-modbus-tcp-y-factory-io-web-server) · [Instalación y uso](#instalación-y-uso) · [Ejemplos](#ejemplos) · [Preguntas frecuentes](#preguntas-frecuentes) · [Comunicar un fallo](#comunicar-un-fallo) · [Licencia](#licencia) · [Para desarrolladores](#para-desarrolladores)
 
@@ -51,15 +51,16 @@ Pensado para quien aprende, enseña o trabaja con automatización. Permite dibuj
 - Una sola ventana del programa por usuario: abrir otro archivo (o el programa otra vez) lo lleva a la ventana que ya está abierta, preguntando antes si hay cambios sin guardar. Los planos exportados se guardan por defecto en `Documentos\GrafConnect\Planos`.
 - **Proyecto > Nuevo proyecto** (Ctrl+N), **Abrir…** (Ctrl+O), **Guardar** (Ctrl+S) y **Guardar como…** (Ctrl+Mayús+S).
 - La firma del archivo indica si lo guardó esta versión sin cambios. No impide abrir ni guardar archivos sin firma. Véase [Preguntas frecuentes](#preguntas-frecuentes).
-- **Proyecto > Propiedades del archivo…** muestra el autor (editable), las fechas, las versiones, la firma y el historial de autores con sus fechas (solo lectura). Puedes copiar la ruta completa del archivo.
+- **Proyecto > Propiedades del archivo…** muestra el autor, las fechas, las versiones, la firma y el historial de autores. El programa registra quién guarda con el usuario y el nombre del equipo. Puedes copiar la ruta completa del archivo.
 - Se guarda periódicamente una copia de recuperación.
 
 ## Conexión Modbus TCP y Factory I/O Web Server
 
-GRAFCET Connect permite controlar en tiempo real una escena de Factory I/O por Modbus TCP o por conexión directa. Para otros simuladores compatibles, usa Modbus TCP.
+GRAFCET Connect controla en tiempo real una escena de un simulador de fábricas como Factory I/O, por dos vías:
 
 - **Modbus TCP.** Cliente Modbus TCP. **Configuración** reúne la IP, el puerto (502 por defecto), el esclavo y los canales del servidor (por defecto, 16 digitales y 4 numéricos, con offset y cantidad ajustables). Las variables nuevas se asignan solas a canales libres; también se pueden arrastrar a otro canal, y se quitan con la ×.
-- **Conexión directa con Factory I/O.** Requiere Factory I/O Ultimate Edition 2.5.2 o superior. GRAFCET Connect activa el Web Server automáticamente. Deja el driver de Factory I/O en «Ninguno». La dirección predeterminada del servidor es `localhost:7410`. Pulsa **Traer E/S** para importar los sensores y actuadores de la escena con sus nombres y crear las variables. Arrastra cada variable a su señal para vincularlas. Las señales internas del simulador no se traen (lista editable en «Opciones avanzadas»), y al cambiar de escena el grupo **De otra escena** quita de una vez las uniones viejas y las variables que ya no se usan.
+- **Conexión directa (Web Server de Factory I/O).** Sin PLC ni driver: se pone el servidor (por defecto `localhost:7410`, con el servidor web del simulador activado y su driver en «Ninguno»), **Traer E/S** lee las señales con sus nombres y crea las variables, y cada variable se une a su señal arrastrándola. Las señales internas del simulador no se traen (lista editable en «Opciones avanzadas»), y al cambiar de escena el grupo **De otra escena** quita de una vez las uniones viejas y las variables que ya no se usan.
+- **Requisitos para la conexión por Web Server:** Factory I/O 2.5.2 o superior (Ultimate Edition) con el servidor web activado (`app.web_server = True`). Para otras versiones, ediciones o simuladores de procesos, usa la conexión Modbus TCP.
 - **Una sola conexión a la vez.** Modbus y el servidor web no funcionan juntos porque sus señales se pisan. Al conectar por Modbus con el servidor web activo, el programa ofrece desactivarlo; después hay que reiniciar el simulador.
 - **Robusta ante cortes.** Si la conexión se pierde un momento, el programa la recupera solo sin parar la simulación. Una lectura que no se puede usar no corta la conexión: se conserva el último valor y aparece un aviso.
 - **Conectar** pone a cero las salidas asignadas antes de la primera lectura. **Desconectar** escribe el cero antes de cerrar la conexión.
@@ -87,7 +88,7 @@ Descarga el instalador de la última versión: [GRAFCET-Connect-setup.exe](https
 1. **Dibujar.** Abre un ejemplo desde su carpeta (véase [Ejemplos](#ejemplos)) o crea un proyecto con **Proyecto > Nuevo proyecto**. Arrastra elementos desde la barra de favoritos y únelos desde sus puntos de unión. Las variables se crean en la tabla de variables con los botones **Entrada**, **Salida** o **Memoria**. **Edición > Añadir debajo** (Ctrl+Intro) agiliza el dibujo.
 2. **Simular.** Pulsa **Simular** (F5) y pulsa las entradas del panel lateral. Para volver a editar, pulsa **Detener**. Con **Reiniciar** (Ctrl+R) vuelves a la situación inicial.
 3. **Documentar e importar una plantilla.** Abre la pestaña **PLANOS**, añade una hoja y elige la plantilla. Para usar una propia, abre el desplegable de plantilla (panel derecho) e **Importar plantilla…**, y elige un DXF, un PDF, un SVG o un JSON de GRAFCET Connect. Para exportar, usa **Proyecto > Exportar…**.
-4. **Conectar a un simulador.** Pulsa **E/S externas**, elige Modbus TCP o conexión directa con Factory I/O, ajusta la **Configuración** y asigna las variables. Después pulsa **Conectar** y, luego, **Simular**.
+4. **Conectar a un simulador.** Pulsa **E/S externas**, elige Modbus TCP o conexión directa, ajusta la **Configuración** y asigna las variables. Después pulsa **Conectar** y, luego, **Simular**.
 5. **Guardar y firmar.** **Guardar** (Ctrl+S) guarda el proyecto con su dibujo. **Proyecto > Propiedades del archivo…** muestra los datos y la firma.
 
 | Acción | Atajo |
@@ -110,22 +111,24 @@ Descarga el instalador de la última versión: [GRAFCET-Connect-setup.exe](https
 
 ## Ejemplos
 
-Los ejemplos son 23 archivos `.grafnet` editables, listos para simular. Se instalan al arrancar el programa en la carpeta `Documentos\GRAFCET Connect\GRAFCET\Ejemplos`. Para abrir uno, usa **Proyecto > Abrir…** y elígelo en esa carpeta. Se abren como «Archivo sin firma», porque no los guardó esta versión: son archivos normales, que puedes modificar y guardar. Si modificas o borras un ejemplo, el programa no lo vuelve a copiar.
+Los ejemplos son 23 archivos `.grafnet` editables, listos para simular. Se instalan al arrancar el programa en la carpeta `Documentos\GRAFCET Connect\GRAFCET\Ejemplos`. Para abrir uno, usa **Proyecto > Abrir…** y elígelo en esa carpeta. Puedes modificarlos y guardarlos. En **Propiedades del archivo…** figuran como archivos sin firma válida. Si modificas o borras un ejemplo, el programa no lo vuelve a copiar.
+
+En «Marcha y paro» y «Encapsulación», pon `paro` a 1 antes de dar marcha. El contacto es normalmente cerrado y pulsar paro equivale a ponerlo a 0.
 
 ![Editor GRAFCET con la barra de favoritos y el diagrama completo de simultaneidad, con dos ramas en paralelo](docs/imagenes/captura_aula_simultaneidad.png)
 
-*El ejemplo «Simultaneidad» en edición. Las dos ramas se sincronizan antes de volver a la etapa inicial.*
+*El ejemplo «Simultaneidad» en edición. Las ramas de Bomba1 y Bomba2 se sincronizan antes de volver a la etapa inicial.*
 
 ## Preguntas frecuentes
 
 **¿Necesita internet?**
-No. El programa funciona sin conexión. Solo usa la red si se conecta a un simulador de fábricas, en la dirección que se configure.
+No. El programa funciona sin conexión. Solo usa la red si se conecta a un simulador de fábricas (por Modbus TCP o por conexión directa), en la dirección que se configure.
 
 **¿Por qué avisa Windows?**
 El programa no lleva firma digital de código. Windows lo muestra la primera vez. Véase [Descargar e instalar](#descargar-e-instalar).
 
 **¿Qué es la firma del archivo?**
-Un sello que indica si el archivo `.grafnet` lo guardó esta versión del programa sin cambios. Un archivo sin firma se abre y se guarda con normalidad; la barra de estado lo indica y sigue sin firma al guardarlo.
+Un sello que permite comprobar si el archivo `.grafnet` conserva una firma válida para esta versión del programa. Consulta el estado en **Proyecto > Propiedades del archivo…**, en la fila **Sello**. Puedes abrir y guardar un archivo sin firma con normalidad. Al guardarlo seguirá sin firma.
 
 **¿Por qué una variable Entera se redondea?**
 Un simulador de fábricas puede enviar valores con decimales. Una variable Entera los redondea al entero más cercano y avisa. Para conservar los decimales, usa una variable Decimal.

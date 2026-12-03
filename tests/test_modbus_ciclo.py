@@ -1,6 +1,7 @@
 import time
 import unittest
 import threading
+from unittest import mock
 
 from conexion.coordinador import Coordinador
 from conexion.configuracion import Configuracion, Senal
@@ -15,6 +16,12 @@ def esperar(c, condicion, ejecutar=False):
         if time.monotonic() > limite:
             raise AssertionError((c.estado, c.mensaje, c.fase))
         time.sleep(.001)
+
+
+# E2 (decisión 15 del responsable): ante una pérdida de red se reintenta unos 10 s antes de dar error. Las pruebas de
+# «la red no vuelve» acortan ese plazo para comprobar el error final sin alargar la suite; la reconexión que sí vuelve
+# está en tests/test_e2.py.
+PLAZO_CORTO = mock.patch("conexion.coordinador.PLAZO_RECONEXION_S", 0.3)
 
 
 class CicloTests(unittest.TestCase):
@@ -163,8 +170,9 @@ class CicloTests(unittest.TestCase):
             finally:
                 c.cerrar()
 
+    @PLAZO_CORTO
     def test_SFIO10_perdida_y_reconexion_manual(self):
-        """REQ-ROB-01: pérdida de red detiene; reconectar no reanuda el motor."""
+        """REQ-ROB-01: una pérdida de red que no vuelve en el plazo de reconexión detiene; reconectar no reanuda el motor."""
         responde = [True]
         def responder(p):
             return (b"\x02\x01\x01" if p[0] == 2 else p[:5]) if responde[0] else None
@@ -187,6 +195,7 @@ class CicloTests(unittest.TestCase):
             finally:
                 c.cerrar()
 
+    @PLAZO_CORTO
     def test_SFIO36_errores_de_red_habituales_con_frase_legible(self):
         """REQ-ROB-01, REQ-SIM-03: los fallos de socket habituales (WinError 10053, 10054, 10061, reinicio, tubería rota,
         tiempo agotado) llevan una primera frase corta en español, el aviso de salidas y qué hacer, y detrás el detalle
@@ -205,19 +214,19 @@ class CicloTests(unittest.TestCase):
                 return exc
         casos = [
             (ConnectionAbortedError(10053, "Se ha anulado una conexión establecida por el software en su equipo host", None, 10053),
-             "El simulador de procesos cerró la conexión"),
+             "El simulador de fábricas cerró la conexión"),
             (ConnectionResetError(10054, "Se ha forzado la interrupción de una conexión existente por el host remoto", None, 10054),
-             "El simulador de procesos cerró la conexión"),
-            (ConnectionRefusedError(10061, "No se puede establecer una conexión", None, 10061), "El simulador de procesos no acepta la conexión"),
-            (ConnectionResetError(104, "Connection reset by peer"), "El simulador de procesos cerró la conexión"),
-            (BrokenPipeError(32, "Broken pipe"), "El simulador de procesos cerró la conexión"),
-            (socket.timeout("timed out"), "El simulador de procesos no ha respondido a tiempo"),
+             "El simulador de fábricas cerró la conexión"),
+            (ConnectionRefusedError(10061, "No se puede establecer una conexión", None, 10061), "El simulador de fábricas no acepta la conexión"),
+            (ConnectionResetError(104, "Connection reset by peer"), "El simulador de fábricas cerró la conexión"),
+            (BrokenPipeError(32, "Broken pipe"), "El simulador de fábricas cerró la conexión"),
+            (socket.timeout("timed out"), "El simulador de fábricas no ha respondido a tiempo"),
         ]
         for causa, frase in casos:
             self.assertTrue(explicar_fallo(fallo(causa)).startswith(frase), (causa, explicar_fallo(fallo(causa))))
-        self.assertEqual(explicar_fallo(ErrorModbus("Tiempo de espera Modbus agotado")), "El simulador de procesos no ha respondido a tiempo")
-        self.assertEqual(explicar_fallo(ErrorModbus("El servidor cerró la conexión")), "El simulador de procesos cerró la conexión")
-        self.assertEqual(explicar_fallo(ErrorModbus("La respuesta del simulador de procesos no es válida")), "", "lo desconocido sigue con el mensaje técnico")
+        self.assertEqual(explicar_fallo(ErrorModbus("Tiempo de espera Modbus agotado")), "El simulador de fábricas no ha respondido a tiempo")
+        self.assertEqual(explicar_fallo(ErrorModbus("El servidor cerró la conexión")), "El simulador de fábricas cerró la conexión")
+        self.assertEqual(explicar_fallo(ErrorModbus("La respuesta del simulador de fábricas no es válida")), "", "lo desconocido sigue con el mensaje técnico")
         # de punta a punta: el servidor corta la conexión y el coordinador la declara en error con el texto legible
         responde = [True]
 
@@ -233,7 +242,7 @@ class CicloTests(unittest.TestCase):
                 esperar(c, lambda: c.estado == "conectado")
                 responde[0] = False
                 esperar(c, lambda: c.estado == "error")
-                self.assertTrue(c.mensaje.startswith("El simulador de procesos cerró la conexión"), c.mensaje)
+                self.assertTrue(c.mensaje.startswith("El simulador de fábricas cerró la conexión"), c.mensaje)
                 self.assertIn(". Salidas no garantizadas. Pulsa Conectar para reanudar. Detalle: ", c.mensaje)
                 self.assertFalse(c.activo)
             finally:
@@ -586,7 +595,7 @@ class CicloTests(unittest.TestCase):
         with mock.patch.object(ClienteModbus, "conectar", side_effect=rechazo):
             estado, mensaje, _ = desconectar_conectando(cfg, None, False)
         self.assertEqual(estado, "error")
-        self.assertTrue(mensaje.startswith("Desconectado · no se llegó a conectar: El simulador de procesos no acepta la conexión"),
+        self.assertTrue(mensaje.startswith("Desconectado · no se llegó a conectar: El simulador de fábricas no acepta la conexión"),
                         mensaje)
         self.assertIn("Detalle: ", mensaje)
         # el TCP se abre y luego el servidor corta (la escritura del cero falla): sí hubo conexión, y las salidas no se garantizan
@@ -601,6 +610,7 @@ class CicloTests(unittest.TestCase):
             self.assertTrue(mensaje.startswith("Desconectado · la prueba de conexión se interrumpió: "), mensaje)
             self.assertNotIn("salidas", mensaje)
 
+    @PLAZO_CORTO
     def test_SFIO69_play_con_el_cero_de_pausa_ya_enviado_no_lo_repite_y_en_el_cable_va_cero_lectura_escritura(self):
         """REQ-SIM-02, REQ-SIM-04, REQ-ROB-01 (P-IMP-69): Pausa pide el cero; si llega Play (`vincular`) con ese cero enviado y sin
         confirmar, o aún sin enviar, en el cable hay un solo cero y después, por este orden, una lectura y la primera escritura (que

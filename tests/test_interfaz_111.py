@@ -15,7 +15,7 @@ try:
     from PySide6.QtCore import QPoint, QPointF, QRect, QSize, Qt
     from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QGraphicsScene, QLabel, QToolButton
+    from PySide6.QtWidgets import QScrollArea, QApplication, QGraphicsScene, QLabel, QToolButton
     QT = True
 except ImportError:
     QT = False
@@ -87,11 +87,12 @@ class Interfaz111(BaseQt):
         self.assertEqual((w.favoritos.height(), w._cab.geometry().height()), (alto, alto_cabecera))
         for boton in w.favoritos.botones.values():
             boton.setIconSize(QSize(w.favoritos.lado_icono, w.favoritos.lado_icono))
-        self.assertEqual(alto, w.favoritos.botones["etapa"].height())
+        self.assertEqual(alto - 6, w.favoritos.botones["etapa"].height())
 
     def test_SG102_luz_completa_en_estados_y_dpr(self):
-        """REQ-SIM-03: círculo o rombo completo dentro de la pastilla, también abierta y a distintos DPR."""
+        """REQ-SIM-03: círculo o rombo completo dentro de la pastilla (icono de menú), también abierta y a distintos DPR."""
         w, e = self.ventana()
+        anchos = {}
         for estado in ("desconectado", "conectado", "error"):
             for abierta in (False, True):
                 w._luz_es(estado, "Estado de prueba")
@@ -100,6 +101,9 @@ class Interfaz111(BaseQt):
                 clave = {"desconectado": "desconectada", "conectado": "conectada", "error": "error"}[estado]
                 color = QColor(estilo.LUZ[clave])
                 b = w.luz_es
+                self.assertEqual(b.iconSize(), QSize(estilo.ICONO_MENU, estilo.ICONO_MENU))
+                self.assertEqual(b.width(), b.sizeHint().width())
+                anchos[estado] = b.width(), b.fontMetrics().horizontalAdvance(b.text())
                 for dpr in (1., 1.25, 1.5):
                     pix = QPixmap(round(b.width() * dpr), round(b.height() * dpr))
                     pix.setDevicePixelRatio(dpr)
@@ -116,11 +120,16 @@ class Interfaz111(BaseQt):
                                 puntos.append((x, y))
                     self.assertTrue(puntos, (estado, abierta, dpr))
                     izquierda = min(x for x, y in puntos)
-                    puntos = [(x, y) for x, y in puntos if x <= izquierda + 14 * dpr]
+                    puntos = [(x, y) for x, y in puntos if x <= izquierda + estilo.ICONO_MENU * dpr]
                     ancho = max(x for x, y in puntos) - min(x for x, y in puntos) + 1
                     alto = max(y for x, y in puntos) - min(y for x, y in puntos) + 1
-                    self.assertLessEqual(abs(ancho - alto), 2 * dpr, (estado, abierta, dpr, ancho, alto))
-                    self.assertGreaterEqual(ancho, 9 * dpr)
+                    self.assertLessEqual(abs(ancho - alto), 3 * dpr, (estado, abierta, dpr, ancho, alto))
+                    self.assertGreaterEqual(ancho, 8 * dpr, (estado, abierta, dpr, ancho, alto))
+                    self.assertGreaterEqual(alto, 6 * dpr, (estado, abierta, dpr, ancho, alto))
+        normal, texto_normal = anchos["desconectado"]
+        error, texto_error = anchos["error"]
+        self.assertEqual(anchos["conectado"], (normal, texto_normal))
+        self.assertAlmostEqual(error - normal, texto_error - texto_normal, delta=2)
 
     def test_SG103_dependencias_dentro_de_caja(self):
         """REQ-EDT-09: el dibujo no toca los límites de su icono en reposo ni marcado."""
@@ -134,21 +143,36 @@ class Interfaz111(BaseQt):
             self.assertFalse(w.diagrama.b_dependencias.grab().isNull())
 
     def test_SG104_cabecera_es_una_fila_y_margenes_iguales(self):
-        """REQ-SIM-03: estado solo en la pastilla; cabecera de una fila y margen M4 simétrico."""
+        """REQ-SIM-03: estado solo en la pastilla; cabecera base de una fila, fila de estado de C4 y margen M4 simétrico."""
         w, e = self.ventana()
         w.mostrar_es()
         self.bombear()
         p = w.panel_es
+
+        def _comprobar_margenes():
+            m = p.fila_alta.layout().contentsMargins()
+            self.assertEqual((m.left(), m.right()), (estilo.E3, estilo.E3))
+            b_der = p.b_desconectar if p.b_desconectar.isVisible() else p.b_conectar
+            margen_derecho = p.fila_alta.width() - b_der.geometry().right() - 1
+            self.assertFalse(hasattr(p, "b_volver"))
+            self.assertLessEqual(abs(p.titulo_es.x() - margen_derecho), 1)
+
+        p.mostrar_estado("desconectado", "Desconectado")
+        self.bombear()
+        self.assertFalse(p.fila_estado.isVisible())
+        self.assertLessEqual(p.cabecera.height(), p.fila_alta.height() + 2)
+        _comprobar_margenes()
+
         for estado in ("desconectado", "conectado", "error"):
             p.mostrar_estado(estado, "Mensaje completo de conexión")
             self.bombear()
-            self.assertFalse(p.estado.isVisible())
-            self.assertFalse(p.check.isVisible())
-            self.assertLessEqual(p.cabecera.height(), p.fila_alta.height() + 2)
-            m = p.fila_alta.layout().contentsMargins()
-            self.assertEqual((m.left(), m.right()), (estilo.E2, estilo.E2))
-            margen_derecho = p.fila_alta.width() - p.b_configuracion.geometry().right() - 1
-            self.assertLessEqual(abs(p.b_volver.x() - margen_derecho), 1)
+            self.assertTrue(p.fila_estado.isVisible())
+            self.assertTrue(p.estado.isVisible())
+            self.assertEqual(p.pastilla_conexion.isVisible(), estado == "conectado")
+            self.assertEqual(p.check.isVisible(), estado != "conectado")
+            self.assertEqual(p.b_reintentar.isVisible(), estado == "error")
+            self.assertLessEqual(p.cabecera.height(), p.fila_alta.height() + p.fila_estado.height() + 4)
+            _comprobar_margenes()
 
     def test_SG105_carpeta_planos_sin_tocar_laminas(self):
         """REQ-DAT-01: nueva carpeta Planos y carpeta Láminas anterior intacta."""
@@ -187,7 +211,7 @@ class Interfaz111(BaseQt):
         self.assertEqual(aviso.call_args.args[2], AVISO_NO_CABE)
         self.assertEqual(e.ed.sheet_links(), antes)
 
-    def test_SG107_barra_tres_grupos_una_fila_y_navegacion_por_miniaturas(self):
+    def test_SG107_barra_una_fila_y_navegacion_por_miniaturas(self):
         """REQ-EDT-11: contenido/salida/vista, sin distintivo ni navegación inferior duplicados."""
         w, e, p, hoja, a = self.plano()
         otra = e.ed.add_plan_page(None, ajustes_lamina())
@@ -198,14 +222,20 @@ class Interfaz111(BaseQt):
             self.bombear()
             acciones = p.barra.actions()
             visibles = [a for a in acciones if a.isVisible()]
-            self.assertEqual(sum(a.isSeparator() for a in visibles), 2)
-            self.assertFalse(visibles[0].isSeparator() or visibles[-1].isSeparator())
-            for accion in visibles:
-                boton = p.barra.widgetForAction(accion)
-                self.assertTrue(p.barra.rect().contains(boton.geometry()), accion.text())
-            for campo in (p.editor.predeterminadas, p.editor.b_opciones_plantilla,
-                          p.editor.formato, p.editor.orientacion, p.editor.margen):
-                scroll = p.editor.propiedades.widget(0)
+            self.assertEqual(visibles, [p.a_nueva, p.a_texto, p.a_centrar, p.a_imprimir, p.a_exportar])
+            botones = [p.barra.widgetForAction(accion) for accion in visibles]
+            self.assertEqual(len({b.y() for b in botones}), 1)
+            for boton in botones:
+                self.assertTrue(boton.isVisible())
+                posicion = boton.mapTo(p.barra, QPoint())
+                self.assertTrue(p.barra.rect().contains(QRect(posicion, boton.size())), boton.text())
+            self.assertTrue(p.editor.margen.isHidden())
+            for campo in (p.editor.predeterminadas, p.editor.formato, p.editor.orientacion):
+                scroll = campo.parentWidget()
+                while scroll is not None and not isinstance(scroll, QScrollArea):
+                    scroll = scroll.parentWidget()
+                self.assertIsNotNone(scroll)
+                self.assertTrue(campo.isVisible())
                 posicion = campo.mapTo(scroll.viewport(), QPoint())
                 self.assertTrue(scroll.viewport().rect().contains(QRect(posicion, campo.size())),
                                 (ancho, campo.objectName(), posicion, campo.size()))
@@ -231,7 +261,7 @@ class Interfaz111(BaseQt):
             d.formato.setCurrentText(formato)
             d.orientacion.setCurrentIndex(d.orientacion.findData(orientacion))
             self.bombear()
-            self.assertEqual(d.predeterminadas.count(), 1)
+            self.assertEqual(len(self._filas_plantillas(d.predeterminadas)), 1)
             self.assertEqual(d.predeterminadas.currentData(), (formato, orientacion))
             ancho, alto = {"A4": (210, 297), "A3": (297, 420)}[formato]
             if orientacion == "horizontal":
@@ -242,30 +272,42 @@ class Interfaz111(BaseQt):
         """REQ-EDT-11: importar, estándar, editar y quitar desde el panel derecho."""
         w, e, p, hoja, a = self.plano()
         d = p.editor
-        self.assertEqual(d.b_opciones_plantilla.menu().actions(),
-                         [d.a_importar, d.a_estandar, d.a_editar_plantilla, d.a_quitar_plantilla])
+        combo = d.predeterminadas
+        acciones = ["Importar plantilla…", "Editar plantilla…", "Volver a la estándar", "Quitar plantilla"]
+        self.assertEqual([combo.itemText(i) for i in range(combo.count() - 4, combo.count())], acciones)
+        self.assertEqual(combo.model().item(combo.count() - 5).data(Qt.ItemDataRole.AccessibleDescriptionRole),
+                         "separator")
+
+        def elegir(texto):
+            indice = combo.findText(texto)
+            self.assertGreaterEqual(indice, 0)
+            self.assertTrue(combo.model().item(indice).isEnabled())
+            combo.setCurrentIndex(indice)
+
         ruta = Path(self.documentos.name) / "personalizada.json"
         carpetas.guardar_plantilla(ruta, plantilla_tecnica(420, 297))
         with mock.patch("escritorio.laminas.QFileDialog.getOpenFileName", return_value=(str(ruta), "")):
-            d.a_importar.trigger()
+            elegir(acciones[0])
         self.assertEqual((d.formato.currentText(), d.orientacion.currentData()), ("A3", "horizontal"))
-        d.a_editar_plantilla.trigger()
+        elegir(acciones[1])
         self.assertTrue(d.editando_plantilla)
         d.sesion_plantilla.guardar.click()
         self.assertFalse(d.editando_plantilla)
-        d.a_estandar.trigger()
+        elegir(acciones[2])
         self.assertEqual(d.plantilla["source"], "GrafConnect")
-        d.a_quitar_plantilla.trigger()
+        elegir(acciones[3])
         self.assertEqual(d.plantilla["primitives"], [])
 
     def test_SG110_cuarto_pantalla_sin_colision_ni_desborde_fuera(self):
-        """REQ-EDT-09: sin modo solapado y extensión de herramientas dentro de su barra, separada de E/S."""
+        """REQ-EDT-09: sin modo solapado; el estuche (pestañas + E/S) queda separado de las herramientas y toda extensión cabe dentro de su barra."""
         for ancho, alto in ((683, 384), (960, 540)):
             w, e = self.ventana(ancho, alto)
             self.assertTrue(w.fila_pestanas.property("fusion"))
             self.assertFalse(w.estado.isVisible())
-            self.assertLessEqual(w.herramientas_grafcet.geometry().right() + estilo.E2, w.luz_es.x())
-            for barra in (w.tb_sim, w.tb_edit):
+            self.assertFalse(w.menu_cluster.isVisible())
+            self.assertLessEqual(w.estuche_vistas.geometry().right() + estilo.E2, w.herramientas_grafcet.x())
+            self.assertLessEqual(w.herramientas_grafcet.geometry().right(), w.fila_pestanas.width())
+            for barra in (w.tb_sim, w.tb_edit, w.tb_vista_der):
                 acciones = [a for a in barra.actions() if a.isVisible()
                             and barra.widgetForAction(a).isVisible()]
                 if acciones:
@@ -274,6 +316,10 @@ class Interfaz111(BaseQt):
                 if extension.isVisible():
                     self.assertTrue(barra.rect().contains(extension.geometry()),
                                     (ancho, barra.objectName(), barra.size(), extension.geometry()))
+
+    @staticmethod
+    def _filas_plantillas(combo):
+        return [combo.itemText(i) for i in range(combo.count() - 5)]
 
     def test_SG113_biblioteca_filtrada_y_plantilla_personalizada_conservada(self):
         """REQ-EDT-11: las plantillas propias se filtran sin alterar las que ya contiene el proyecto."""
@@ -286,13 +332,18 @@ class Interfaz111(BaseQt):
         carpetas.guardar_plantilla(rutas["plantillas"] / "otra_a3.json", plantilla_tecnica(420, 297))
         w, e, p, hoja, a = self.plano(ajustes_lamina({"plantilla": propia}))
         d = p.editor
-        self.assertEqual(d.predeterminadas.count(), 3)
+        filas = self._filas_plantillas(d.predeterminadas)
+        self.assertEqual(len(filas), 3)
+        self.assertIn("propia_a4", filas)
+        self.assertNotIn("otra_a3", filas)
         self.assertIn("Mi plantilla", [t.get("text") for t in d.plantilla["primitives"]])
         d.formato.setCurrentText("A3")
         d.orientacion.setCurrentIndex(d.orientacion.findData("horizontal"))
         self.bombear()
-        self.assertEqual(d.predeterminadas.count(), 2)
-        self.assertTrue(any("otra_a3" in d.predeterminadas.itemText(i) for i in range(2)))
+        filas = self._filas_plantillas(d.predeterminadas)
+        self.assertEqual(len(filas), 2)
+        self.assertIn("otra_a3", filas)
+        self.assertNotIn("propia_a4", filas)
         d.formato.setCurrentText("A4")
         d.orientacion.setCurrentIndex(d.orientacion.findData("vertical"))
         self.bombear()
@@ -306,12 +357,18 @@ class Interfaz111(BaseQt):
         plantilla["source"] = "Personalizada"
         w, e, p, hoja, a = self.plano(ajustes_lamina({"plantilla": plantilla}))
         d = p.editor
-        self.assertEqual(d.formato.currentText(), "Personalizado")
+        self.assertEqual(d.formato_personalizado.text(), "Personalizado · 230 × 310 mm")
+        self.assertTrue(d.formato_personalizado.isVisible())
+        self.assertTrue(d.formato.isHidden())
         self.assertEqual(d.orientacion.currentData(), "vertical")
         self.assertFalse(d.orientacion.isEnabled())
-        self.assertTrue(d.formato.isEnabled())
         self.assertEqual(d.plantilla["size"], [230, 310])
-        d.formato.setCurrentText("A3")
+        ruta = Path(self.documentos.name) / "iso.json"
+        carpetas.guardar_plantilla(ruta, plantilla_tecnica(297, 420))
+        importar = d.predeterminadas.findText("Importar plantilla…")
+        self.assertGreaterEqual(importar, 0)
+        with mock.patch("escritorio.laminas.QFileDialog.getOpenFileName", return_value=(str(ruta), "")):
+            d.predeterminadas.setCurrentIndex(importar)
         self.bombear()
         self.assertTrue(d.orientacion.isEnabled())
         d.orientacion.setCurrentIndex(d.orientacion.findData("horizontal"))

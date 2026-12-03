@@ -173,7 +173,7 @@ class Negado(unittest.TestCase):
         css = (ROOT / "tools" / "dibujo.css").read_text(encoding="utf-8")
         self.assertEqual(int(re.search(r"const GROSOR_NEGADO = (\d+)", js).group(1)), int(dg.GROSOR_NEGADO))
         self.assertNotIn("text-decoration", js)
-        self.assertIn('class:verde ? "neg verdadero" : "neg"', js)
+        self.assertRegex(js, r'class:\s*verde \? "neg verdadero" : "neg"')
         self.assertRegex(css, r"\.neg\{[^}]*stroke-width:1\.25[;}]")
         self.assertEqual(int(re.search(r"const TMR_EXTRA = (\d+)", js).group(1)), dg.TMR_EXTRA)
 
@@ -247,10 +247,10 @@ class DibujoTemporizador(unittest.TestCase):
         r = etiqueta.sceneBoundingRect()
         self.assertAlmostEqual(r.left(), inicio, delta=.01)
         base = r.top() + dg._Pintor.ascenso(dg.TMR_TAM)
-        self.assertTrue(0 < cond.pos().y() - base <= 4)
+        self.assertTrue(0 < cond.pos().y() - base <= 12, "el tiempo va encima del texto, dentro de su cápsula a 6 px")
         self.assertGreater(inicio, cond.pos().x() + 10, "se localiza midiendo el token")
         self.assertEqual(etiqueta.font().pixelSize(), 10)
-        self.assertEqual(etiqueta.defaultTextColor().name(), dg.COL["readout"])
+        self.assertEqual(etiqueta.defaultTextColor().name(), dg.COL["timer_text"])
         # Antes de empezar no hay nada; al vencer, «3,00 s ✓» en el mismo sitio y de otro color
         sc0, _ = dibujo(vista(m, lay))
         colores = {dg.COL["accent"], dg.COL["true_text"]}
@@ -258,7 +258,7 @@ class DibujoTemporizador(unittest.TestCase):
         v.act("avanzar", {"us": 2_000_000})
         sc1, _ = dibujo(v)
         hecho = texto(sc1, "3,00 s ✓")
-        self.assertEqual(hecho.defaultTextColor().name(), dg.COL["readout"])
+        self.assertEqual(hecho.defaultTextColor().name(), dg.COL["timer_text"])
         self.assertAlmostEqual(hecho.pos().x(), inicio, delta=1.0)
 
     def test_SEDI208_si_no_se_localiza_la_duracion_se_alinea_con_toda_la_receptividad(self):
@@ -309,7 +309,7 @@ class DibujoTemporizador(unittest.TestCase):
             etiqueta = next(it for it in textos(sc) if it.toPlainText() == "0,50 s"
                             and abs(it.pos().x() - inicio) < .01)
             base = etiqueta.pos().y() + dg._Pintor.ascenso(dg.TMR_TAM)
-            self.assertTrue(0 < cond.pos().y() - base <= 4, (plano, cond.pos().y() - base))
+            self.assertTrue(0 < cond.pos().y() - base <= 12, (plano, cond.pos().y() - base))  # cápsula a 6 px (C1)
 
     def test_SEDI211_el_tiempo_de_una_accion_con_retardo_no_pisa_la_caja_de_arriba(self):
         """REQ-SIM-03: en una columna de acciones, el tiempo transcurrido de la segunda cabe en el hueco que la disposición le
@@ -498,7 +498,8 @@ class Zoom(unittest.TestCase):
         self.rueda((450, 325), 120)
         k = d.escala()
         self.assertGreater(k, fit)
-        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.assertEqual(d.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         esquina = d._a_escena(QPointF(0, 0))
         d.mostrar(self.v.model, self.v.state())  # refresco: ni zoom ni posición cambian
         self.assertEqual(d.escala(), k)
@@ -568,7 +569,9 @@ class Zoom(unittest.TestCase):
         QTest.mouseMove(vp, QPoint(400 + umbral, 300))
         QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, pos=QPoint(400 + umbral, 300))
         self.assertTrue(d._manual, "justo en la distancia de arrastre empieza")
-        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        # E04: al arrastrar sin ampliar, el dibujo sigue cabiendo sin barras innecesarias
+        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.assertEqual(d.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         # mover el ratón sin pulsar (para ver la información de una etapa) nunca cambia el modo
         d.b_ajustar.click()
         self.assertFalse(d._manual)
@@ -643,7 +646,8 @@ class Zoom(unittest.TestCase):
         agarrado = self.bajo((400, 300))
         self.pulsar_central((400, 300))
         self.assertTrue(d._manual, "empezar ya es mover la vista a mano")
-        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        self.assertEqual(d.horizontalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.assertEqual(d.verticalScrollBarPolicy(), Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         for destino in ((380, 280), (330, 250), (460, 340)):
             QTest.mouseMove(d.viewport(), QPoint(*destino))
             ahora = d.mapToScene(QPoint(*destino))
@@ -772,6 +776,33 @@ class Zoom(unittest.TestCase):
             self.assertFalse(QRect(en_vista).intersects(recuadro), f"{modo}: el recuadro del zoom no tapa el dibujo")
             self.assertTrue(self.visible().contains(c), modo)
             self.assertGreaterEqual(d.viewport().height() - en_vista.bottom(), dg.MARGEN_AJUSTE - 2, f"{modo}: y abajo, el margen de siempre")
+
+    def test_SEDI331_el_pellizco_del_panel_tactil_acerca_y_aleja_anclado_a_los_dedos_y_el_resto_de_eventos_del_visor_sigue_su_curso(self):
+        """REQ-UX-01: el gesto nativo de zoom se atiende en el visor (filtro de eventos, no una sobrecarga de `viewportEvent`
+        que meta todo el pintado de la vista en una llamada de Python con el GIL cogido, E7); lo demás sigue su curso."""
+        from PySide6.QtCore import QEvent
+        from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+        d = self.d
+        d.ajustar()
+        self.app.processEvents()
+        antes = d.escala()
+        pos = QPointF(300, 200)
+        ev = QNativeGestureEvent(Qt.NativeGestureType.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, pos,
+                                 d.viewport().mapToGlobal(pos), pos, 0.5, QPointF(0, 0))
+        self.assertTrue(QApplication.sendEvent(d.viewport(), ev))
+        self.assertAlmostEqual(d.escala(), antes * 1.5, places=3)
+        self.assertTrue(d._manual)
+        # un pellizco que alejara más de la cuenta se queda en el mínimo de 0,2 del factor
+        otro = QNativeGestureEvent(Qt.NativeGestureType.ZoomNativeGesture, QPointingDevice.primaryPointingDevice(), 2, pos,
+                                   d.viewport().mapToGlobal(pos), pos, -2.0, QPointF(0, 0))
+        QApplication.sendEvent(d.viewport(), otro)
+        self.assertLess(d.escala(), antes * 1.5)
+        # otro gesto nativo (giro) no hace zoom
+        e1 = d.escala()
+        giro = QNativeGestureEvent(Qt.NativeGestureType.RotateNativeGesture, QPointingDevice.primaryPointingDevice(), 2, pos,
+                                   d.viewport().mapToGlobal(pos), pos, 10.0, QPointF(0, 0))
+        QApplication.sendEvent(d.viewport(), giro)
+        self.assertEqual(d.escala(), e1)
 
 
 def ejemplo(clave):
@@ -1288,7 +1319,14 @@ class DependenciasAlLadoDelRecinto(unittest.TestCase):
 MOCK_DOM = """
 function MockEl(tag) { this.tag = tag; this.attrs = {}; this.children = []; this._text = ""; }
 MockEl.prototype.setAttribute = function(k, v) { this.attrs[k] = v; };
-MockEl.prototype.appendChild = function(c) { var i=this.children.indexOf(c); if(i>=0) this.children.splice(i,1); this.children.push(c); return c; };
+MockEl.prototype.appendChild = function(c) {
+  var i = this.children.indexOf(c);
+  if(i>=0) this.children.splice(i,1);
+  this.children.push(c);
+  c.parentNode = this;
+  return c;
+};
+MockEl.prototype.remove = function() { this.parentNode.children.splice(this.parentNode.children.indexOf(this), 1); };
 Object.defineProperty(MockEl.prototype, "textContent", {
   get: function() { return this.children.length ? this.children.map(function(c) { return c.textContent; }).join("") : this._text; },
   set: function(v) { this._text = String(v); this.children = []; }});
@@ -1298,7 +1336,7 @@ MockEl.prototype.getBBox = function() { return {x: 0, y: 0, width: 8 * this.text
 MockEl.prototype.getNumberOfChars = function() { throw new Error("sin caracteres"); };
 var document = {createElementNS: function(ns, tag) { return new MockEl(tag); }};
 function getComputedStyle(e) { return {fontSize: "14px"}; }
-function volcar(e) { return {tag: e.tag, attrs: e.attrs, hijos: e.children.map(volcar)}; }
+function volcar(e) { return {tag: e.tag, attrs: e.attrs, texto: e._text, hijos: e.children.map(volcar)}; }
 """
 
 

@@ -19,8 +19,8 @@ from typing import Any, Callable, Iterable, Iterator, NamedTuple
 
 from . import expressions as ex
 from .diagnostics import Diagnostic, DiagnosticError
-from .ids import IdGenerator, label_key, valid_label
-from .model import ValidationResult, compute_revision, validate_model
+from .ids import IdGenerator, label_key, transition_effective_label, valid_label
+from .model import ValidationResult, compute_revision, sellar, validate_model
 from .profile import FORMAT_VERSION
 from .values import TypeSpec, format_value, parse_type, parse_value, zero
 
@@ -53,8 +53,8 @@ def _check_initial(role: str, t: Any, init: Any) -> None:
     acción «al activar» en la etapa inicial."""
     if parse_value(t, init) != zero(t):
         raise DiagnosticError(Diagnostic(
-            "D-FORMATO", "las variables empiezan en 0 (falso): un valor fijo se escribe en la receptividad o se pone "
-            "con una acción «al activar» en la etapa inicial", field="initialValue"))
+            "D-FORMATO", "Las variables empiezan en 0. Escribe un valor fijo en la receptividad o asígnalo con una "
+            "acción «al activar» en la etapa inicial.", field="initialValue"))
 
 
 @dataclass
@@ -114,6 +114,10 @@ class Editor:
                     b[lado] = vistos
         self.dirty = bool(self.cleaned_draft_link_ids) or bool(self.cleaned_bar_refs)
         self.model["revisionId"] = compute_revision(self.model)
+        # El documento inicial también se sella (solo por rendimiento, ver `model.sellar`): el editor se queda con el `model` que recibe
+        # y nunca lo modifica en el sitio. Quien lo creó tampoco debe hacerlo (todos los que construyen un `Editor` en el programa le
+        # pasan un documento recién copiado o recién creado).
+        sellar(self.model, self.model["revisionId"])
 
     # -- infraestructura de transacciones
     @property
@@ -131,6 +135,7 @@ class Editor:
         if not view_only:
             self._resincronizar(work_m)  # un texto ligado a una etapa ya no repetida vuelve a cuadrar con su número
             work_m["revisionId"] = compute_revision(work_m)
+            sellar(work_m, work_m["revisionId"])
         self.model, self.presentation = work_m, work_p
         self.undo_stack.append((label, before, (work_m, work_p)))
         self.redo_stack.clear()
@@ -269,7 +274,7 @@ class Editor:
         except (ex.ParseError, ex.Unresolved) as exc:
             # Se conserva como texto descriptivo: guardable, no ejecutable (REQ-MOD-05)
             return ({"id": eid, "mode": "descriptive", "text": text, "bindings": {}},
-                    Diagnostic("D-EXP-PENDIENTE", f"texto no interpretado: {exc}", element=eid))
+                    Diagnostic("D-EXP-PENDIENTE", f"No se puede interpretar la expresión. {exc}", element=eid))
 
     # -- creación
     def add_partial(self, label: str, owner: str | None = None) -> str:
@@ -294,7 +299,8 @@ class Editor:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> str:
             part = next(x for x in m["partials"] if x["id"] == partial)
             if any(s["partialRef"] == partial and label_key(s["label"]) == label_key(label) for s in m["steps"]):
-                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"etiqueta «{label}» ya existe en el parcial"))
+                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION",
+                                                 f"Ya hay una etapa llamada «{label}» en este grafcet parcial."))
             sid = self.ids.new("s")
             m["steps"].append({"id": sid, "label": label, "partialRef": partial, "kind": kind, "initial": initial,
                                "actionRefs": []})
@@ -328,7 +334,7 @@ class Editor:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> str:
             sc = scope or m["id"]
             if any(v["scopeRef"] == sc and label_key(v["name"]) == label_key(name) for v in m["variables"]):
-                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"variable «{name}» ya existe en el ámbito"))
+                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"Ya existe una variable llamada «{name}»."))
             t = parse_type(type_)
             init = initial if initial is not None else format_value(t, zero(t))
             _check_initial(role, t, init)
@@ -410,7 +416,8 @@ class Editor:
                 trig: dict[str, Any] = {"kind": trigger, "sourceRefs": []}
                 if trigger == "event":
                     if not event:
-                        raise DiagnosticError(Diagnostic("D-TIPO-EVENTO", "una acción por evento necesita su evento", element=aid))
+                        raise DiagnosticError(Diagnostic(
+                            "D-TIPO-EVENTO", "Elige el evento que dispara la acción.", element=aid))
                     trig["expressionRef"] = expr(event)
                 item = {"id": aid, "stepRef": st["id"], "mode": "stored", "targetRef": target, "trigger": trig,
                         "valueRef": expr(value)}
@@ -452,26 +459,28 @@ class Editor:
 
     def _check_draft(self, m: dict[str, Any], datos: dict[str, Any]) -> None:
         if "tipo" in datos and datos["tipo"] not in self.DRAFT_TIPOS:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"tipo de acción desconocido: {datos['tipo']!r}"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige un tipo de acción válido."))
         if datos.get("etapa") and not any(s["id"] == datos["etapa"] for s in m["steps"]):
-            raise DiagnosticError(Diagnostic("D-REF", f"etapa inexistente: {datos['etapa']}", element=datos["etapa"]))
+            raise DiagnosticError(Diagnostic("D-REF", "La etapa ya no existe. Elige otra.", element=datos["etapa"]))
         if datos.get("variable") and not any(v["id"] == datos["variable"] for v in m["variables"]):
-            raise DiagnosticError(Diagnostic("D-REF", f"variable inexistente: {datos['variable']}",
+            raise DiagnosticError(Diagnostic("D-REF", "La variable ya no existe. Elige otra.",
                                              element=datos["variable"]))
         if datos.get("destino") and not any(q["id"] == datos["destino"] for q in m["partials"]):
-            raise DiagnosticError(Diagnostic("D-REF", f"parcial inexistente: {datos['destino']}", element=datos["destino"]))
+            raise DiagnosticError(Diagnostic("D-REF", "El grafcet parcial de destino ya no existe. Elige otro.",
+                                             element=datos["destino"]))
         if datos.get("forma") and datos["forma"] not in self.DRAFT_FORMAS:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"forma de forzado desconocida: {datos['forma']!r}"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige una forma de forzado válida."))
         if datos.get("etapas") is not None:
             if not isinstance(datos["etapas"], list) or not all(isinstance(i, str) for i in datos["etapas"]):
-                raise DiagnosticError(Diagnostic("D-FORMATO", "las etapas de una orden de forzado son una lista de ID"))
+                raise DiagnosticError(Diagnostic("D-FORMATO", "Elige las etapas para la orden de forzado."))
             for i in datos["etapas"]:
                 if not any(s["id"] == i for s in m["steps"]):
-                    raise DiagnosticError(Diagnostic("D-REF", f"etapa inexistente: {i}", element=i))
+                    raise DiagnosticError(Diagnostic("D-REF", "Una etapa de la orden de forzado ya no existe.",
+                                                     element=i))
         if datos.get("grupo") is not None and not isinstance(datos["grupo"], str):
-            raise DiagnosticError(Diagnostic("D-FORMATO", "el grupo de una acción suelta es un texto"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "La acción suelta tiene un grupo no válido."))
         if datos.get("orden") is not None and (not isinstance(datos["orden"], int) or isinstance(datos["orden"], bool)):
-            raise DiagnosticError(Diagnostic("D-FORMATO", "el orden de una acción suelta es un entero"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "La acción suelta tiene una posición no válida en el grupo."))
 
     @staticmethod
     def _poner_campos(d: dict[str, Any], datos: dict[str, Any]) -> None:
@@ -501,7 +510,7 @@ class Editor:
     def _draft(p: dict[str, Any], did: str) -> dict[str, Any]:
         d = next((x for x in p.get("draftActions", []) if x["id"] == did), None)
         if d is None:
-            raise DiagnosticError(Diagnostic("D-REF", f"no existe la acción suelta {did}", element=did))
+            raise DiagnosticError(Diagnostic("D-REF", "La acción suelta ya no existe.", element=did))
         return d
 
     def update_draft_action(self, did: str, **datos: Any) -> None:
@@ -509,7 +518,7 @@ class Editor:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             self._check_draft(m, datos)
             if "x" in datos or "y" in datos:
-                raise DiagnosticError(Diagnostic("D-FORMATO", "la posición se cambia con move_draft_action"))
+                raise DiagnosticError(Diagnostic("D-FORMATO", "Arrastra la acción suelta para cambiar su posición."))
             self._poner_campos(self._draft(p, did), datos)
             self._disolver_grupos(m, p)
         self._txn("editar acción suelta", fn, view_only=True)
@@ -568,7 +577,8 @@ class Editor:
         usos = self.usages(vid) + [{"owner": a["id"]} for a in self.model["actions"] if a["targetRef"] == vid]
         usos += [{"owner": d["id"]} for d in self.draft_actions() if d.get("variable") == vid]  # acciones sin completar
         if usos:
-            raise DiagnosticError(Diagnostic("D-REF", f"la variable se usa en {len(usos)} sitio(s): quite antes esos usos",
+            raise DiagnosticError(Diagnostic("D-REF",
+                                             "La variable se usa en el grafcet. Quita sus usos antes de eliminarla.",
                                              element=vid))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
@@ -586,7 +596,7 @@ class Editor:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> Diagnostic | None:
             idx = self._index(m)
             if step not in idx or idx[step][0] not in self._ETAPAS or transition not in idx or idx[transition][0] != "transitions":
-                raise DiagnosticError(Diagnostic("D-REF", "un enlace de borrador así une una etapa con una transición"))
+                raise DiagnosticError(Diagnostic("D-REF", "Para este enlace, une una etapa con una transición."))
             if any(d["fromRef"] == step and d["toRef"] == transition for d in m["draftLinks"]):
                 return None
             did = self.ids.new("l")
@@ -596,8 +606,8 @@ class Editor:
 
     @staticmethod
     def _msg_simultaneidad(step: str, transition: str) -> str:
-        return (f"La etapa {step} llega a la transición {transition}, que ya tiene otra etapa anterior: "
-                "use una barra de simultaneidad.")
+        return (f"La etapa {step} llega a la transición {transition}, que ya tiene otra etapa anterior. "
+                "Usa una barra de simultaneidad.")
 
     # -- vista (solo presentación)
     def link_styles(self) -> dict[str, Any]:
@@ -626,10 +636,10 @@ class Editor:
         """Cómo se colocan las acciones de una etapa: «fila» (pegadas, por defecto), «fila-separada», «matriz-2» o
         «columna». Solo presentación: no cambia el modelo ni la revisión."""
         if layout not in self.ACTION_LAYOUTS:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"colocación de acciones desconocida: {layout!r}"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige una disposición de acciones válida."))
         if not any(s["id"] == step for s in self.model["steps"]) and not any(
                 d.get("grupo") == step and not d.get("etapa") for d in self.draft_actions()):
-            raise DiagnosticError(Diagnostic("D-REF", f"etapa o grupo de acciones inexistente: {step}", element=step))
+            raise DiagnosticError(Diagnostic("D-REF", "La etapa o el grupo de acciones ya no existe.", element=step))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             d = p["actionLayouts"] = dict(p["actionLayouts"]) if isinstance(p.get("actionLayouts"), dict) else {}
@@ -655,9 +665,9 @@ class Editor:
         """El sentido de la evolución a través de la transición: «abajo» (por defecto), «derecha», «arriba» o «izquierda». Solo
         presentación: no cambia el modelo ni la revisión. «abajo» quita la entrada (un fichero sin giros no la lleva)."""
         if orientation not in self.TRANSITION_ORIENTATIONS:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"orientación de transición desconocida: {orientation!r}"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige una orientación válida para la transición."))
         if not any(t["id"] == tid for t in self.model["transitions"]):
-            raise DiagnosticError(Diagnostic("D-REF", f"transición inexistente: {tid}", element=tid))
+            raise DiagnosticError(Diagnostic("D-REF", "La transición ya no existe.", element=tid))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             d = p["transitionOrientations"] = dict(p["transitionOrientations"])                 if isinstance(p.get("transitionOrientations"), dict) else {}
@@ -673,9 +683,9 @@ class Editor:
         """Varias transiciones a la vez (ID -> orientación), en una sola operación de deshacer."""
         for tid, orientation in orientations.items():
             if orientation not in self.TRANSITION_ORIENTATIONS:
-                raise DiagnosticError(Diagnostic("D-FORMATO", f"orientación de transición desconocida: {orientation!r}"))
+                raise DiagnosticError(Diagnostic("D-FORMATO", "Elige una orientación válida para la transición."))
             if not any(t["id"] == tid for t in self.model["transitions"]):
-                raise DiagnosticError(Diagnostic("D-REF", f"transición inexistente: {tid}", element=tid))
+                raise DiagnosticError(Diagnostic("D-REF", "La transición ya no existe.", element=tid))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             d = p["transitionOrientations"] = dict(p["transitionOrientations"])                 if isinstance(p.get("transitionOrientations"), dict) else {}
@@ -728,7 +738,7 @@ class Editor:
                 else:
                     lay["x"], lay["y"] = _coord(x), _coord(y)
             else:
-                raise DiagnosticError(Diagnostic("D-REF", f"no se puede mover {ident}: no existe", element=ident))
+                raise DiagnosticError(Diagnostic("D-REF", "El elemento que quieres mover ya no existe.", element=ident))
 
     @staticmethod
     def _set_styles(p: dict[str, Any], routes: dict[str, dict[str, Any] | None]) -> None:
@@ -794,7 +804,7 @@ class Editor:
 
     def add_bar(self, kind: str, at: tuple[Any, Any], width: int = 120) -> str:
         if kind not in ("Y", "O"):
-            raise DiagnosticError(Diagnostic("D-FORMATO", "tipo de barra desconocido (Y u O)"))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige una barra de simultaneidad o de alternativa."))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> str:
             bid = self.ids.new("b")
@@ -812,7 +822,7 @@ class Editor:
     def resize_bar(self, bid: str, x: Any, width: Any) -> None:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             if Fraction(str(width)) < 40:
-                raise DiagnosticError(Diagnostic("D-FORMATO", "la barra no puede ser más estrecha que 40"))
+                raise DiagnosticError(Diagnostic("D-FORMATO", "La barra debe medir al menos 40 unidades del dibujo."))
             b = self._bar(p, bid)
             b["x"], b["ancho"] = _coord(x), _coord(width)
         self._txn("ensanchar barra", fn, view_only=True)
@@ -872,8 +882,9 @@ class Editor:
                 return None
             did = self.ids.new("l")
             m["draftLinks"].append({"id": did, "fromRef": src, "toRef": dst})
-            return Diagnostic("D-ALTERNANCIA", f"{src}→{dst} une dos elementos del mismo tipo; se guarda como "
-                              "borrador no ejecutable", element=did)
+            return Diagnostic("D-ALTERNANCIA",
+                              f"El enlace entre {src} y {dst} une dos elementos del mismo tipo y queda en borrador. "
+                              "Inserta una etapa o una transición entre ambos.", element=did)
         if item in refs:
             if quiet:
                 return None
@@ -1047,7 +1058,7 @@ class Editor:
         """Pone o quita el comentario de una etapa, transición o macroetapa. Solo presentación."""
         entidades = self.model["steps"] + self.model["transitions"] + self.model["hierarchy"]["macros"]
         if not any(x["id"] == ident for x in entidades):
-            raise DiagnosticError(Diagnostic("D-REF", f"este elemento no admite comentario: {ident}", element=ident))
+            raise DiagnosticError(Diagnostic("D-REF", "Este elemento no admite comentarios.", element=ident))
         text = text.strip()
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
@@ -1253,9 +1264,9 @@ class Editor:
     def rename(self, ident: str, new_name: str, repetida: bool = False) -> list[str]:
         """Cambia etiqueta o nombre; conserva el ID y actualiza el texto de los usos.
 
-        Con `repetida` (solo etapas, P-IMP-118) el número de una etapa puede coincidir con el de otra del parcial: es un
-        estado de edición, no un modelo válido (`validate` da D-NOMBRE-COLISION y no se puede simular). Mientras hay
-        etiquetas repetidas, el texto de las expresiones que usan una etapa repetida no se reescribe: siguen ligadas por
+        Con `repetida` (etapas y transiciones, P-IMP-118) una etiqueta puede coincidir con otra del mismo parcial:
+        es un estado de edición, no un modelo válido (`validate` da D-NOMBRE-COLISION y no se puede simular). Mientras
+        hay etiquetas de etapa repetidas, el texto de las expresiones que las usan no se reescribe: siguen ligadas por
         ID (`bindings`/`meaning`), nada se liga a la otra etapa. Al dejar de estar repetida, el texto se vuelve a escribir
         con los nombres actuales."""
         def fn(m: dict[str, Any], p: dict[str, Any]) -> list[str]:
@@ -1265,21 +1276,39 @@ class Editor:
             if coll not in ("variables", "steps", "transitions", "partials", "macros"):
                 raise DiagnosticError(Diagnostic("D-FORMATO", "este elemento no tiene nombre", element=ident))
             fld = "name" if coll == "variables" else "label"
-            scope_fld = {"variables": "scopeRef", "steps": "partialRef"}.get(coll)
-            if scope_fld and not (repetida and coll == "steps") and any(
-                    o is not it and o.get(scope_fld) == it[scope_fld] and label_key(o[fld]) == label_key(new_name)
-                    for o in m[coll]):
-                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"«{new_name}» ya existe en el ámbito; el ID no cambia",
-                                                 element=ident))
+            scope_fld = {"variables": "scopeRef", "steps": "partialRef", "transitions": "partialRef"}.get(coll)
+            if scope_fld and not (repetida and coll in ("steps", "transitions")):
+                k_nuevo = label_key(new_name)
+                if any(o is not it and o.get(scope_fld) == it[scope_fld]
+                       and (lbl := transition_effective_label(o) if coll == "transitions" else o.get(fld))
+                       and isinstance(lbl, str) and label_key(lbl) == k_nuevo
+                       for o in m[coll]):
+                    raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION",
+                                                     f"El nombre «{new_name}» ya está en uso. Elige otro nombre.",
+                                                     element=ident))
             if coll in ("partials", "macros"):  # el nombre de un parcial o de una macroetapa es único en el modelo
                 same = m["partials"] if coll == "partials" else m["hierarchy"]["macros"]
                 if any(o is not it and label_key(o["label"]) == label_key(new_name) for o in same):
-                    raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"«{new_name}» ya existe; el ID no cambia",
+                    raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"«{new_name}» ya existe. Elige otro nombre.",
                                                      element=ident))
             it[fld] = new_name
             touched = self._resincronizar(m, ident)
             return touched
         return self._txn("renombrar", fn)
+
+    def clear_transition_label(self, ident: str) -> None:
+        """Quita la etiqueta manual de una transición para que vuelva a numerarse automáticamente."""
+        def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
+            coll, it = self._index(m)[ident]
+            if coll != "transitions":
+                raise DiagnosticError(Diagnostic("D-FORMATO", "solo una transición vuelve a etiqueta automática",
+                                                 element=ident))
+            it.pop("label", None)
+
+        coll, it = self._index(self.model)[ident]
+        if coll == "transitions" and "label" not in it:
+            return
+        self._txn("etiqueta automática", fn)
 
     def _resincronizar(self, m: dict[str, Any], ident: str | None = None) -> list[str]:
         """Reescribe el texto de las expresiones que nombran una etapa con una etiqueta que ya no es la suya (o que usan
@@ -1324,6 +1353,16 @@ class Editor:
         grupos: dict[tuple[str, str], list[str]] = {}
         for s in m["steps"]:
             grupos.setdefault((s["partialRef"], label_key(s["label"])), []).append(s["id"])
+        return {i for g in grupos.values() if len(g) > 1 for i in g}
+
+    @staticmethod
+    def transiciones_repetidas(m: dict[str, Any]) -> set[str]:
+        """Los ID de transiciones con etiqueta repetida en el mismo parcial (D-NOMBRE-COLISION)."""
+        grupos: dict[tuple[str, str], list[str]] = {}
+        for t in m["transitions"]:
+            lbl = transition_effective_label(t)
+            if lbl:
+                grupos.setdefault((t["partialRef"], label_key(lbl)), []).append(t["id"])
         return {i for g in grupos.values() if len(g) > 1 for i in g}
 
     def change_variable(self, vid: str, **changes: Any) -> list[dict[str, str]]:
@@ -1445,20 +1484,21 @@ class Editor:
         macro = next((x for x in self.model["hierarchy"]["macros"] if x["id"] == step), None)
         st = None if macro is not None else self._find(self.model["steps"], step, "la etapa")
         if kind not in ("ordinary", "enclosing", "macro"):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"tipo de etapa desconocido: {kind!r}", element=step))
+            raise DiagnosticError(Diagnostic("D-FORMATO", "Elige un tipo de etapa válido.", element=step))
         if macro is not None:
             if kind != "macro":
                 self._macro_a_etapa(macro, kind)
             return
         if st["kind"] in ("entry", "exit"):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{st['label']}» es la entrada o la salida de una expansión: "
-                                             "no cambia de tipo", element=step))
+            raise DiagnosticError(Diagnostic(
+                "D-FORMATO", f"«{st['label']}» es la entrada o la salida de una expansión. "
+                "Las etapas de entrada y salida tienen un tipo fijo.", element=step))
         if st["kind"] == kind:
             return
         recintos = [x["id"] for x in self.model["hierarchy"]["enclosures"] if x["ownerStepRef"] == step]
         if kind == "ordinary" and recintos:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{st['label']}» es la encapsulante de {len(recintos)} "
-                                             "recinto(s): bórrelos antes de devolverla a ordinaria", element=step))
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{st['label']}» tiene recintos. Elimínalos antes de "
+                                             "convertirla en etapa ordinaria.", element=step))
         if kind == "macro":
             self._etapa_a_macro(st, recintos)
             return
@@ -1473,26 +1513,28 @@ class Editor:
         `add_macro`."""
         step, label = st["id"], st["label"]
         if recintos:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» es la encapsulante de {len(recintos)} "
-                                             "recinto(s): bórrelos antes de convertirla en macroetapa", element=step))
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» tiene recintos. Elimínalos antes de convertirla "
+                                             "en macroetapa.", element=step))
         if st["initial"]:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» es una etapa inicial y una macroetapa no se "
-                                             "marca como inicial: quítele la marca antes de convertirla en macroetapa",
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» es una etapa inicial. Quita la marca de etapa "
+                                             "inicial antes de convertirla en macroetapa.",
                                              element=step))
         m0 = self.model
         if st["actionRefs"] or any(f["sourceStepRef"] == step for f in m0["forces"]):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"La etapa «{label}» tiene acciones u órdenes de forzado: "
-                                             "quítelas antes de convertirla en macroetapa", element=step))
-        if any(step in x["activationRefs"] for x in m0["hierarchy"]["enclosures"]):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"La etapa «{label}» tiene el enlace de activación de un "
-                                             "recinto: quítelo antes de convertirla en macroetapa", element=step))
-        if any(step in f.get("targetSteps", []) for f in m0["forces"]):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"La etapa «{label}» figura en el conjunto de etapas de una "
-                                             "orden de forzado: quítela de la orden antes de convertirla en macroetapa",
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"La etapa «{label}» tiene acciones u órdenes de forzado. "
+                                             "Sepáralas de la etapa o elimínalas antes de convertirla en macroetapa.",
                                              element=step))
+        if any(step in x["activationRefs"] for x in m0["hierarchy"]["enclosures"]):
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"La etapa «{label}» tiene un enlace de activación. "
+                                             "Quita el enlace antes de convertirla en macroetapa.", element=step))
+        if any(step in f.get("targetSteps", []) for f in m0["forces"]):
+            raise DiagnosticError(Diagnostic(
+                "D-FORMATO", f"La etapa «{label}» está en el conjunto de etapas de una orden de forzado. "
+                "Quita la etapa de la orden antes de convertirla en macroetapa.", element=step))
         if any(d.get("etapa") == step for d in self.draft_actions()):
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» tiene acciones u órdenes sin completar unidas: "
-                                             "quítelas antes de convertirla en macroetapa", element=step))
+            raise DiagnosticError(Diagnostic(
+                "D-FORMATO", f"«{label}» tiene acciones u órdenes de forzado sin completar. "
+                "Sepáralas de la etapa o elimínalas antes de convertirla en macroetapa.", element=step))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             antes = self._estructurales(m)
@@ -1532,8 +1574,8 @@ class Editor:
                "acciones sin completar": [d["id"] for d in self.draft_actions() if d.get("etapa") in propios]}
         hay = {k: v for k, v in hay.items() if v}
         if hay:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"la expansión de «{label}» tiene contenido "
-                                             f"({', '.join(hay)}): vacíe la expansión antes", element=mid))
+            raise DiagnosticError(Diagnostic("D-FORMATO", f"La expansión de «{label}» contiene {', '.join(hay)}. "
+                                             "Vacía la expansión antes de cambiar el tipo de etapa.", element=mid))
         padre = mac["partialRef"]
         if any(s["partialRef"] == padre and label_key(s["label"]) == label_key(label) for s in m0["steps"]):
             raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"ya hay una etapa «{label}» en el parcial",
@@ -1582,8 +1624,8 @@ class Editor:
             owner = self._find(m["steps"], owner_step, "la etapa")
             part = self._find(m["partials"], partial, "el parcial")
             if owner["kind"] != "enclosing":
-                raise DiagnosticError(Diagnostic("D-FORMATO", f"«{owner['label']}» debe ser una etapa encapsulante "
-                                                 "(kind=enclosing): conviértala antes", element=owner_step))
+                raise DiagnosticError(Diagnostic("D-FORMATO", f"Convierte «{owner['label']}» en etapa encapsulante "
+                                                 "antes de crear el recinto.", element=owner_step))
             if part.get("ownerRef", owner["partialRef"]) != owner["partialRef"]:
                 raise DiagnosticError(Diagnostic("D-FORMATO", f"el parcial «{part['label']}» está dentro de otro parcial "
                                                  f"que el de la encapsulante «{owner['label']}»", element=partial,
@@ -1604,8 +1646,8 @@ class Editor:
             antes = self._estructurales(m)
             owner = self._find(m["steps"], owner_step, "la etapa")
             if owner["kind"] != "enclosing":
-                raise DiagnosticError(Diagnostic("D-FORMATO", f"«{owner['label']}» debe ser una etapa encapsulante "
-                                                 "(kind=enclosing): conviértala antes", element=owner_step))
+                raise DiagnosticError(Diagnostic("D-FORMATO", f"Convierte «{owner['label']}» en etapa encapsulante "
+                                                 "antes de crear el recinto.", element=owner_step))
             self._free_label(m["partials"], label, "parcial")
             pid, rid = self.ids.new("g"), self.ids.new("r")
             m["partials"].append({"id": pid, "label": label, "stepRefs": [], "transitionRefs": [],
@@ -1753,7 +1795,7 @@ class Editor:
         visuales = {n["id"] for n in self.annotations()}
         unknown = set(ids) - set(self._index(self.model)) - visuales
         if unknown:
-            raise DiagnosticError(Diagnostic("D-REF", f"no existen {sorted(unknown)}; no se borra nada"))
+            raise DiagnosticError(Diagnostic("D-REF", "Parte de la selección ya no existe. Vuelve a seleccionar."))
         plan = self.plan_delete(ids)
         doomed = set(plan["elements"])
         if doomed <= visuales:
@@ -1767,7 +1809,7 @@ class Editor:
                 name_of = self._render_names(self.model)
                 raise DiagnosticError(Diagnostic(
                     "D-REF", f"«{name_of(sueltas[0])}» es la entrada o la salida de la expansión de la macroetapa "
-                    f"«{name_of(x['ownerMacroRef'])}»: borre la macroetapa entera, no solo esa etapa", element=sueltas[0]))
+                    f"«{name_of(x['ownerMacroRef'])}». Elimina la macroetapa entera.", element=sueltas[0]))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> dict[str, list[str]]:
             for coll in ("partials", "steps", "transitions", "actions", "forces", "draftLinks"):
@@ -1894,13 +1936,14 @@ class Editor:
                                   if d["fromRef"] in chosen and d["toRef"] in chosen]
         chosen.update(x["id"] for x in entities["expressions"] + entities["draftLinks"])
         draft_meanings = {}
+        expressions = {x["id"]: x for x in m["expressions"]}
         view = {"barras": [copy.deepcopy(b) for b in self.bars() if b["id"] in chosen],
                 "draftActions": [copy.deepcopy(d) for d in self.draft_actions() if d["id"] in chosen]}
         for b in view["barras"]:
             for k in ("arriba", "abajo"):
                 b[k] = [i for i in b[k] if i in chosen]
         def text(eid: str | None) -> str:
-            return next((x["text"] for x in m["expressions"] if x["id"] == eid), "")
+            return expressions.get(eid, {}).get("text", "")
         # Una acción u orden copiada sola queda suelta en el destino, con sus datos intactos.
         for act in list(entities["actions"]):
             if act["stepRef"] not in chosen:
@@ -1914,6 +1957,10 @@ class Editor:
                          "evento": text(trigger.get("expressionRef"))}
                 if "limitUs" in act:
                     draft.update(tipo="limitada", limite=f"{act['limitUs']}us")
+                for field, ref in (("condicion", act.get("conditionRef")), ("valor", act.get("valueRef")),
+                                   ("evento", trigger.get("expressionRef"))):
+                    if draft[field] and (meaning := expressions.get(ref, {}).get("meaning")) is not None:
+                        draft_meanings.setdefault(act["id"], {})[field] = copy.deepcopy(meaning)
                 view["draftActions"].append(draft)
                 entities["actions"].remove(act)
         for f in list(entities["forces"]):
@@ -1940,6 +1987,7 @@ class Editor:
         for f in entities["forces"]:
             refs.add(f["targetPartialRef"])
             refs.update(f.get("targetSteps", []))
+        numericas = {v["id"] for v in m["variables"] if v["type"]["kind"] != "bool"}
         for d in view["draftActions"]:
             refs.update(i for i in (d.get("variable"), d.get("destino")) if i)
             refs.update(d.get("etapas", []))
@@ -1948,8 +1996,12 @@ class Editor:
             resolve, found = ex.recording_resolver(self._lookup(m, next((st["partialRef"] for st in m["steps"]
                                                                        if st["id"] == d.get("etapa")), None)))
             for k in ("condicion", "valor", "evento"):
+                meanings = draft_meanings.setdefault(d["id"], {})
+                if k in meanings:
+                    continue
                 try:
-                    draft_meanings.setdefault(d["id"], {})[k] = ex.parse(a_nucleo(d.get(k, "")), resolve)
+                    booleana = k != "valor" or d.get("variable") not in numericas
+                    meanings[k] = ex.parse(a_nucleo(d.get(k, ""), booleana=booleana), resolve)
                 except (ex.ParseError, ex.Unresolved):
                     pass
             refs.update(found.values())
@@ -2037,8 +2089,14 @@ class Editor:
                        "fromRef", "toRef", "elementRef", "variable", "etapa", "grupo", "destino"}
             listkeys = {"stepRefs", "transitionRefs", "actionRefs", "preRefs", "postRefs", "activationRefs", "targetSteps",
                         "arriba", "abajo", "etapas"}
-            used = {coll: {label_key(x["label"]) for x in (m[coll] if coll in m else m["hierarchy"][coll]) if x.get("label")}
-                    for coll in ("steps", "transitions", "partials", "macros")}
+            used = {
+                coll: {
+                    label_key(lbl)
+                    for x in (m[coll] if coll in m else m["hierarchy"][coll])
+                    if (lbl := transition_effective_label(x) if coll == "transitions" else x.get("label"))
+                }
+                for coll in ("steps", "transitions", "partials", "macros")
+            }
             added: dict[str, list[dict[str, Any]]] = {}
             def remap(item: dict[str, Any]) -> dict[str, Any]:
                 new = copy.deepcopy(item)
@@ -2230,4 +2288,4 @@ def duplicate_model(model: dict[str, Any], new_id: str, ids: IdGenerator) -> dic
     for e in dup["expressions"]:
         e["bindings"] = {k: mapping.get(v, v) for k, v in e.get("bindings", {}).items()}
     dup["revisionId"] = compute_revision(dup)
-    return dup
+    return dup  # (no se sella: nadie promete que `dup` no se vaya a tocar)

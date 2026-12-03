@@ -1,5 +1,6 @@
 """SU: equipos del centro, detección por contenido y ayuda completa con Documentos temporales."""
 import os
+os.environ.setdefault("GRAFCONNECT_SIN_SIMULADOR_REAL", "1")  # E6: sin el auto.cfg ni el servidor web del equipo
 from pathlib import Path
 import sys
 import tempfile
@@ -130,7 +131,8 @@ class InterfazCentro(AyudaWebBase):
                 self.assertIn(MANUAL, panel.estado.text())
                 self.assertFalse(panel.directa.ayuda_servidor.boton.isVisible())
                 dialogo = self.caida(panel)
-                self.assertIn(MANUAL, dialogo.ayuda_lectura.etiqueta.text())
+                self.assertIn("Activa el servidor web", dialogo.ayuda_lectura.etiqueta.text())
+                self.assertIn(MANUAL, dialogo.ayuda_lectura.etiqueta.toolTip())
                 self.assertFalse(dialogo.ayuda_servidor.boton.isVisible())
                 dialogo.reject()
                 self.assertFalse(list(self.docs.rglob("auto.cfg")))
@@ -149,7 +151,7 @@ class InterfazCentro(AyudaWebBase):
                 self.assertTrue(dialogo.ayuda_servidor.boton.isVisible())
                 self.assertTrue(dialogo.ayuda_lectura.isVisible())
                 self.assertTrue(etiqueta.wordWrap())
-                for texto in ("Activar el servidor web", "Reinicie", "«Ninguno»", "Volver a leer"):
+                for texto in ("Activar el servidor web", "Reinicia", "«Ninguno»", "Volver a leer"):
                     self.assertIn(texto, etiqueta.text())
                 self.assertNotIn("…", etiqueta.text())
                 necesario = etiqueta.heightForWidth(etiqueta.width())
@@ -171,7 +173,7 @@ class InterfazCentro(AyudaWebBase):
         self.assertEqual((carpeta / "auto.cfg").read_bytes(), b"app.web_server = True\r\n")
         self.assertIn("Hecho", etiqueta.text())
         self.assertIn("Volver a leer", dialogo.estado.text())
-        self.assertNotIn("Pulse «Activar", etiqueta.text())
+        self.assertNotIn("Pulsa «Activar", etiqueta.text())
 
     def test_SU7_volver_a_leer_catalogo_http_oculta_ayuda_y_muestra_tablas(self):
         self.solo_escenas()
@@ -186,7 +188,7 @@ class InterfazCentro(AyudaWebBase):
         self.assertIsNotNone(dialogo.propuestas)
         self.assertFalse(dialogo.ayuda_lectura.isVisible())
         self.assertFalse(dialogo.ayuda_servidor.boton.isVisible())
-        self.assertEqual(len(dialogo.tablas), 3)
+        self.assertEqual(len(dialogo.tablas), 2)
         self.assertTrue(dialogo.b_traer.isEnabled())
 
 

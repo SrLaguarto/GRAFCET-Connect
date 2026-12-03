@@ -16,50 +16,101 @@ el motor a través de grafcet.view.Vista; aquí solo se pinta.
 from __future__ import annotations
 
 import html
-from typing import Any
+from collections.abc import Callable
+from types import SimpleNamespace
+from typing import Any, NamedTuple
 
+from . import encuadre
+from . import textos
 from .anclaje import AnclajeVentana
-from .orden_acciones import acciones_etapa
+from .barra_adaptable import PRIORIDAD_ALTA, PRIORIDAD_BAJA, PRIORIDAD_CRITICA
+from .componentes_comunes import MenuGrafcet
+from .zoom_cabecera import PorcentajeZoom
 
 from grafcet import routing
+from grafcet.ids import label_key
 from grafcet.routing import NORMAL, SENTIDO, TALLO_T, orientacion, punto_t
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QFontMetricsF, QIcon, QImage, QPainter, QPainterPath, QPen,
-                           QPalette, QPixmap, QRegion)
-from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QGraphicsScene, QGraphicsTextItem, QGraphicsView, QListWidget, QHBoxLayout, QLabel,
-                               QMenu, QProxyStyle, QPushButton, QStyle, QStyledItemDelegate, QStyleOptionComboBox, QStyleOptionViewItem, QStylePainter,
-                               QToolButton, QToolTip, QWidget)
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetrics, QFontMetricsF, QIcon, QImage, QPainter,
+                           QPainterPath, QPen, QPalette, QPixmap, QRegion)
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QFrame, QGraphicsScene, QGraphicsTextItem,
+                               QGraphicsView, QListWidget, QHBoxLayout, QLabel, QPushButton, QStyle,
+                               QStyledItemDelegate, QStyleOptionComboBox, QStyleOptionViewItem, QStylePainter,
+                               QToolButton, QToolTip, QVBoxLayout, QWidget)
 
 from . import estilo
+from .estilo import estilo_barra_zoom
+from .ayuda_diagnostico import AyudaDiagnostico
 from .ayudas_emergentes import mostrar_ayuda
-from .elementos_lupa import DATO_ELEMENTOS
-from .rutas_diagrama import rutas
-from .textos_diagrama import EscenaDiagrama, texto_nuevo
+from .menu_variable import ROL_PAPEL, ComboMenu, ancho_menu
+from .elementos_lupa import DATO_ELEMENTOS, DATO_PARCIAL
+from .geometria import base as geo_base, marcos as geo_marcos, seleccion as geo_seleccion, textos as geo_textos
+from .geometria import comentarios as geo_comentarios
+from .geometria.negaciones import barras_negadas
+from .geometria.acciones import (
+    ALTO_TALLO_COND, acciones_etapa, ancho_accion, extra as _extra, geometria_acciones,
+    geometria_bandera_evento, grupos_sueltos, linea_base_calificador, rect_marca_accion,
+    rect_seleccion_accion,
+)
+from .geometria.base import (
+    ACT_BUS, ACT_CANAL, ACT_COL, ACT_GAP, ACT_LINK, ACT_MIN, ALTO_T, ANCHO_COMENTARIO, ANCLA, ANCLA_S,
+    BARRA_GROSOR, DISTANCIA_TRANSICION_BARRA, EVOLUCION_HORIZONTAL, H, MARGEN_MARCO_X,
+    MARGEN_MARCO_Y, PASO, RADIO_ANCLA, REJILLA, SIMUL, SX, TB, TMR_EXTRA, VACIO_H, VACIO_W,
+    barra, orientaciones, posiciones,
+)
+from .geometria.capsulas import separar_capsula, variables_accion
+from .geometria.enlaces import _ajustar_enlaces, enlaces, simul_d
+from .geometria.marcos import _dependencia_cajas, _dependencias_recinto, parciales_dibujo
+from .geometria.seleccion import _segmento
+from .escena.descriptores import Grabadora, Servicios
+from .escena.escena import EscenaIncremental
+from .escena.simulacion import PinturaSimulacion, referencias
+from .textos_diagrama import texto_nuevo
 
-SX = 100       # margen izquierdo del dibujo
-H = 22         # semilado de la etapa cuadrada (unidad: lado = 2·H)
-TB = 8         # trazo de transición de 16 px frente al lado de etapa de 44 px
-ACT_LINK = 26  # enlace etapa–acción (≈0,6 del lado)
-ACT_MIN = 80   # anchura mínima de una acción
 MARK = 7       # divisiones de la macroetapa
-ACT_GAP = 36   # entre cajas de acción de una fila separada
-ACT_BUS = 28   # de la línea común de una fila separada, por debajo de las cajas
-ACT_COL = 12   # separación mínima entre cajas de una columna (crece lo que piden sus marcas)
-ACT_CANAL = 7  # de la derivación a la segunda columna de una matriz, por debajo de su fila
 
 # Colores del tema claro de tools/dibujo.css: el dibujo es negro sobre blanco, como en la norma
-COL = {"readout": "#326dcb","panel": "#ffffff", "text": "#1d2330", "muted": "#6b7385", "accent": "#1f6feb", "accent_soft": "#dbe8ff",
+COL = {"readout": "#326dcb", "timer_bg": "#eff6ff", "timer_border": "#93c5fd", "timer_text": "#1d4ed8",
+       "panel": "#ffffff", "text": "#1d2330", "muted": "#6b7385", "accent": "#1f6feb", "accent_soft": "#dbe8ff",
        "ok": "#1a7f37", "active": "#40d641", "active_soft": "#e4f9e4", "true_text": "#40d641", "history": "#1a7f1b", "err": "#c62828", "aviso": "#eeb445", "virt": "#8250df", "glow": "#e36209"}
 FONT = "Arial"
 Z_FRAME, Z_LINK, Z_BAR, Z_STEP = 0, 1, 2, 3
-ANCHO_COMENTARIO = 190  # ancho máximo de un comentario antes de pasar a otra línea
+DATO_COMENTARIO = 44
 GROSOR_NEGADO = 1.25     # grosor de la barra de una variable negada (Qt no deja regular el del sobrerrayado del texto)
-TMR_TAM = 10            # tamaño del tiempo transcurrido de un temporizador, que se dibuja encima de su duración
-TMR_EXTRA = 12          # lo que sube por encima de la condición o el evento de una acción con temporizador
-MARGEN_MARCO_X = 26     # lo que se separa el marco de un parcial de todo lo que dibuja de él, a izquierda y derecha...
-MARGEN_MARCO_Y = 22     # ... y por arriba y por abajo (el mismo de siempre alrededor de sus etapas)
-_ANCHOS: dict[tuple[Any, ...], float] = {}  # lo que mide cada texto (`_Pintor.ancho`): los marcos lo piden a cada movimiento del ratón
+PASO_NEGADO = 2.5        # separación vertical entre barras de negaciones apiladas
+TMR_TAM = 10            # tamaño del texto de las cápsulas de simulación
+class Memoria:
+    """Memoria de medidas de texto (funciones puras de su clave) con tope: al llenarse se vacía y las medidas se recalculan al pedirlas.
+    La clave de cada medida lleva todo de lo que depende (contenido, tamaño, negrita, monoespaciada, ancho y `QFont.key()` de la letra con la
+    que se mide). `Memoria.activa = False` mide siempre de nuevo: es el camino de referencia de la prueba de equivalencia (SESC88)."""
+    activa = True
+    todas: list["Memoria"] = []
+
+    def __init__(self, tope: int) -> None:
+        self.datos: dict[tuple[Any, ...], Any] = {}
+        self.tope = tope
+        Memoria.todas.append(self)
+
+    def obtener(self, clave: tuple[Any, ...], medir: Callable[[], Any]) -> Any:
+        if not Memoria.activa:
+            return medir()
+        try:
+            return self.datos[clave]
+        except KeyError:
+            pass
+        if len(self.datos) >= self.tope:
+            self.datos.clear()
+        valor = self.datos[clave] = medir()
+        return valor
+
+    @staticmethod
+    def vaciar() -> None:
+        for m in Memoria.todas:
+            m.datos.clear()
+
+
+_ANCHOS = Memoria(50000)  # lo que mide cada texto (`_Pintor.ancho`): los marcos lo piden a cada movimiento del ratón
 
 
 def _html(segs: list[dict[str, Any]] | None, sobrerrayado: bool = True, verdaderos: set[str] | None = None) -> str:
@@ -79,17 +130,44 @@ def _html(segs: list[dict[str, Any]] | None, sobrerrayado: bool = True, verdader
     return "".join(out)
 
 
-def _negados(segs: list[dict[str, Any]]) -> list[tuple[int, int]]:
-    """Tramos [i, j) de segmentos negados seguidos: la barra de la negación cubre cada tramo de una vez, aunque lleve
-    subíndices o signos dentro."""
-    out: list[tuple[int, int]] = []
+def _negados(segs: list[dict[str, Any]]) -> list[tuple[int, int, int, list[str] | None]]:
+    """Tramos [i, j, nivel, eval] de segmentos negados: cada tramo es una barra de negación sobre sus segmentos."""
+    if any(s.get("neg") for s in segs):
+        grupos: dict[int, list[Any]] = {}
+        for i, s in enumerate(segs):
+            for g in s.get("neg", ()):
+                if g["id"] not in grupos:
+                    grupos[g["id"]] = [i, i + 1, g["n"], g.get("eval", [])]
+                else:
+                    grupos[g["id"]][1] = i + 1
+        out = [(v[0], v[1], v[2], v[3]) for v in grupos.values()]
+        out.sort(key=lambda t: (t[2], t[0]))
+        return out
+    out_o: list[tuple[int, int, int, list[str] | None]] = []
+    estrechos = {"I", "l", "i", "j", "1", "t", "f", "!"}
     for i, s in enumerate(segs):
         if s.get("o"):
-            if out and out[-1][1] == i:
-                out[-1] = (out[-1][0], i + 1)
+            independiente = i and not s.get("s") and s["t"] in estrechos and segs[i - 1]["t"] in estrechos
+            if out_o and out_o[-1][1] == i and not independiente:
+                a, _b, n, ev = out_o[-1]
+                out_o[-1] = (a, i + 1, n, ev)
             else:
-                out.append((i, i + 1))
-    return out
+                out_o.append((i, i + 1, 0, None))
+    return out_o
+
+
+def _niveles_negado(segs: list[dict[str, Any]]) -> int:
+    return max((len(s.get("neg", ())) or (1 if s.get("o") else 0) for s in segs), default=0)
+
+
+def limites_documento(documento, segmentos):
+    linea = documento.firstBlock().layout().lineAt(0)
+    n, limites = 0, []
+    for segmento in segmentos:
+        limites.append(float(linea.cursorToX(n)[0]))
+        n += len(segmento["t"].encode("utf-16-le")) // 2
+    limites.append(float(linea.cursorToX(n)[0]))
+    return limites
 
 
 class _Pintor:
@@ -98,6 +176,13 @@ class _Pintor:
         self.verdaderos: set[str] = set()
         self.parcial = None
         self.elementos = ()
+
+    def entrar(self, clave: tuple[str, ...]) -> None:
+        """Marca el elemento que se dibuja a continuación (lo usa `Grabadora`; el dibujo directo no agrupa)."""
+
+    def notas(self, M: dict[str, Any], seleccion: set[str]) -> None:
+        from .anotaciones import dibujar as dibujar_anotaciones
+        dibujar_anotaciones(self.sc, M, seleccion)
 
     @staticmethod
     def pen(color: str, width: float = 1.6, dash: tuple[float, float] | None = None) -> QPen:
@@ -109,7 +194,7 @@ class _Pintor:
         return p
 
     def _put(self, item: Any, z: float, tip: str | None) -> Any:
-        item.setData(42, self.parcial)
+        item.setData(DATO_PARCIAL, self.parcial)
         item.setData(DATO_ELEMENTOS, self.elementos)
         item.setZValue(z)
         if tip:
@@ -150,15 +235,9 @@ class _Pintor:
         """Texto con la línea base en y (como en SVG); devuelve su anchura."""
         if not segs:
             return 0.0
-        font = QFont("Consolas" if mono else FONT)
-        if mono:
-            font.setStyleHint(QFont.StyleHint.Monospace)
-            font.setFixedPitch(True)
-        font.setPixelSize(size)
-        font.setBold(bold)
+        font = _fuente(size, bold, mono)
         contenido, tinta = _html(segs, False, self.verdaderos), QColor(COL[color])
-        item = self.sc.texto(contenido, tinta, font) if isinstance(self.sc, EscenaDiagrama) else texto_nuevo(
-            contenido, tinta, font)
+        item = texto_nuevo(contenido, tinta, font)
         w = item.boundingRect().width()
         x0 = x - w if anchor == "end" else x - w / 2 if anchor == "middle" else x
         top = y - QFontMetricsF(font).ascent()
@@ -167,17 +246,13 @@ class _Pintor:
         self.sc.addItem(item)
         self._put(item, z + 0.02, tip)
         tramos = _negados(segs)
-        if tramos:  # la barra de la negación: una línea propia sobre cada tramo negado, a la altura de arriba del texto
+        if tramos:
             lim = self._limites(item, segs)
-            for i, j in tramos:
-                while i < j:
-                    verde = any(k in self.verdaderos for k in segs[i].get("eval", []))
-                    fin = i + 1
-                    while fin < j and any(k in self.verdaderos for k in segs[fin].get("eval", [])) == verde:
-                        fin += 1
-                    self.line(x0 + lim[i], top, x0 + lim[fin], top,
-                              self.pen("true_text" if verde else color, GROSOR_NEGADO), z + 0.03, tip)
-                    i = fin
+            minimo = _medir_texto("n", size, bold, mono)[0]
+            for inicio, fin, nivel, verde in barras_negadas(tramos, lim, minimo, segs, self.verdaderos):
+                yb = top - nivel * PASO_NEGADO
+                self.line(x0 + inicio, yb, x0 + fin, yb,
+                          self.pen("true_text" if verde else color, GROSOR_NEGADO), z + 0.03, tip)
         if halo:  # rótulo de marco: fondo blanco que corta el trazo, como paint-order en el SVG
             self.rect(x0 - 3, top - 1, w + 6, item.boundingRect().height() + 2, None, z + 0.01, "panel")
         return w
@@ -187,8 +262,7 @@ class _Pintor:
         """Lo que ocupa un texto, sin dibujarlo."""
         if not segs:
             return 0.0
-        clave = (tuple((s["t"], bool(s.get("s"))) for s in segs), size, bold)
-        if clave not in _ANCHOS:
+        def medir() -> float:
             font = QFont(FONT)
             font.setPixelSize(size)
             font.setBold(bold)
@@ -196,42 +270,42 @@ class _Pintor:
             item.document().setDocumentMargin(0)
             item.setFont(font)
             item.setHtml(_html(segs, False))
-            _ANCHOS[clave] = item.boundingRect().width()
-        return _ANCHOS[clave]
+            return item.boundingRect().width()
+        clave = (tuple((s["t"], bool(s.get("s"))) for s in segs), size, bold, _CLAVES_LETRA.get((size, bold, False)) or _letra(size, bold, False)[1])
+        if Memoria.activa:  # (la ruta caliente: los marcos piden esto a cada movimiento del ratón)
+            ancho = _ANCHOS.datos.get(clave)
+            if ancho is not None:
+                return ancho
+        return _ANCHOS.obtener(clave, medir)
 
     @staticmethod
     def _limites(item: QGraphicsTextItem, segs: list[dict[str, Any]]) -> list[float]:
         """Dónde empieza cada segmento dentro del texto de `item` y dónde acaba el último (len(segs) + 1 posiciones)."""
-        linea = item.document().firstBlock().layout().lineAt(0)
-        n, out = 0, []
-        for s in segs:
-            out.append(float(linea.cursorToX(n)[0]))
-            n += len(s["t"])
-        out.append(float(linea.cursorToX(n)[0]))
-        return out
+        return limites_documento(item.document(), segs)
 
     @staticmethod
     def limites(segs: list[dict[str, Any]] | None, size: int, bold: bool = False) -> list[float]:
         """Lo mismo para un texto sin dibujar (las posiciones se miden desde su origen)."""
         if not segs:
             return [0.0]
-        font = QFont(FONT)
-        font.setPixelSize(size)
-        font.setBold(bold)
-        item = QGraphicsTextItem()
-        item.document().setDocumentMargin(0)
-        item.setFont(font)
-        item.setHtml(_html(segs, False))
-        item.boundingRect()  # compone el texto
-        return _Pintor._limites(item, segs)
+        contenido = _html(segs, False)
+
+        def medir() -> list[float]:
+            font = QFont(FONT)
+            font.setPixelSize(size)
+            font.setBold(bold)
+            item = QGraphicsTextItem()
+            item.document().setDocumentMargin(0)
+            item.setFont(font)
+            item.setHtml(contenido)
+            item.boundingRect()  # compone el texto
+            return _Pintor._limites(item, segs)
+        return list(_LIMITES_TEXTO.obtener(("sin dibujar", contenido, size, bold, _letra(size, bold, False)[1], tuple(len(sg["t"]) for sg in segs)), medir))
 
     @staticmethod
     def ascenso(size: int, bold: bool = False) -> float:
         """Lo que sube el texto de ese tamaño por encima de su línea base."""
-        font = QFont(FONT)
-        font.setPixelSize(size)
-        font.setBold(bold)
-        return QFontMetricsF(font).ascent()
+        return _ascenso_texto(size, bold, False)
 
     def seg(self, t: str) -> list[dict[str, Any]]:
         return [{"t": t}]
@@ -245,14 +319,63 @@ class _Pintor:
         self._put(item, z + 0.02, None)
 
 
-def _item_comentario(texto: str, ancho: float = ANCHO_COMENTARIO) -> QGraphicsTextItem:
-    """El texto de un comentario ya compuesto (sin escena): lo dibuja `_Pintor.comentario` y lo mide `medida_comentario`."""
+_LETRAS: dict[tuple[int, bool, bool], tuple[QFont, str]] = {}  # cada letra con la que se dibuja y su `QFont.key()` (la clave de sus medidas)
+_CLAVES_LETRA: dict[tuple[int, bool, bool], str] = {}  # solo las claves, para la ruta caliente de `_Pintor.ancho`
+
+
+def _letra(size: int, bold: bool = False, mono: bool = False) -> tuple[QFont, str]:
+    clave = (size, bold, mono)
+    letra = _LETRAS.get(clave)
+    if letra is None:
+        font = QFont("Consolas" if mono else FONT)
+        if mono:
+            font.setStyleHint(QFont.StyleHint.Monospace)
+            font.setFixedPitch(True)
+        font.setPixelSize(size)
+        font.setBold(bold)
+        letra = _LETRAS[clave] = (font, font.key())
+        _CLAVES_LETRA[clave] = letra[1]
+    return letra
+
+
+def _fuente(size: int, bold: bool = False, mono: bool = False) -> QFont:
+    return QFont(_letra(size, bold, mono)[0])
+
+
+_MEDIDAS_TEXTO = Memoria(50000)  # ancho y alto de un texto enriquecido (función pura de su clave)
+_LIMITES_TEXTO = Memoria(20000)  # dónde empieza cada segmento de un texto (depende de su contenido y de cuánto mide cada segmento)
+_ASCENSOS = Memoria(1000)
+
+
+def _medir_texto(contenido: str, size: int, bold: bool, mono: bool) -> tuple[float, float]:
+    def medir() -> tuple[float, float]:
+        r = texto_nuevo(contenido, QColor(), _fuente(size, bold, mono)).boundingRect()
+        return (r.width(), r.height())
+    return _MEDIDAS_TEXTO.obtener((contenido, size, bold, mono, _letra(size, bold, mono)[1]), medir)
+
+
+def _limites_texto(contenido: str, size: int, bold: bool, mono: bool, segs: list[dict[str, Any]]) -> list[float]:
+    medir = lambda: _Pintor._limites(texto_nuevo(contenido, QColor(), _fuente(size, bold, mono)), segs)  # noqa: E731
+    return list(_LIMITES_TEXTO.obtener((contenido, size, bold, mono, _letra(size, bold, mono)[1], tuple(len(sg["t"]) for sg in segs)), medir))
+
+
+def _ascenso_texto(size: int, bold: bool, mono: bool) -> float:
+    return _ASCENSOS.obtener((size, bold, mono, _letra(size, bold, mono)[1]), lambda: QFontMetricsF(_fuente(size, bold, mono)).ascent())
+
+
+def _letra_comentario() -> QFont:
     font = QFont(FONT)
     font.setPixelSize(12)
     font.setItalic(True)
+    return font
+
+
+def _item_comentario(texto: str, ancho: float = ANCHO_COMENTARIO) -> QGraphicsTextItem:
+    """El texto de un comentario ya compuesto (sin escena): lo dibuja `_Pintor.comentario` y lo mide `medida_comentario`."""
     item = QGraphicsTextItem()
+    item.setData(DATO_COMENTARIO, True)
     item.document().setDocumentMargin(0)
-    item.setFont(font)
+    item.setFont(_letra_comentario())
     item.setDefaultTextColor(QColor(COL["muted"]))
     item.setPlainText(f"“{texto}”")
     item.setTextWidth(ancho)
@@ -261,52 +384,39 @@ def _item_comentario(texto: str, ancho: float = ANCHO_COMENTARIO) -> QGraphicsTe
     return item
 
 
-_MEDIDAS_COMENTARIO: dict[tuple[str, float], tuple[float, float]] = {}
+_MEDIDAS_COMENTARIO = Memoria(5000)
+_CLAVE_COMENTARIO: list[str] = []  # la `QFont.key()` de la letra de los comentarios (se calcula una vez)
 
 
 def medida_comentario(texto: str, ancho: float = ANCHO_COMENTARIO) -> tuple[float, float]:
     """Ancho y alto que ocupa un comentario dibujado con `_Pintor.comentario`."""
-    clave = (texto, ancho)
-    if clave not in _MEDIDAS_COMENTARIO:
+    if not _CLAVE_COMENTARIO:
+        _CLAVE_COMENTARIO.append(_letra_comentario().key())
+
+    def medir() -> tuple[float, float]:
         r = _item_comentario(texto, ancho).boundingRect()
-        _MEDIDAS_COMENTARIO[clave] = (r.width(), r.height())
-    return _MEDIDAS_COMENTARIO[clave]
+        return (r.width(), r.height())
+    return _MEDIDAS_COMENTARIO.obtener((texto, ancho, _CLAVE_COMENTARIO[0]), medir)
 
 
-def pos_comentario_t(t: dict[str, Any], tx: float, ty: float, w: float, derecha: float = 0.0) -> tuple[float, float]:
-    """Dónde empieza (x) y dónde está su centro vertical (yc) el comentario de la transición centrada en (tx, ty), con la
-    receptividad de ancho `w` (0 si no tiene) y `derecha`, hasta dónde llega el estado de un temporizador (0 si no hay): a
-    la derecha de todo ello, con 14 de margen, para que nunca se monte sobre su receptividad. Con evolución horizontal, la
-    receptividad va centrada sobre el trazo y el comentario junto a ella."""
-    tope = derecha + 8 if derecha else float("-inf")  # (sin temporizador `derecha` es 0, no una x: no cuenta, AB1)
-    if orientacion(t) in EVOLUCION_HORIZONTAL:
-        return max(tx - w / 2 + w + (14 if w else 0), tope), ty - TB - 9 - 5
-    return max(tx + TB + 8 + w + (14 if w else 0), tope), ty
-
-
-def pos_comentario_e(x: float, y: float, derecho: float) -> tuple[float, float]:
-    """Lo mismo para una etapa en (x, y): a la derecha de su última acción (`derecho`, o el borde de la etapa)."""
-    return max(derecho, x + H) + 10, y
+def servicios() -> Servicios:
+    """Lo que la `Grabadora` necesita de Qt para medir."""
+    return Servicios(
+        contenido=lambda segs, verdaderos: _html(segs, False, verdaderos), negados=_negados, medir=_medir_texto,
+        limites_de=_limites_texto, ancho=_Pintor.ancho, limites=_Pintor.limites, ascenso=_Pintor.ascenso,
+        ascenso_texto=_ascenso_texto, alto_comentario=lambda texto, ancho: medida_comentario(texto, ancho)[1],
+        grosor_negado=GROSOR_NEGADO, ancho_comentario=ANCHO_COMENTARIO, paso_negado=PASO_NEGADO)
 
 
 def rects_comentarios(M: dict[str, Any]) -> list[tuple[str, QRectF]]:
-    """El rectángulo de cada comentario de etapa y de transición según el modelo y sin dibujar, con el ID de su elemento
-    (un comentario se mueve con él): lo que cuenta como obstáculo al colocar otras cosas (AB2)."""
-    out: list[tuple[str, QRectF]] = []
-    for t in M["transitions"]:
-        if t.get("comment"):
-            w = _Pintor.ancho(t["cond"], 14) if t.get("cond") else 0.0
-            x, yc = pos_comentario_t(t, t["x"] + SX, t["y"], w)
-            cw, ch = medida_comentario(t["comment"])
-            out.append((t["id"], QRectF(x, yc - ch / 2, cw, ch)))
-    for s in M["steps"]:
-        if s.get("comment"):
-            x, y = s["x"] + SX, s["y"]
-            cajas_ = _geometria_acciones(x, y, acciones_etapa(M, s), s.get("actionLayout", "fila"))[0]
-            xc, yc = pos_comentario_e(x, y, max([ax + w for _, ax, _, w in cajas_] + [x + H]))
-            cw, ch = medida_comentario(s["comment"])
-            out.append((s["id"], QRectF(xc, yc - ch / 2, cw, ch)))
-    return out
+    rects = geo_textos.rects_comentarios(vista_con_comentarios(M), _Pintor.ancho, medida_comentario)
+    return [(i, QRectF(*r)) for i, r in rects]
+
+
+def vista_con_comentarios(
+    M: dict[str, Any], ignorar_marcos: set[str] | frozenset[str] = frozenset()
+) -> dict[str, Any]:
+    return geo_comentarios.distribuir(M, _Pintor.ancho, medida_comentario, ignorar_marcos=ignorar_marcos)
 
 
 def _temporizadores(S: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
@@ -324,125 +434,147 @@ def _duracion(segs: list[dict[str, Any]], t: dict[str, Any]) -> int | None:
     return sitios[t.get("nth", 0)] if t.get("nth", 0) < len(sitios) else None
 
 
-def _estado_temporal(pt: _Pintor, x: float, y: float, segs: list[dict[str, Any]] | None, size: int, ref: str | None,
-                     tmp: dict[str, list[dict[str, Any]]], z: float, tip: str | None = None) -> float:
-    """Estado de los temporizadores de una receptividad, condición o evento, que se escribe con `size` desde `x` con su
-    línea base en `y`: el tiempo transcurrido («0,50 s») mientras cuenta, o «3,00 s ✓» al vencer, alineado al extremo de la
-    duración del temporizador (o de todo el texto, si no se encuentra) y por encima de su barra si está negada. Devuelve
-    hasta dónde llega por la derecha (0 si no se dibuja nada)."""
+class _Capsula(NamedTuple):
+    valor: str
+    rect: geo_base.Rect
+    alto_texto: float
+
+
+def _medir_capsula(ancla: float, techo: float, valor: str, niveles: int, off: bool = False) -> _Capsula:
+    extra = 3 + (niveles - 1) * PASO_NEGADO if niveles else 0
+    tw, th = _medir_texto(_html([{"t": valor}], False), TMR_TAM, True, True)
+    w, h = tw + 10.0, max(16.0, th + 4.0)
+    x = ancla + 5 - w if off else ancla - 5  # El relleno de 5 px deja el texto alineado con su ancla.
+    return _Capsula(valor, geo_base.Rect(x, techo - extra - 6 - h, w, h), th)
+
+
+def _capsulas_temporales(
+    x: float,
+    y: float,
+    segs: list[dict[str, Any]] | None,
+    size: int,
+    ref: str | None,
+    tmp: dict[str, list[dict[str, Any]]],
+) -> list[_Capsula]:
     lista = tmp.get(ref or "", []) if segs else []
     if not lista:
-        return 0.0
-    lim = pt.limites(segs, size)
-    derecha = 0.0
+        return []
+    lim = _Pintor.limites(segs, size)
+    techo = y - _Pintor.ascenso(size)
+    capsulas = []
     for t in lista:
         i = _duracion(segs, t)
         a, b = (lim[0], lim[-1]) if i is None else (lim[i], lim[i + 1])
-        negado = any(s.get("o") for s in segs) if i is None else bool(segs[i].get("o"))
-        base = y - pt.ascenso(size) - (3 if negado else 1)  # la barra de la negación está arriba del texto, algo más gruesa
         off = bool(t.get("off"))
-        ancla = x + (b if off else a)
-        color = "readout"
-        w = pt.text(ancla, base - 1, pt.seg(t["shown"]), TMR_TAM, color, z, "end" if off else "start", tip,
-                    mono=True)
-        derecha = max(derecha, ancla if off else ancla + w)
-    return derecha
+        niveles = _niveles_negado(segs if i is None else segs[i : i + 1])
+        capsulas.append(_medir_capsula(x + (b if off else a), techo, t["shown"], niveles, off))
+    return capsulas
 
 
-def _valores_variables(pt: _Pintor, x: float, y: float, t: dict[str, Any], S: dict[str, Any], nombres: dict[str, str],
-                       z: float, tip: str | None = None) -> None:
-    """Al simular, el valor actual de cada variable numérica (`numericVars`: contadores, magnitudes) que usa la receptividad de
-    la transición, como el de una acción (`_caja_accion`): en pequeño y en azul, centrado sobre el nombre de la variable en el
-    texto de la receptividad y por encima de él (y de la duración de un temporizador, si la hay). La condición se escribe con su
-    línea base en `y`. Fuera de la simulación (sin lecturas) no se dibuja nada."""
+def _pintar_capsulas(pt: Any, capsulas: list[_Capsula], z: float, tip: str | None = None) -> None:
+    if not capsulas:
+        return
+    ascenso = _ascenso_texto(TMR_TAM, True, True)
+    for valor, (x, y, w, h), alto in capsulas:
+        pt.rect(x, y, w, h, pt.pen("timer_border", 1.0), z + 0.01, "timer_bg", tip, radius=h / 2)
+        pt.text(x + w / 2, y + (h - alto) / 2 + ascenso, pt.seg(valor), TMR_TAM, "timer_text", z + 0.01,
+                "middle", tip, bold=True, mono=True)
+
+
+def _estado_temporal(pt: Any, x: float, y: float, segs: list[dict[str, Any]] | None, size: int, ref: str | None,
+                     tmp: dict[str, list[dict[str, Any]]], z: float) -> None:
+    _pintar_capsulas(pt, _capsulas_temporales(x, y, segs, size, ref, tmp), z)
+
+
+def _lecturas_acciones(M, S):
+    valores = S.get("values", {})
+    nombres = M.get("names", {})
+    return {nombres.get(ident, ident): texto for ident, texto in S.get("variableReadouts", {}).items()
+            if ident in valores and not isinstance(valores[ident], bool)}
+
+
+def _pintar_capsulas_accion(pt, ax, y, accion, ancho, variables):
+    if not variables:
+        return
+    limites = _Pintor.limites(accion["text"], 15)
+    fuente = QFontMetricsF(_fuente(10, False, True))
+    base = y - 10
+    for i, nombre, valor in variables:
+        centro = ax + 12 + limites[i] + _Pintor.ancho([{"t": nombre}], 15) / 2
+        tinta = fuente.tightBoundingRect(valor)
+        tw = _medir_texto(_html(pt.seg(valor), False), 10, False, True)[0]
+        relleno = max(0, min(5, centro - ax - tw / 2 - 1, ax + ancho - centro - tw / 2 - 1))
+        w = tw + 2 * relleno
+        top = max(y - H + 1, base + tinta.top() - 1)
+        bottom = base + tinta.bottom() + 1
+        pt.rect(centro - w / 2, top, w, bottom - top, pt.pen("timer_border", 1.0), Z_STEP + 0.01,
+                "timer_bg", radius=(bottom - top) / 2)
+        pt.text(centro, base, pt.seg(valor), 10, "timer_text", Z_STEP + 0.01, "middle", mono=True)
+
+
+def _capsulas_numericas(x: float, y: float, t: dict[str, Any], S: dict[str, Any], nombres: dict[str, str],
+                       temporales: list[_Capsula]) -> list[_Capsula]:
+    """Lee los valores de la copia de estado usada por el dibujo."""
     lecturas, segs = S.get("variableReadouts") or {}, t.get("cond")
     if not lecturas or not segs or not t.get("numericVars"):
-        return
-    lim = pt.limites(segs, 14)
-    base = y - pt.ascenso(14) - 3 - (TMR_EXTRA if t.get("tmr") else 0)
-    for vid in t["numericVars"]:
-        valor, nombre = lecturas.get(vid), nombres.get(vid, vid)
-        i = next((n for n, sg in enumerate(segs) if sg["t"] == nombre), None)
-        if valor is None or i is None:
+        return []
+    por_nombre = {nombres.get(vid, vid): lecturas.get(vid) for vid in t["numericVars"]}
+    lim = _Pintor.limites(segs, 14)
+    techo = y - _Pintor.ascenso(14)
+    ocupados = [c.rect for c in temporales]
+    capsulas = []
+    for i, sg in enumerate(segs):
+        valor = por_nombre.pop(sg["t"], None)
+        if valor is None:
             continue
-        pt.text(x + (lim[i] + lim[i + 1]) / 2, base, pt.seg(valor), 10, "readout", z, anchor="middle", tip=tip, mono=True)
+        cap = _medir_capsula(x + lim[i], techo, valor, _niveles_negado([sg]))
+        rect = separar_capsula(cap.rect, ocupados)
+        capsulas.append(cap._replace(rect=rect))
+        ocupados.append(rect)
+    return capsulas
 
 
-REJILLA = 20   # paso de la rejilla del editor (coordenadas del modelo)
-ALTO_T = 14    # semialtura del área de una transición al editar (el trazo es fino: se acierta mejor así)
-ANCLA = TALLO_T  # distancia de los puntos de unión de una transición a su centro: al final de su tramo recto, lejos del
+def _origen_receptividad(t: dict[str, Any], tx: float, ty: float) -> tuple[float, float]:
+    if orientacion(t) in EVOLUCION_HORIZONTAL:
+        w = _Pintor.ancho(t["cond"], 14) if t.get("cond") else 0
+        return tx - w / 2, ty - TB - 9
+    return tx + TB + 8, ty + 5
+
+
+def _capsulas_transiciones(
+    M: dict[str, Any], S: dict[str, Any], tmp: dict[str, list[dict[str, Any]]],
+) -> tuple[dict[str, list[_Capsula]], dict[str, float], list[geo_base.Rect]]:
+    por_transicion: dict[str, list[_Capsula]] = {}
+    derechas: dict[str, float] = {}
+    obstaculos: list[geo_base.Rect] = []
+    if not tmp and not S.get("variableReadouts"):
+        return por_transicion, derechas, obstaculos
+    for t in M["transitions"]:
+        segs = t.get("cond")
+        if not segs or not (t.get("numericVars") or t.get("conditionRef") in tmp):
+            continue
+        x, y = _origen_receptividad(t, t["x"] + SX, t["y"])
+        temporales = _capsulas_temporales(x, y, segs, 14, t.get("conditionRef"), tmp)
+        numericas = _capsulas_numericas(x, y, t, S, M.get("names", {}), temporales)
+        capsulas = temporales + numericas
+        if capsulas:
+            por_transicion[t["id"]] = capsulas
+            derechas[t["id"]] = max(c.rect.right() for c in capsulas)
+            obstaculos.extend(c.rect for c in numericas)
+    return por_transicion, derechas, obstaculos
+
+
                  # trazo, para que agarrar la transición la mueva y no saque una rama
-ANCLA_S = 28   # ... y si ese lado es una simultaneidad (el punto queda fuera del doble trazo)
-SIMUL = 14     # distancia del doble trazo de una simultaneidad al centro de la transición
-PASO = 60      # el paso estándar entre elementos (el DY de la edición): con hueco de dos pasos, el doble trazo va a un paso de cada lado
-RADIO_ANCLA = 14  # a qué distancia del puntero se marca un punto de unión (generoso: se agarra sin puntería)
 Z_EDIT = 10    # selección, tiradores y marcas por encima de todo el dibujo
-EVOLUCION_HORIZONTAL = ("derecha", "izquierda")  # orientaciones de una transición cuyo trazo es vertical
-
-
-def simul_d(t: dict[str, Any], tx: float, ty: float, otros: list[tuple[float, float]], signo: int) -> float:
-    """Distancia de la transición en (tx, ty) a su doble trazo de simultaneidad, por arriba (`signo` -1) o por abajo (1), de
-    evolución hacia abajo: un paso (PASO) si la etapa más cercana de ese lado está a dos pasos o más (lo deja así
-    «Equidistanciar», que trata el doble trazo como un elemento más de la cadena: PASO de la transición y PASO de la etapa);
-    SIMUL (14) en lo demás, como siempre (lo ya dibujado no cambia)."""
-    if orientacion(t) != "abajo":
-        return SIMUL
-    lejos = [signo * (p[1] - ty) for p in otros if signo * (p[1] - ty) > 0]
-    return PASO if lejos and min(lejos) >= 2 * PASO else SIMUL
-
-
-def _otros_t(M: dict[str, Any], t: dict[str, Any], pos: dict[str, tuple[float, float]], signo: int) -> list[tuple[float, float]]:
-    ids = t.get("preDib", t["pre"]) if signo < 0 else t.get("postDib", t["post"])
-    return [pos[i] for i in ids if i in pos]
-
-
-def enlaces(M: dict[str, Any]) -> list[dict[str, Any]]:
-    """Recorridos de solo lectura, con los extremos ajustados a las simultaneidades de la vista."""
-    return rutas.obtener(M, _ajustar_enlaces)
-
-
-def _ajustar_enlaces(M: dict[str, Any], base: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    out = list(base)
-    pos = posiciones(M)
-    ts = {t["id"]: t for t in M["transitions"]}
-    for i, e in enumerate(base):
-        t = ts.get(e.get("tid"))
-        if t is None or not e.get("simul") or "orient" in e or e["rol"] not in ("pre", "post"):
-            continue
-        tx, ty = pos[t["id"]]
-        signo = -1 if e["rol"] == "pre" else 1
-        d = simul_d(t, tx, ty, _otros_t(M, t, pos, signo), signo)
-        if d == SIMUL:
-            continue
-        viejo, nuevo = ty + signo * (SIMUL + BARRA_GROSOR), ty + signo * (d + BARRA_GROSOR)
-        puntos = [(x, nuevo if y == viejo else nuevo - 30 if (y == viejo - 30 and signo < 0) else y) for x, y in e["pts"]]
-        out[i] = {**e, "pts": puntos}
-    return out
 
 
 def caja_barra(o: str, x: float, y: float) -> QRectF:
-    """La caja del trazo de una transición centrada en (x, y) con la orientación `o` (vertical si la evolución es horizontal)."""
-    return QRectF(x - 2, y - TB, 4, 2 * TB) if o in EVOLUCION_HORIZONTAL else QRectF(x - TB, y - 2, 2 * TB, 4)
-
-
-def orientaciones(M: dict[str, Any]) -> dict[str, str]:
-    """La orientación de cada transición de la vista (`abajo` la de siempre)."""
-    return {t["id"]: orientacion(t) for t in M["transitions"]}
+    return QRectF(*geo_base.caja_barra(o, x, y))
 
 
 def rects_textos_t(t: dict[str, Any], x: float, y: float) -> tuple[QRectF | None, QRectF | None]:
-    """Lo que ocupan la designación y la receptividad de una transición centrada en (x, y): a izquierda y derecha del trazo
-    (evolución vertical) o, si el trazo es vertical, la designación debajo y la receptividad encima, centradas en él, para que
-    no pisen los enlaces horizontales."""
-    horizontal = orientacion(t) in EVOLUCION_HORIZONTAL
-    etq = cond = None
-    if t.get("showLabel", True):
-        w = _Pintor.ancho([{"t": f"({t.get('label', t['id'])})"}], 13)
-        etq = QRectF(x - w / 2, y + TB + 2, w, 21) if horizontal else QRectF(x - TB - 6 - w, y - 12, w, 21)
-    if t.get("cond"):
-        w = _Pintor.ancho(t["cond"], 14)
-        cond = QRectF(x - w / 2, y - TB - 26, w, 21) if horizontal else QRectF(x + TB + 8, y - 12, w, 21)
-    return etq, cond
+    etiqueta, condicion = geo_textos.rects_textos_t(t, x, y, _Pintor.ancho)
+    return QRectF(*etiqueta) if etiqueta is not None else None, QRectF(*condicion) if condicion is not None else None
 
 
 def _trazos_girada(pt: _Pintor, t: dict[str, Any], tx: float, ty: float, pre: list[tuple[float, float]],
@@ -473,167 +605,45 @@ def _trazos_girada(pt: _Pintor, t: dict[str, Any], tx: float, ty: float, pre: li
         pt.line(tx, ty, *P(TALLO_T), trazo, Z_LINK)
 
 
-def posiciones(M: dict[str, Any]) -> dict[str, tuple[float, float]]:
-    """Centro, en el dibujo, de cada etapa, macroetapa y transición."""
-    pos = {s["id"]: (s["x"] + SX, s["y"]) for s in M["steps"]}
-    pos.update({m["id"]: (m["x"] + SX, m["y"]) for m in M.get("macros", [])})
-    pos.update({t["id"]: (t["x"] + SX, t["y"]) for t in M["transitions"]})
-    return pos
-
-
-def _segmento(M: dict[str, Any], pos: dict[str, tuple[float, float]], d: dict[str, Any]) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    a, b = pos.get(d["from"]), pos.get(d["to"])
-    return (a, b) if a and b else None
-
-
-BARRA_GROSOR = 8   # separación de las dos líneas de una barra de simultaneidad
-
-
-def barra(b: dict[str, Any]) -> tuple[float, float, float, float]:
-    """Una barra en el dibujo: x, y de arriba, ancho y alto."""
-    return b["x"] + SX, b["y"], b["ancho"], BARRA_GROSOR if b["kind"] == "Y" else 0
 
 
 def anclas(
     M: dict[str, Any], ident: str, pos: dict[str, tuple[float, float]] | None = None
 ) -> list[dict[str, Any]]:
-    """Puntos de unión de un elemento: etapa y transición, arriba (entra el enlace) y abajo (sale); la etapa, además, en
-    el centro de su lado derecho (de ahí salen las acciones); una acción suelta (la primera de su grupo), a la
-    izquierda."""
-    for b in M.get("bars", []):
-        if b["id"] == ident:
-            bx, by, w, h = barra(b)
-            return [{"id": ident, "lado": "arriba", "pos": QPointF(bx + w / 2, by - 9)},
-                    {"id": ident, "lado": "abajo", "pos": QPointF(bx + w / 2, by + h + 9)}]
-    for d in M.get("draftActions", []):  # una acción suelta: un solo punto de unión, en el medio de su lado izquierdo
-        if d["id"] == ident and not d.get("etapa") and d.get("cabeza", True):
-            return [{"id": ident, "lado": "izq", "pos": QPointF(d["x"] + SX, d["y"])}]
-    if pos is None:
-        pos = posiciones(M)
-    if ident not in pos:
-        return []
-    x, y = pos[ident]
-    t = next((t for t in M["transitions"] if t["id"] == ident), None)
-    arriba = H if t is None else ANCLA_S + simul_d(t, x, y, _otros_t(M, t, pos, -1), -1) - SIMUL if t.get("simulPre") else ANCLA
-    abajo = H if t is None else ANCLA_S + simul_d(t, x, y, _otros_t(M, t, pos, 1), 1) - SIMUL if t.get("simulPost") else ANCLA
-    if t is not None and orientacion(t) != "abajo":  # «arriba» es la entrada (el lado de donde viene la evolución)
-        return [{"id": ident, "lado": "arriba", "pos": QPointF(*punto_t(t, x, y, -arriba))},
-                {"id": ident, "lado": "abajo", "pos": QPointF(*punto_t(t, x, y, abajo))}]
-    out = [{"id": ident, "lado": "arriba", "pos": QPointF(x, y - arriba)},
-           {"id": ident, "lado": "abajo", "pos": QPointF(x, y + abajo)}]
-    if any(st["id"] == ident for st in M["steps"]):
-        out.append({"id": ident, "lado": "der", "pos": QPointF(x + H, y)})
-    return out
+    return [{**a, "pos": QPointF(*a["pos"])} for a in geo_seleccion.anclas(M, ident, pos)]
 
 
 def _distancia(p: QPointF, a: tuple[float, float], b: tuple[float, float]) -> float:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    k = max(0.0, min(1.0, ((p.x() - a[0]) * dx + (p.y() - a[1]) * dy) / ((dx * dx + dy * dy) or 1)))
-    return ((p.x() - a[0] - k * dx) ** 2 + (p.y() - a[1] - k * dy) ** 2) ** 0.5
+    return geo_seleccion._distancia(p.toTuple(), a, b)
 
 
 def ancla_en(M: dict[str, Any], p: QPointF, radio: float = RADIO_ANCLA, sin_der: bool = False) -> dict[str, Any] | None:
-    """El punto de unión más cercano al puntero, si hay alguno a menos de `radio` (el de la derecha de una etapa, de
-    donde salen las acciones, solo a menos de 8 si la etapa ya las tiene: ahí empieza su enlace, que se selecciona; `sin_der`
-    lo ignora, para enlaces que no son de acciones)."""
-    best = None
-    ocupadas = {s["id"] for s in M["steps"] if s["actions"]} | {d["etapa"] for d in M.get("draftActions", []) if d.get("etapa")}
-    cuadrados = {s["id"] for s in M["steps"]} | {s["id"] for s in M.get("macros", [])}
-    for ident, (cx, cy) in posiciones(M).items():
-        if ident in cuadrados and QRectF(cx-H+2,cy-H+2,2*H-4,2*H-4).contains(p):
-            continue  # dentro de la caja se selecciona o arrastra; los puntos de enlace quedan fuera
-        for a in anclas(M, ident):
-            if a["lado"] == "der" and sin_der:
-                continue
-            d = ((a["pos"].x() - p.x()) ** 2 + (a["pos"].y() - p.y()) ** 2) ** 0.5
-            if d <= (min(radio, 8) if a["lado"] == "der" and ident in ocupadas else radio) and (best is None or d < best[0]):
-                best = (d, a)
-    for d in M.get("draftActions", []):
-        for a in anclas(M, d["id"]):
-            dist = ((a["pos"].x() - p.x()) ** 2 + (a["pos"].y() - p.y()) ** 2) ** 0.5
-            if dist <= radio and (best is None or dist < best[0]):
-                best = (dist, a)
-    for b in M.get("bars", []):  # en una barra, el punto de unión sigue al puntero a lo largo de su ancho
-        bx, by, w, h = barra(b)
-        if bx - 4 <= p.x() <= bx + w + 4:
-            x = min(max(p.x(), bx), bx + w)
-            for lado, y in (("arriba", by - 9), ("abajo", by + h + 9)):
-                d = abs(p.y() - y)
-                if d <= min(radio, 7) and (best is None or d < best[0]):
-                    best = (d, {"id": b["id"], "lado": lado, "pos": QPointF(x, y)})
-    return best[1] if best else None
+    a = geo_seleccion.ancla_en(M, p.toTuple(), radio, sin_der)
+    return {**a, "pos": QPointF(*a["pos"])} if a is not None else None
 
 
 def marco_en(M: dict[str, Any], p: QPointF, borde: float = 6) -> str | None:
-    """El parcial cuyo marco (recinto o parcial; la expansión no tiene) se toca en el punto: su borde, a `borde` o menos, o
-    su nombre. Dentro del marco, lejos del borde, no hay nada que agarrar: ahí se suelta, se traza el lazo… Si hay varios,
-    el más pequeño."""
-    cajas = cajas_parciales(M)
-    mejor: tuple[float, str] | None = None
-    for part in M.get("partials") or []:
-        b = cajas.get(part["id"])
-        if not b or part["kind"] not in ("enclosure", "partial"):
-            continue
-        x0, y0, x1, y1 = b["x0"], b["y0"], b["x1"], b["y1"]
-        cerca = x0 - borde <= p.x() <= x1 + borde and y0 - borde <= p.y() <= y1 + borde
-        interior = x0 + borde < p.x() < x1 - borde and y0 + borde < p.y() < y1 - borde
-        w = 8 * len(part["label"]) + 8  # lo que ocupa el nombre del parcial, abajo (a la izquierda en un recinto, a la derecha si no)
-        xn = x0 + 26
-        en_nombre = xn <= p.x() <= xn + w + 8 and y1 - 8 <= p.y() <= y1 + 12
-        if part["kind"] == "enclosure":
-            dueno = M.get("names", {}).get(part.get("ownerStep"), part.get("ownerStep", ""))
-            en_nombre |= xn <= p.x() <= xn + 8 * len(dueno) + 16 and y0 - 12 <= p.y() <= y0 + 8
-        if (cerca and not interior) or en_nombre:
-            area = (x1 - x0) * (y1 - y0)
-            if mejor is None or area < mejor[0]:
-                mejor = (area, part["id"])
-    return mejor[1] if mejor else None
+    return geo_seleccion.marco_en(
+        M, p.toTuple(), borde, medir=_Pintor.ancho, medir_comentario=medida_comentario,
+    )
 
 
-def elemento_en(M: dict[str, Any], p: QPointF) -> str | None:
-    """El elemento bajo un punto del dibujo: etapa, transición (su trazo), enlace en borrador, enlace o, al final y solo
-    en su borde o su nombre, el marco de un parcial."""
-    pos = posiciones(M)
-    for t in M["transitions"]:  # el trazo, su designación a la izquierda y su receptividad a la derecha
-        x, y = pos[t["id"]]
-        if orientacion(t) in EVOLUCION_HORIZONTAL:  # trazo vertical; designación (debajo) y receptividad (encima), centradas
-            if abs(p.x() - x) <= ALTO_T and abs(p.y() - y) <= TB + 6 or any(
-                    r is not None and r.adjusted(-2, -2, 2, 2).contains(p) for r in rects_textos_t(t, x, y)):
-                return t["id"]
-            continue
-        ancho = 8 * sum(len(sg["t"]) for sg in (t.get("cond") or []))
-        if -(TB + 44) <= p.x() - x <= TB + 12 + ancho and abs(p.y() - y) <= ALTO_T:
-            return t["id"]
-    for s in list(M["steps"]) + list(M.get("macros", [])):
-        x, y = pos[s["id"]]
-        if abs(p.x() - x) <= H + 4 and abs(p.y() - y) <= H + 4:
-            return s["id"]
-    for b in M.get("bars", []):
-        bx, by, w, h = barra(b)
-        if bx - 6 <= p.x() <= bx + w + 6 and by - 6 <= p.y() <= by + h + 6:
-            return b["id"]
-    for d in M.get("drafts", []):
-        seg = _segmento(M, pos, d)
-        if seg and _distancia(p, *seg) <= 6:
-            return d["id"]
-    for e in enlaces(M):  # los enlaces, al final: lo que hay encima manda
-        if any(_distancia(p, a, b) <= 7 for a, b in zip(e["pts"], e["pts"][1:])):
-            return e["id"]
+def elemento_en(
+    M: dict[str, Any], p: QPointF, cajas: dict[str, dict[str, float]] | None = None, *, accion_debajo=None,
+) -> str | None:
     from .anotaciones import en
-    n = en(M,p)
-    return n["id"] if n else marco_en(M, p)
+
+    def anotacion() -> str | None:
+        n = en(M, p)
+        return n["id"] if n else None
+
+    return geo_seleccion.elemento_en(
+        M, p.toTuple(), _Pintor.ancho, anotacion, cajas, medida_comentario, accion_debajo,
+    )
 
 
-def parciales_dibujo(M):
-    """Pertenencia visual: las barras heredan el parcial de sus extremos, sin cambiar el modelo."""
-    partes = {x["id"]: x.get("partial") or "g" for k in ("steps", "transitions", "macros") for x in M.get(k, [])}
-    for b in M.get("bars", []):
-        extremos = {partes[i] for i in b.get("arriba", []) + b.get("abajo", []) if i in partes}
-        partes[b["id"]] = next(iter(extremos)) if len(extremos) == 1 else (None if extremos else "g")
-    return partes
-
-
-def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], naranja: set[str] = frozenset()) -> None:
+def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], naranja: set[str] = frozenset(),
+             marcos: dict[str, dict[str, float]] | None = None) -> None:
     """Edición: enlaces en borrador, elementos en cuestión (rojo discontinuo), selección con sus tiradores y, mientras
     parpadean tras un error, los elementos afectados en naranja (las acciones, en su caja)."""
     pos = posiciones(M)
@@ -644,6 +654,7 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
     etapas = {s["id"] for s in M["steps"]} | {m["id"] for m in M.get("macros", [])}
     for d in M.get("drafts", []):
         pt.parcial = pertenencia.get(d.get("from"))
+        pt.entrar(("realce", "borrador", d["id"]))
         seg = _segmento(M, pos, d)
         if seg:
             (x1, y1), (x2, y2) = seg
@@ -652,12 +663,14 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
                     "Enlace en borrador: una etapa llega a una transición que ya tiene otra etapa anterior; falta la barra de "
                     "simultaneidad. No es ejecutable" if mixto else
                     "Enlace en borrador: une dos elementos del mismo tipo y no es ejecutable")
-    trans = orientaciones(M)
+    trans_dict = {t["id"]: t for t in M["transitions"]}
     rutas = {e["id"]: e for e in enlaces(M)}
     barras = {b["id"]: b for b in M.get("bars", [])}
-    marcos = cajas_parciales(M, pos)  # un parcial (recinto, expansión) seleccionado o en cuestión se remarca en su marco
+    if marcos is None:  # (el recorrido ya los calculó: una sola vez por dibujo)
+        marcos = cajas_parciales(M, pos)  # un parcial (recinto, expansión) seleccionado o en cuestión se remarca en su marco
     for ident, color, width in [(i, "err", 1.8) for i in marcados] + [(i, "accent", 1.6) for i in sel]:
         pt.parcial = pertenencia.get(ident)
+        pt.entrar(("realce", "marcado" if color == "err" else "seleccion", ident))
         if ident in marcos:
             b = marcos[ident]
             pt.rect(b["x0"] - 6, b["y0"] - 6, b["x1"] - b["x0"] + 12, b["y1"] - b["y0"] + 12, pt.pen(color, width, (5, 3)), Z_EDIT)
@@ -667,9 +680,9 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
             for h in rutas[ident]["handles"]:
                 x, y = h["pos"]
                 pt.rect(x-5, y-5, 10, 10, pt.pen("accent", 1.5), Z_EDIT+1, "panel",
-                        "Arrastre este cuadrado para recolocar el tramo")
+                        "Arrastra este cuadrado para recolocar el tramo")
             for f in rutas[ident]["arrows"]:
-                pt.poly(f["pts"], None, Z_EDIT+2, fill="accent", tip="Arrastre la flecha a lo largo del enlace")
+                pt.poly(f["pts"], None, Z_EDIT+2, fill="accent", tip="Arrastra la flecha a lo largo del enlace")
             continue
         if ident in barras:
             bx, by, w, h = barra(barras[ident])
@@ -681,13 +694,26 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
         if ident not in pos:
             continue
         x, y = pos[ident]
-        hx, hy = ((ALTO_T, TB + 6) if trans[ident] in EVOLUCION_HORIZONTAL else (TB + 6, ALTO_T)) if ident in trans else (H + 6, H + 6)
-        pt.rect(x - hx, y - hy, 2 * hx, 2 * hy, pt.pen(color, width, (5, 3)), Z_EDIT)
-        if color == "accent":  # tiradores en las esquinas
-            for cx, cy in ((x - hx, y - hy), (x + hx, y - hy), (x - hx, y + hy), (x + hx, y + hy)):
-                pt.rect(cx - 3, cy - 3, 6, 6, pt.pen("accent", 1), Z_EDIT + 0.1, "panel")
+        if ident in trans_dict:
+            r = geo_seleccion.rect_seleccion_transicion(trans_dict[ident], x, y, _Pintor.ancho)
+            pt.rect(r.x, r.y, r.w, r.h, pt.pen(color, width, (5, 3)), Z_EDIT)
+            if color == "accent":  # tiradores en las esquinas
+                for cx, cy in (
+                    (r.left(), r.top()),
+                    (r.right(), r.top()),
+                    (r.left(), r.bottom()),
+                    (r.right(), r.bottom()),
+                ):
+                    pt.rect(cx - 3, cy - 3, 6, 6, pt.pen("accent", 1), Z_EDIT + 0.1, "panel")
+        else:
+            hx, hy = H + 6, H + 6
+            pt.rect(x - hx, y - hy, 2 * hx, 2 * hy, pt.pen(color, width, (5, 3)), Z_EDIT)
+            if color == "accent":  # tiradores en las esquinas
+                for cx, cy in ((x - hx, y - hy), (x + hx, y - hy), (x - hx, y + hy), (x + hx, y + hy)):
+                    pt.rect(cx - 3, cy - 3, 6, 6, pt.pen("accent", 1), Z_EDIT + 0.1, "panel")
     for ident in sorted(naranja):  # parpadeo naranja de un error
         pt.parcial = pertenencia.get(ident)
+        pt.entrar(("realce", "parpadeo", ident))
         if ident in marcos:
             b = marcos[ident]
             pt.rect(b["x0"] - 8, b["y0"] - 8, b["x1"] - b["x0"] + 16, b["y1"] - b["y0"] + 16, pt.pen("glow", 3.5), Z_EDIT + 0.5)
@@ -698,8 +724,14 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
             pt.rect(bx - 7, by - 9, w + 14, h + 18, pt.pen("glow", 3.5), Z_EDIT + 0.5)
         elif ident in pos:
             x, y = pos[ident]
-            hx, hy = ((ALTO_T + 3, TB + 9) if trans[ident] in EVOLUCION_HORIZONTAL else (TB + 9, ALTO_T + 3)) if ident in trans else (H + 9, H + 9)
-            pt.rect(x - hx, y - hy, 2 * hx, 2 * hy, pt.pen("glow", 3.5), Z_EDIT + 0.5)
+            if ident in trans_dict:
+                r = geo_seleccion.rect_seleccion_transicion(
+                    trans_dict[ident], x, y, _Pintor.ancho
+                ).adjusted(-3, -3, 3, 3)
+                pt.rect(r.x, r.y, r.w, r.h, pt.pen("glow", 3.5), Z_EDIT + 0.5)
+            else:
+                hx, hy = H + 9, H + 9
+                pt.rect(x - hx, y - hy, 2 * hx, 2 * hy, pt.pen("glow", 3.5), Z_EDIT + 0.5)
 
 
 def _colores_elementos(M, S):
@@ -747,24 +779,55 @@ def dibujar(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any], sel: se
     rectángulo de cada orden de forzado ({id, etapa, rect}: no son acciones, pero también se señalan con el ratón).
     `dependencias` (como en tools/dibujo.js) dibuja los trazos discontinuos que unen una macroetapa con su expansión y una
     encapsulante con sus recintos; por defecto no se dibujan. Mostrarlos u ocultarlos no cambia ninguna otra cosa."""
-    reutiliza = isinstance(scene, EscenaDiagrama)
-    if reutiliza:
-        scene.comenzar_dibujo()
-    else:
-        scene.clear()
+    from .escena import realizador
+    from .escena.modelo_visual import construir
+    mv = construir(M, S, sel, marcados, naranja, dependencias)
+    scene.clear()
+    realizador.todo(scene, mv)
+    if uniones is not None:
+        uniones.extend(mv.uniones)
+    if ordenes is not None:
+        ordenes.extend(mv.ordenes)
+    return mv.cajas
+
+
+def dibujar_directo(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any], sel: set[str] | None = None,
+            marcados: set[str] | None = None, naranja: set[str] | None = None,
+            uniones: list[dict[str, Any]] | None = None, ordenes: list[dict[str, Any]] | None = None,
+            dependencias: bool = False) -> list[dict[str, Any]]:
+    """Lo mismo que `dibujar`, pintando ítem a ítem con `_Pintor` (sin pasar por el modelo visual): es el dibujo de referencia."""
+    scene.clear()
+    return _recorrer(_Pintor(scene), M, S, sel, marcados, naranja, uniones, ordenes, dependencias)
+
+
+def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | None, marcados: set[str] | None,
+              naranja: set[str] | None, uniones: list[dict[str, Any]] | None, ordenes: list[dict[str, Any]] | None,
+              dependencias: bool, *,
+              comentarios: geo_comentarios.ComentariosSimulacion | None = None,
+              pintura: PinturaSimulacion | None = None) -> list[dict[str, Any]]:
+    """El recorrido del dibujo, sobre un `_Pintor` (crea los ítems) o una `Grabadora` (anota descriptores): decide qué se dibuja
+    y dónde; lo comparten los dos destinos."""
     cajas: list[dict[str, Any]] = []
-    from .anotaciones import dibujar as dibujar_anotaciones
-    dibujar_anotaciones(scene,M,sel or set())
-    pt = _Pintor(scene)
+    tmp = _temporizadores(S)
+    lecturas_acciones = _lecturas_acciones(M, S)
+    capsulas, derechas, obstaculos = _capsulas_transiciones(M, S, tmp)
+    extras = {ident: [c.rect for c in cs] for ident, cs in capsulas.items()}
+    original = M
+    if comentarios is None:
+        M = geo_comentarios.distribuir(M, _Pintor.ancho, medida_comentario, extras, derechas)
+    else:
+        M = comentarios.distribuir(M, extras, derechas)
+    if M["transitions"] is not original["transitions"] and capsulas:
+        capsulas, derechas, obstaculos = _capsulas_transiciones(M, S, tmp)
+    if pintura is not None:
+        pintura.preparar(M, comentarios.revision)
+    pt.notas(M, sel or set())
     pt.verdaderos = {k for k, v in S.get("truth", {}).items() if v is True}
-    pertenencia = parciales_dibujo(M)
+    pertenencia = pintura.fijo("pertenencia", lambda: parciales_dibujo(M)) if pintura else parciales_dibujo(M)
     nombre = M.get("names", {}).get  # los ID internos nunca se muestran: etapas, parciales y macroetapas, por su nombre
-    pos = {s["id"]: (s["x"] + SX, s["y"]) for s in M["steps"]}
-    pos.update({m["id"]: (m["x"] + SX, m["y"]) for m in M.get("macros", [])})
+    pos = pintura.fijo("posiciones", lambda: _posiciones_nodos(M)) if pintura else _posiciones_nodos(M)
     hay_elementos = pos or M["transitions"] or M.get("draftActions") or M.get("bars")
     if not hay_elementos and not any(c.get("vacio") for c in M.get("partials") or []):
-        if reutiliza:
-            scene.terminar_dibujo()
         return cajas  # (un grafcet parcial recién soltado, con su marco vacío, es lo único que puede haber que dibujar)
     # Enlace ascendente: por la izquierda del parcial de la transición, no de todo el dibujo
     situation, virtual = set(S.get("situation") or []), set(S.get("virtual") or [])
@@ -772,75 +835,40 @@ def dibujar(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any], sel: se
     blk = S.get("blocked")
     reached = set(blk["reached"]) if blk else set()
     roles = _colores_elementos(M, S)
-    _marcos(pt, M, pos, dependencias, roles)
-    tmp = _temporizadores(S)
+    marcos = _marcos(pt, M, pos, dependencias, roles, pintura=pintura)
+    hay_comentarios = (
+        any(t.get("comment") for t in M["transitions"])
+        or any(s.get("comment") for s in M["steps"])
+    )
+    pos_com = {}
+    if hay_comentarios:
+        if comentarios is None:
+            pos_com = geo_textos.posiciones_comentarios(
+                M, _Pintor.ancho, medida_comentario, derechas, capsulas=obstaculos
+            )
+        else:
+            pos_com = comentarios.resolver(M, derechas, obstaculos)
     marcadas = {i for i in (sel or set()) if i.startswith(("accion:", "parte:"))} | {f"parpadeo:{i}" for i in (naranja or ())}
-    link = pt.pen("text")
+    rep_trans = pintura.fijo("repetidas", lambda: _transiciones_repetidas(M)) if pintura else (
+        _transiciones_repetidas(M)
+    )
     for t in M["transitions"]:
         pt.elementos = (t["id"],)
         pt.parcial = t.get("partial") or "g"
-        tx, ty = t["x"] + SX, t["y"]
-        ob = (S.get("transitions") or {}).get(t["id"], {})
-        trazo = pt.pen(roles.get(t["id"], "text"))
-        pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
-        post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
-        giro = orientacion(t)
-        if giro != "abajo":
-            _trazos_girada(pt, t, tx, ty, pre, post, trazo)
-        if giro == "abajo" and (len(pre) > 1 or t.get("simulPre")):
-            xs, yy = [p[0] for p in pre] + [tx], ty - simul_d(t, tx, ty, pre, -1)
-            pt.line(min(xs) - 8, yy, max(xs) + 8, yy, trazo, Z_LINK)
-            pt.rect(min(xs)-8, yy-BARRA_GROSOR+1, max(xs)-min(xs)+16, BARRA_GROSOR-2, None, Z_LINK+0.1, "panel")
-            pt.line(min(xs) - 8, yy - BARRA_GROSOR, max(xs) + 8, yy - BARRA_GROSOR, trazo, Z_LINK)
-            pt.line(tx, yy, tx, ty, trazo, Z_LINK)
-        if giro == "abajo" and t.get("simulPost"):
-            xs, yy = [p[0] for p in post] + [tx], ty + simul_d(t, tx, ty, post, 1)
-            pt.line(tx, ty, tx, yy, trazo, Z_LINK)
-            pt.line(min(xs) - 8, yy, max(xs) + 8, yy, trazo, Z_LINK)
-            pt.rect(min(xs)-8, yy+1, max(xs)-min(xs)+16, BARRA_GROSOR-2, None, Z_LINK+0.1, "panel")
-            pt.line(min(xs) - 8, yy + BARRA_GROSOR, max(xs) + 8, yy + BARRA_GROSOR, trazo, Z_LINK)
-        if giro == "abajo" and not pre:
-            pt.line(tx, ty - TALLO_T, tx, ty, trazo, Z_LINK)  # transición fuente: su tramo recto es parte de ella
-        if giro == "abajo" and not post:
-            pt.line(tx, ty, tx, ty + TALLO_T, trazo, Z_LINK)  # transición sumidero
-        color, width = "text", 2.4
-        if ob.get("validated"):
-            color = "text"
-        if ob.get("fireable"):
-            color = "active"
-        if roles.get(t["id"]) == "active":
-            color = "active"
-        if t["id"] in cleared:
-            color, width = "history", 3
-        if blk and blk.get("element") == t["id"]:
-            color, width = "err", 3
-        tip = (f"Transición {t.get('label', t['id'])}: validada {'sí' if ob.get('validated') else 'no'}, receptividad "
-               f"{'verdadera' if ob.get('receptivity') else 'falsa'}"
-               + ("; su parcial está forzado y no evoluciona" if ob.get("forced") else ""))
-        if giro in EVOLUCION_HORIZONTAL:  # trazo vertical; designación debajo y receptividad encima, horizontales y centradas
-            pt.line(tx, ty - TB, tx, ty + TB, pt.pen(color, width), Z_BAR, tip)
-            if t.get("showLabel", True):
-                pt.text(tx, ty + TB + 19, pt.seg(f"({t.get('label', t['id'])})"), 13, color, Z_BAR, "middle", tip)
-            w = _Pintor.ancho(t["cond"], 14) if t.get("cond") else 0
-            x0, yb = tx - w / 2, ty - TB - 9
-            pt.text(x0, yb, t.get("cond"), 14, "text", Z_BAR, tip=tip)
-            derecha = _estado_temporal(pt, x0, yb, t.get("cond"), 14, t.get("conditionRef"), tmp, Z_BAR, tip)
-            _valores_variables(pt, x0, yb, t, S, M.get("names", {}), Z_BAR, tip)
-            if t.get("comment"):
-                pt.comentario(*pos_comentario_t(t, tx, ty, w, derecha), t["comment"], Z_BAR)
-            continue
-        pt.line(tx - TB, ty, tx + TB, ty, pt.pen(color, width), Z_BAR, tip)
-        if t.get("showLabel", True):
-            pt.text(tx - TB - 6, ty + 5, pt.seg(f"({t.get('label', t['id'])})"), 13, color, Z_BAR, "end", tip)
-        w = pt.text(tx + TB + 8, ty + 5, t.get("cond"), 14, "text", Z_BAR, tip=tip)
-        fin = tx + TB + 8 + w
-        derecha = _estado_temporal(pt, tx + TB + 8, ty + 5, t.get("cond"), 14, t.get("conditionRef"), tmp, Z_BAR, tip)
-        _valores_variables(pt, tx + TB + 8, ty + 5, t, S, M.get("names", {}), Z_BAR, tip)
+        pt.entrar(("transicion", t["id"]))
+        tid = t["id"]
+        ob = (S.get("transitions") or {}).get(tid, {})
+        caps = capsulas.get(tid, ())
+        rol, borrada, bloqueada = roles.get(tid), tid in cleared, bool(blk and blk.get("element") == tid)
+        repetida = tid in rep_trans
+        _pintar_transicion_sim(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, pintura)
         if t.get("comment"):  # a la derecha de la receptividad (o de la transición, si no tiene)
-            pt.comentario(*pos_comentario_t(t, tx, ty, w, derecha), t["comment"], Z_BAR)
+            pt.entrar(("comentario", t["id"]))
+            pt.comentario(*pos_com[t["id"]], t["comment"], Z_BAR)
     for b in M.get("bars", []):  # barras de simultaneidad (doble trazo) y de alternativa (trazo simple), con sus conectores
         pt.elementos = (b["id"],)
         pt.parcial = pertenencia[b["id"]]
+        pt.entrar(("barra", b["id"]))
         bx, by, w, h = barra(b)
         trazo = pt.pen(roles.get(b["id"], "text"))
         tipo = "Simultaneidad" if b["kind"] == "Y" else "Alternativa"
@@ -851,64 +879,42 @@ def dibujar(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any], sel: se
     for e in enlaces(M):
         pt.elementos = tuple(i for i in (e.get("sid"), e.get("tid")) if i)
         pt.parcial = pertenencia.get(e.get("tid") or e.get("sid"))
+        pt.entrar(("enlace", e["id"]))
         color_enlace = _color_enlace(M, roles, e)
-        pt.poly([(float(x), float(y)) for x, y in e["pts"]], pt.pen(color_enlace), Z_LINK)
+        if pintura and pintura.recuperar(pt, color_enlace):
+            continue
+        z_enlace = Z_LINK + (0.04 if color_enlace == "active" else 0.02 if color_enlace == "history" else 0.0)
+        pt.poly([(float(x), float(y)) for x, y in e["pts"]], pt.pen(color_enlace), z_enlace)
         for flecha in e["arrows"]:
             pt.poly(flecha["pts"], None, Z_LINK + 0.1, fill=color_enlace)
+        if pintura:
+            pintura.guardar(pt, color_enlace)
     for s in M["steps"]:
         pt.elementos = (s["id"],)
         pt.parcial = s.get("partial") or "g"
+        pt.entrar(("etapa", s["id"]))
         x, y = pos[s["id"]]
         sid = s["id"]
         stale, act = bool(blk) and sid in situation, not blk and sid in situation
         cand = bool(blk) and sid in reached and not stale
         vir = sid in virtual and not act
         uns = not vir and not act and not stale and not cand and sid in unstable
-        kind = {"enclosing": " (encapsulante)", "entry": " (entrada de la expansión)",
-                "exit": " (salida de la expansión)"}.get(s["kind"], "")
-        partial = f" · parcial {nombre(s['partial'], s['partial'])}" if s.get("partial") else ""
-        tip = (f"Etapa {s.get('label', sid)}{' (inicial)' if s['initial'] else ''}{kind}{partial}"
-               f"{' · enlace de activación' if s.get('activation') else ''}: "
-               + ("último estado estable conservado" if stale else "alcanzada antes del punto en cuestión, sin confirmar"
-                  if cand else "activa" if act else "inestable (en recorrido)" if vir
-                  else "fue inestable en el último instante" if uns else "inactiva"))
-        outer = pt.pen("text")
-        if act:
-            outer = pt.pen("active", 2.4)
-        if vir or uns:
-            outer = pt.pen("virt", 2, (5, 4))
-        if stale:
-            outer = pt.pen("muted", 2, (2, 3))
-        if cand:
-            outer = pt.pen("glow", 2.2, (6, 4))
-        pt.rect(x - H, y - H, 2 * H, 2 * H, outer, Z_STEP, "active_soft" if act else "panel", tip)
-        if s["initial"]:
-            pt.rect(x - H + 4, y - H + 4, 2 * H - 8, 2 * H - 8, pt.pen("active" if act else "text"), Z_STEP + 0.01, None, tip)
-        if s["kind"] == "enclosing":  # encapsulante: esquinas cortadas; si es inicial, las del cuadrado interior
-            h = H - 4 if s["initial"] else H
-            c = round(0.22 * 2 * h)
-            x0, x1, y0, y1 = x - h, x + h, y - h, y + h
-            for a, b in (((x0 + c, y0), (x0, y0 + c)), ((x1 - c, y0), (x1, y0 + c)),
-                         ((x0, y1 - c), (x0 + c, y1)), ((x1, y1 - c), (x1 - c, y1))):
-                pt.line(*a, *b, pt.pen("active" if act else "text"), Z_STEP + 0.01, tip)
-        pt.text(x, y + 3, pt.seg(s.get("label", sid)), 16, "active" if act else "text", Z_STEP, "middle", tip)
-        if s.get("activation"):
-            pt.text(x - H - 5, y + 5, pt.seg("*"), 18, "active" if act else "text", Z_STEP, "end", tip, bold=True)
-        if act:
-            pt.circle(x, y + 12, 3.5, "active", Z_STEP + 0.05, tip)
-        for flag, label, color in ((vir, "inestable", "virt"), (uns, "fue inestable", "virt"),
-                                   (stale, "último estable", "muted"), (cand, "alcanzada, sin confirmar", "glow")):
-            if flag:
-                pt.text(x, y + H + 13, pt.seg(label), 10, color, Z_STEP, "middle", tip)
+        estado = (stale, act, cand, vir, uns)
+        if not pintura or not pintura.recuperar(pt, estado):
+            _pintar_etapa(pt, s, x, y, nombre, estado)
+            if pintura:
+                pintura.guardar(pt, estado)
         acciones = acciones_etapa(M, s)
         _acciones(pt, x, y, acciones, S, tmp, cajas, s["id"], marcadas, s.get("actionLayout", "fila"),
-                  uniones=uniones, resaltar=f"enlaceacc:{s['id']}" in (sel or ()), ordenes=ordenes)
+                  uniones=uniones, resaltar=f"enlaceacc:{s['id']}" in (sel or ()), ordenes=ordenes, pintura=pintura,
+                  lecturas=lecturas_acciones)
         if s.get("comment"):  # a la derecha de la etapa, o de su última acción si las tiene
-            cajas_ = _geometria_acciones(x, y, acciones, s.get("actionLayout", "fila"))[0]
-            pt.comentario(*pos_comentario_e(x, y, max([ax + w for _, ax, _, w in cajas_] + [x + H])), s["comment"], Z_STEP)
+            pt.entrar(("comentario", s["id"]))
+            pt.comentario(*pos_com[s["id"]], s["comment"], Z_STEP)
     for m in M.get("macros", []):  # macroetapa: divisiones horizontales superior e inferior
         pt.elementos = (m["id"],)
         pt.parcial = m.get("partial") or "g"
+        pt.entrar(("macro", m["id"]))
         x, y = pos[m["id"]]
         act = bool((S.get("macros") or {}).get(m["id"]))
         tip = (f"Macroetapa {nombre(m['id'], m['id'])} (expansión {nombre(m['expansion'], m['expansion'])}): "
@@ -918,183 +924,146 @@ def dibujar(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any], sel: se
         pt.line(x - H, y - H + MARK, x + H, y - H + MARK, pt.pen("active" if act else "text"), Z_STEP + 0.01, tip)
         pt.line(x - H, y + H - MARK, x + H, y + H - MARK, pt.pen("active" if act else "text"), Z_STEP + 0.01, tip)
         pt.text(x, y + 5, pt.seg(nombre(m["id"], m["id"])), 16, "active" if act else "text", Z_STEP, "middle", tip)
-    grupos: dict[str, list[dict[str, Any]]] = {}
-    for d in M.get("draftActions", []):  # acciones sueltas: las de un grupo, juntas desde la posición de la primera
-        if not d.get("etapa"):
-            grupos.setdefault(d.get("grupo") or d["id"], []).append(d)
-    for g, miembros in grupos.items():
+    for g, miembros in grupos_sueltos(M).items():
         pt.parcial = miembros[0].get("partial") or "g"
         _acciones(pt, miembros[0]["x"] + SX, miembros[0]["y"], miembros, S, tmp, cajas, "", marcadas,
-                  (M.get("actionLayouts") or {}).get(g, "fila"), suelto=True, grupo=g)
+                  (M.get("actionLayouts") or {}).get(g, "fila"), suelto=True, grupo=g, pintura=pintura)
     pt.parcial = None
     if sel or marcados or naranja or M.get("drafts"):
-        _realces(pt, M, set(sel or ()), set(marcados or ()), set(naranja or ()))
-    if reutiliza:
-        scene.terminar_dibujo()
+        _realces(pt, M, set(sel or ()), set(marcados or ()), set(naranja or ()), marcos)
     return cajas
 
 
-VACIO_W, VACIO_H = 180, 120  # tamaño del marco de un recinto sin etapas (el editor lo anota con `vacio`, ver `cajas_parciales`)
 
 
-def _contenido_parciales(M: dict[str, Any], pos: dict[str, tuple[float, float]]) -> dict[str, list[float]]:
-    """Por parcial, el rectángulo [x0, y0, x1, y1] (en el dibujo, sin márgenes) de todo lo que se dibuja de él: sus etapas y
-    macroetapas, sus transiciones (el trazo, su designación a la izquierda y su receptividad a la derecha, y los trazos de
-    una simultaneidad), las acciones y órdenes unidas a sus etapas (con las marcas que sobresalen y los trazos que las unen),
-    los recorridos de sus enlaces (también los de retorno, por fuera) y las barras que unen elementos suyos. No cuenta lo que
-    depende del estado de la simulación (el tiempo de un temporizador, las etiquetas «inestable»…) ni los comentarios: el marco
-    no cambia al simular. Igual que `drawFrames` de tools/dibujo.js."""
-    out: dict[str, list[float]] = {}
-    de: dict[str, str | None] = {}
+def _posiciones_nodos(M):
+    return {n["id"]: (n["x"] + SX, n["y"]) for k in ("steps", "macros") for n in M.get(k, [])}
 
-    def anotar(pid: str | None, x0: float, y0: float, x1: float, y1: float) -> None:
-        if not pid:
+
+def _transiciones_repetidas(M):
+    gt: dict[tuple[str, str], list[str]] = {}
+    for t_ in M["transitions"]:
+        lbl = t_.get("label", "")
+        if lbl:
+            gt.setdefault((t_.get("partial") or "g", label_key(lbl)), []).append(t_["id"])
+    return {i for g in gt.values() if len(g) > 1 for i in g}
+
+
+def _pintar_transicion_sim(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida, pintura):
+    if pintura:
+        refs = pintura.fijo(("verdad", t["id"]), lambda: referencias(t.get("cond")))
+        observado = tuple(bool(ob.get(k)) for k in ("validated", "receptivity", "forced", "fireable"))
+        firma = (observado, tuple(capsulas), rol, borrada, bloqueada, pt.verdaderos & refs)
+        if pintura.recuperar(pt, firma):
             return
-        b = out.setdefault(pid, [x0, y0, x1, y1])
-        b[:] = [min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1)]
-    unidas = M.get("draftActions", [])
-    for s in M["steps"]:
-        x, y = pos[s["id"]]
-        de[s["id"]] = pid = s.get("partial")
-        anotar(pid, x - H, y - H, x + H, y + H)
-        acciones = acciones_etapa(M, s)
-        if acciones and pid:
-            cajas, union = _geometria_acciones(x, y, acciones, s.get("actionLayout", "fila"))
-            for a, ax, cy, w in cajas:
-                arriba, abajo = _extra(a)
-                anotar(pid, ax, cy - H - arriba, ax + w, cy + H + abajo)
-            for tramo in union:
-                for px, py in tramo:
-                    anotar(pid, px, py, px, py)
-    for m in M.get("macros", []):
-        x, y = pos[m["id"]]
-        de[m["id"]] = pid = m.get("partial")
-        anotar(pid, x - H, y - H, x + H, y + H)
-    for t in M["transitions"]:
-        tx, ty = t["x"] + SX, t["y"]
-        de[t["id"]] = pid = t.get("partial")
-        pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
-        post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
-        if orientacion(t) != "abajo":  # transición girada: su trazo, sus tramos rectos y sus textos
-            n = NORMAL[orientacion(t)]
-            for u, v in ((0, -TB), (0, TB), (-TALLO_T if not pre else 0, 0), (TALLO_T if not post else 0, 0)):
-                anotar(pid, *punto_t(t, tx, ty, u, v), *punto_t(t, tx, ty, u, v))
-            for r in rects_textos_t(t, tx, ty):
-                if r is not None:
-                    anotar(pid, r.left(), r.top(), r.right(), r.bottom())
-            for signo, otros, hay in ((-1, pre, len(pre) > 1 or t.get("simulPre")), (1, post, t.get("simulPost"))):
-                if hay:
-                    vs = [(p[0] - tx) * n[0] + (p[1] - ty) * n[1] for p in otros] + [0.0]
-                    for u in (signo * SIMUL, signo * (SIMUL + BARRA_GROSOR)):
-                        for v in (min(vs) - 8, max(vs) + 8):
-                            anotar(pid, *punto_t(t, tx, ty, u, v), *punto_t(t, tx, ty, u, v))
-            continue
-        anotar(pid, tx - TB, ty - (TALLO_T if not pre else 0), tx + TB, ty + (TALLO_T if not post else 0))
+    _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida)
+    if pintura:
+        pintura.guardar(pt, firma)
+
+
+def _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida):
+    tx, ty = t["x"] + SX, t["y"]
+    trazo = pt.pen(rol or "text")
+    pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
+    post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
+    giro = orientacion(t)
+    if giro != "abajo":
+        _trazos_girada(pt, t, tx, ty, pre, post, trazo)
+    if giro == "abajo" and (len(pre) > 1 or t.get("simulPre")):
+        xs, yy = [p[0] for p in pre] + [tx], ty - simul_d(t, tx, ty, pre, -1)
+        pt.line(min(xs) - 8, yy, max(xs) + 8, yy, trazo, Z_LINK)
+        pt.rect(min(xs)-8, yy-BARRA_GROSOR+1, max(xs)-min(xs)+16, BARRA_GROSOR-2, None, Z_LINK+0.1, "panel")
+        pt.line(min(xs) - 8, yy - BARRA_GROSOR, max(xs) + 8, yy - BARRA_GROSOR, trazo, Z_LINK)
+        pt.line(tx, yy, tx, ty, trazo, Z_LINK)
+    if giro == "abajo" and t.get("simulPost"):
+        xs, yy = [p[0] for p in post] + [tx], ty + simul_d(t, tx, ty, post, 1)
+        pt.line(tx, ty, tx, yy, trazo, Z_LINK)
+        pt.line(min(xs) - 8, yy, max(xs) + 8, yy, trazo, Z_LINK)
+        pt.rect(min(xs)-8, yy+1, max(xs)-min(xs)+16, BARRA_GROSOR-2, None, Z_LINK+0.1, "panel")
+        pt.line(min(xs) - 8, yy + BARRA_GROSOR, max(xs) + 8, yy + BARRA_GROSOR, trazo, Z_LINK)
+    if giro == "abajo" and not pre:
+        pt.line(tx, ty - TALLO_T, tx, ty, trazo, Z_LINK)  # transición fuente: su tramo recto es parte de ella
+    if giro == "abajo" and not post:
+        pt.line(tx, ty, tx, ty + TALLO_T, trazo, Z_LINK)  # transición sumidero
+    color, width = "text", 2.4
+    if ob.get("fireable"):
+        color = "active"
+    if rol == "active":
+        color = "active"
+    if borrada:
+        color, width = "history", 3
+    if bloqueada:
+        color, width = "err", 3
+    if repetida and color == "text":
+        color = "glow"
+    tip = (f"Transición {t.get('label', t['id'])}: validada {'sí' if ob.get('validated') else 'no'}, receptividad "
+           f"{'verdadera' if ob.get('receptivity') else 'falsa'}"
+           + ("; su parcial está forzado y no evoluciona" if ob.get("forced") else ""))
+    if repetida:
+        r_rep = geo_seleccion.rect_seleccion_transicion(t, tx, ty, _Pintor.ancho)
+        pt.rect(r_rep.x, r_rep.y, r_rep.w, r_rep.h, pt.pen("glow", 2.0, (5, 3)), Z_EDIT, tip=tip)
+    x0, yb = _origen_receptividad(t, tx, ty)
+    if giro in EVOLUCION_HORIZONTAL:  # trazo vertical, designación debajo y receptividad encima
+        pt.line(tx, ty - TB, tx, ty + TB, pt.pen(color, width), Z_BAR, tip)
         if t.get("showLabel", True):
-            w = _Pintor.ancho([{"t": f"({t.get('label', t['id'])})"}], 13)
-            anotar(pid, tx - TB - 6 - w, ty - 12, tx - TB - 6, ty + 9)
-        if t.get("cond"):
-            anotar(pid, tx + TB + 8, ty - 12, tx + TB + 8 + _Pintor.ancho(t["cond"], 14), ty + 9)
-        if len(pre) > 1 or t.get("simulPre"):  # el doble trazo de una divergencia o convergencia simultánea
-            xs = [p[0] for p in pre] + [tx]
-            d = simul_d(t, tx, ty, pre, -1)
-            anotar(pid, min(xs) - 8, ty - d - BARRA_GROSOR, max(xs) + 8, ty - d)
-        if t.get("simulPost"):
-            xs = [p[0] for p in post] + [tx]
-            d = simul_d(t, tx, ty, post, 1)
-            anotar(pid, min(xs) - 8, ty + d, max(xs) + 8, ty + d + BARRA_GROSOR)
-    for e in M["links"] if "links" in M else enlaces(M):  # el enlace es del parcial de su transición (el de una barra, del de su elemento)
-        pid = de.get(e["sid"] if e["rol"] == "barra" else e["tid"])
-        for px, py in e["pts"]:
-            anotar(pid, px, py, px, py)
-    for b in M.get("bars", []):
-        bx, by, w, h = barra(b)
-        for ident in list(b["arriba"]) + list(b["abajo"]):
-            anotar(de.get(ident), bx, by, bx + w, by + h)
-    return out
+            pt.text(tx, ty + TB + 19, pt.seg(f"({t.get('label', t['id'])})"), 13, color, Z_BAR, "middle", tip)
+    else:
+        pt.line(tx - TB, ty, tx + TB, ty, pt.pen(color, width), Z_BAR, tip)
+        if t.get("showLabel", True):
+            pt.text(tx - TB - 6, ty + 5, pt.seg(f"({t.get('label', t['id'])})"), 13, color, Z_BAR, "end", tip)
+    pt.text(x0, yb, t.get("cond"), 14, "text", Z_BAR, tip=tip)
+    _pintar_capsulas(pt, capsulas, Z_BAR, tip)
+
+
+def _pintar_etapa(pt, s, x, y, nombre, estado):
+    stale, act, cand, vir, uns = estado
+    sid = s["id"]
+    kind = {"enclosing": " (encapsulante)", "entry": " (entrada de la expansión)",
+            "exit": " (salida de la expansión)"}.get(s["kind"], "")
+    partial = f" · parcial {nombre(s['partial'], s['partial'])}" if s.get("partial") else ""
+    tip = (f"Etapa {s.get('label', sid)}{' (inicial)' if s['initial'] else ''}{kind}{partial}"
+           f"{' · enlace de activación' if s.get('activation') else ''}: "
+           + ("último estado estable conservado" if stale else "alcanzada antes del punto en cuestión, sin confirmar"
+              if cand else "activa" if act else "inestable (en recorrido)" if vir
+              else "fue inestable en el último instante" if uns else "inactiva"))
+    outer = pt.pen("text")
+    if act:
+        outer = pt.pen("active", 2.4)
+    if vir or uns:
+        outer = pt.pen("virt", 2, (5, 4))
+    if stale:
+        outer = pt.pen("muted", 2, (2, 3))
+    if cand:
+        outer = pt.pen("glow", 2.2, (6, 4))
+    pt.rect(x - H, y - H, 2 * H, 2 * H, outer, Z_STEP, "active_soft" if act else "panel", tip)
+    if s["initial"]:
+        pt.rect(x - H + 4, y - H + 4, 2 * H - 8, 2 * H - 8,
+                pt.pen("active" if act else "text"), Z_STEP + 0.01, None, tip)
+    if s["kind"] == "enclosing":  # encapsulante: esquinas cortadas; si es inicial, las del cuadrado interior
+        h = H - 4 if s["initial"] else H
+        c = round(0.22 * 2 * h)
+        x0, x1, y0, y1 = x - h, x + h, y - h, y + h
+        for a, b in (((x0 + c, y0), (x0, y0 + c)), ((x1 - c, y0), (x1, y0 + c)),
+                     ((x0, y1 - c), (x0 + c, y1)), ((x1, y1 - c), (x1 - c, y1))):
+            pt.line(*a, *b, pt.pen("active" if act else "text"), Z_STEP + 0.01, tip)
+    pt.text(x, y + 3, pt.seg(s.get("label", sid)), 16, "active" if act else "text", Z_STEP, "middle", tip)
+    if s.get("activation"):
+        pt.text(x - H - 5, y + 5, pt.seg("*"), 18, "active" if act else "text", Z_STEP, "end", tip, bold=True)
+    if act:
+        pt.circle(x, y + 12, 3.5, "active", Z_STEP + 0.05, tip)
+    for flag, label, color in ((vir, "inestable", "virt"), (uns, "fue inestable", "virt"),
+                               (stale, "último estable", "muted"), (cand, "alcanzada, sin confirmar", "glow")):
+        if flag:
+            pt.text(x, y + H + 13, pt.seg(label), 10, color, Z_STEP, "middle", tip)
 
 
 def cajas_parciales(M: dict[str, Any], pos: dict[str, tuple[float, float]] | None = None) -> dict[str, dict[str, float]]:
-    """El rectángulo (x0, y0, x1, y1, en el dibujo) de cada parcial con contenido: el que rodea todo lo que se dibuja de él
-    (`_contenido_parciales`: etapas, transiciones con sus textos, acciones y órdenes unidas, barras y los recorridos de sus
-    enlaces, también los de retorno) con el margen de la norma (MARGEN_MARCO_X, MARGEN_MARCO_Y) y, como mínimo, el de siempre
-    alrededor de sus etapas y transiciones (por la derecha, más ancho, para sus acciones), más el de sus parciales hijos. Es
-    el marco que pinta `_marcos` (un recinto o un parcial) y, en una expansión, la zona que ocupa aunque no se dibuje (el
-    editor la usa para saber en qué parcial cae lo que se suelta). Solo el editor anota un parcial con `vacio` (un recinto
-    recién creado, sin etapas), con su esquina superior izquierda en `x`, `y` (coordenadas del modelo): se dibuja como marco
-    vacío de VACIO_W × VACIO_H. Un parcial sin contenido ni `vacio` no tiene caja."""
-    pos = pos if pos is not None else posiciones(M)
-    parts = M.get("partials") or []
-    box: dict[str, dict[str, float] | None] = {}
-    dibujado = _contenido_parciales(M, pos)
-
-    def own(pid: str) -> list[tuple[float, float]]:
-        return ([pos[s["id"]] for s in M["steps"] if s.get("partial") == pid]
-                + [pos[m["id"]] for m in M.get("macros", []) if m.get("partial") == pid]
-                + [(t["x"] + SX, t["y"]) for t in M["transitions"] if t.get("partial") == pid])
-
-    def frame(pid: str) -> dict[str, float] | None:
-        if pid in box:
-            return box[pid]
-        pts = own(pid)
-        b = ({"x0": min(p[0] for p in pts) - H - 26, "x1": max(p[0] for p in pts) + H + 70,
-              "y0": min(p[1] for p in pts) - H - 22, "y1": max(p[1] for p in pts) + H + 22} if pts else None)
-        if pid in dibujado:  # todo lo que se dibuja de él queda dentro, con margen
-            x0, y0, x1, y1 = dibujado[pid]
-            e = {"x0": x0 - MARGEN_MARCO_X, "x1": x1 + MARGEN_MARCO_X, "y0": y0 - MARGEN_MARCO_Y, "y1": y1 + MARGEN_MARCO_Y}
-            b = e if b is None else {"x0": min(b["x0"], e["x0"]), "x1": max(b["x1"], e["x1"]),
-                                     "y0": min(b["y0"], e["y0"]), "y1": max(b["y1"], e["y1"])}
-        if b is None:
-            vacio = next((c for c in parts if c["id"] == pid and c.get("vacio")), None)
-            if vacio is not None:
-                b = {"x0": vacio["x"] + SX, "x1": vacio["x"] + SX + VACIO_W, "y0": vacio["y"], "y1": vacio["y"] + VACIO_H}
-        for c in parts:
-            if c.get("owner") == pid and c["kind"] == "partial":
-                cb = frame(c["id"])
-                if not cb:
-                    continue
-                e = {"x0": cb["x0"] - 12, "x1": cb["x1"] + 12, "y0": cb["y0"] - 12, "y1": cb["y1"] + 16}
-                b = e if b is None else {"x0": min(b["x0"], e["x0"]), "x1": max(b["x1"], e["x1"]),
-                                         "y0": min(b["y0"], e["y0"]), "y1": max(b["y1"], e["y1"])}
-        box[pid] = b
-        return b
-
-    return {c["id"]: b for c in parts if (b := frame(c["id"]))}
+    return geo_marcos.cajas_parciales(M, pos, medir=_Pintor.ancho, medir_comentario=medida_comentario)
 
 
-def _dependencias_recinto(b: dict[str, float], ox: float, oy: float, inicial: bool = False
-                          ) -> list[tuple[tuple[float, float], tuple[float, float]]]:
-    """Los dos trazos de dependencia de una encapsulante centrada en (ox, oy) a su recinto de marco `b`, como en la figura de la
-    norma: cada uno llega a una de las dos esquinas del lado del marco que mira hacia la encapsulante (el lado cuya normal
-    apunta a su centro, según el eje de mayor diferencia entre los centros; en empate, el vertical): con el recinto debajo, a sus
-    dos esquinas de arriba; a la derecha, a las dos de la izquierda; y así. Salen de la esquina de la encapsulante más cercana a
-    cada esquina de destino: en las esquinas cortadas de la etapa, el punto medio de su diagonal (en una inicial, la esquina
-    del cuadrado exterior). Se eligen al dibujar, según la posición de ahora: si el marco cambia de lado, cambian. Igual en
-    tools/dibujo.js."""
-    dx, dy = ox - (b["x0"] + b["x1"]) / 2, oy - (b["y0"] + b["y1"]) / 2
-    if abs(dy) >= abs(dx):
-        y = b["y0"] if dy <= 0 else b["y1"]
-        destinos = [(b["x0"], y), (b["x1"], y)]
-    else:
-        x = b["x0"] if dx < 0 else b["x1"]
-        destinos = [(x, b["y0"]), (x, b["y1"])]
-    c = H if inicial else H - round(0.22 * 2 * H) / 2
-    esquinas = [(ox + sx * c, oy + sy * c) for sy in (-1, 1) for sx in (-1, 1)]
-    return [(min(esquinas, key=lambda e: (e[0] - d[0]) ** 2 + (e[1] - d[1]) ** 2), d) for d in destinos]
-
-
-def _dependencia_cajas(a: tuple[float, float], b: tuple[float, float], superior: bool = True,
-                        lado: float | None = None) -> tuple[tuple[float, float], tuple[float, float]]:
-    dx, dy = b[0] - a[0], b[1] - a[1]
-    lado = dx if lado is None else lado
-    if lado == 0:
-        k = min(.5, H / max(abs(dx), abs(dy))) if dx or dy else 0
-        return (a[0] + dx * k, a[1] + dy * k), (b[0] - dx * k, b[1] - dy * k)
-    hx, hy = (H if lado > 0 else -H), (-H if superior else H)
-    return (a[0] + hx, a[1] + hy), (b[0] - hx, b[1] + hy)
-
-
-def _marcos(pt: _Pintor, M: dict[str, Any], pos: dict[str, tuple[float, float]], dependencias: bool = False, roles: dict[str, str] | None = None) -> None:
+def _marcos(pt: _Pintor, M: dict[str, Any], pos: dict[str, tuple[float, float]], dependencias: bool = False,
+            roles: dict[str, str] | None = None, *,
+            pintura: PinturaSimulacion | None = None) -> dict[str, dict[str, float]]:
     """Parciales según las figuras de la norma: recinto (marco continuo, con el nombre de la encapsulante arriba y el del
     recinto abajo, a caballo del trazo, sobre un fondo del color del lienzo), parcial (marco redondeado con su nombre; un hijo
     dentro de su padre) y expansión (trazos discontinuos de la macroetapa a su entrada y a su salida, sin marco). Esos trazos
@@ -1102,10 +1071,11 @@ def _marcos(pt: _Pintor, M: dict[str, Any], pos: dict[str, tuple[float, float]],
     encapsulante con las esquinas del lado del marco de cada uno de sus recintos que mira hacia ella (`_dependencias_recinto`)."""
     parts = M.get("partials") or []
     roles = roles or {}
-    cajas = cajas_parciales(M, pos)
+    cajas = pintura.fijo("marcos", lambda: cajas_parciales(M, pos)) if pintura else cajas_parciales(M, pos)
 
     for p in parts:
         pt.parcial = p["id"]
+        pt.entrar(("marco", p["id"]))
         if p["kind"] == "expansion":
             m = next((x for x in M.get("macros", []) if x["id"] == p.get("macro")), None)
             if not dependencias or not m or m["entry"] not in pos or m["exit"] not in pos:
@@ -1134,94 +1104,23 @@ def _marcos(pt: _Pintor, M: dict[str, Any], pos: dict[str, tuple[float, float]],
         else:
             pt.rect(b["x0"], b["y0"], b["x1"] - b["x0"], b["y1"] - b["y0"], pt.pen(roles.get(p["id"], "muted"), 1.2), Z_FRAME, radius=16)
             pt.text(b["x0"] + 30, b["y1"] + 5, pt.seg(p["label"]), 14, roles.get(p["id"], "text"), Z_FRAME, halo=True)
-
-
-def _extra(a: dict[str, Any]) -> tuple[int, int]:
-    """Lo que sobresale la marca de una acción por encima y por debajo de su caja (condición, flecha, banderita), y el
-    tiempo transcurrido de su temporizador, que va encima de la condición o del evento (`tmr`)."""
-    if a["kind"] == "continuous" and a.get("cond"):
-        return 20 + (TMR_EXTRA if a.get("tmr") else 0), 0
-    arriba, abajo = {"event": (24, 0), "activation": (20, 0), "deactivation": (0, 20)}.get(a.get("trigger"), (0, 0))
-    return arriba + (TMR_EXTRA if a.get("tmr") and a.get("trigger") == "event" else 0), abajo
+    return cajas
 
 
 def _ancho_accion(a: dict[str, Any]) -> float:
-    """Ancho de la caja de una acción: el de su texto y, si lleva condición o evento encima, el que éstos necesitan para
-    no invadir a la caja vecina (el estado de un temporizador, que cambia al simular, no cuenta)."""
-    w = max(ACT_MIN, _Pintor.ancho(a["text"], 15) + 24)
-    marca = a.get("cond") if a["kind"] == "continuous" else a.get("event") if a.get("trigger") == "event" else None
-    return max(w, 12 + 5 + _Pintor.ancho(marca, 13) + 8) if marca else w
+    return ancho_accion(a, _Pintor.ancho)
 
 
-def _geometria_acciones(x: float, y: float, actions: list[dict[str, Any]], disposicion: str,
-                        suelto: bool = False) -> tuple[list[tuple[dict[str, Any], float, float, float]], list[list[tuple[float, float]]]]:
-    """Dónde va cada acción ({acción, x, y del centro, ancho}) y los trazos que las unen entre sí y con la etapa
-    (polilíneas). Cuatro colocaciones (figuras (1)–(3) de la norma): «fila» (por defecto; cajas contiguas, la
-    representación (2)), «fila-separada» (cajas separadas, unidas a una línea común que sale de la etapa), «matriz-2»
-    (cuadrícula de dos columnas, de izquierda a derecha y de arriba abajo; una barra vertical común a su izquierda con
-    una derivación a cada fila: la de la segunda columna pasa por debajo de la caja de la primera y sube a la suya) y
-    «columna» (una debajo de otra, unidas por una línea vertical que sale de la etapa). Una etapa está en (x, y) y las acciones
-    salen de su lado derecho; un grupo suelto empieza en (x, y), el punto medio de su lado izquierdo."""
-    ax = x if suelto else x + H + ACT_LINK
-    union: list[list[tuple[float, float]]] = [] if suelto else [[(x + H, y), (ax, y)]]
-    if not actions:
-        return [], union
-    bx = ax - ACT_LINK / 2
-    if disposicion == "columna":
-        ancho, ys = max(_ancho_accion(a) for a in actions), [y]
-        for previa, a in zip(actions, actions[1:]):  # el hueco deja sitio a las marcas de las dos cajas vecinas
-            ys.append(ys[-1] + 2 * H + max(ACT_COL, _extra(previa)[1] + _extra(a)[0] + 4))
-        if len(ys) > 1:
-            union.append([(bx, y), (bx, ys[-1])])
-            union += [[(bx, cy), (ax, cy)] for cy in (ys if suelto else ys[1:])]
-        return [(a, ax, cy, max(ancho, _ancho_accion(a))) for a, cy in zip(actions, ys)], union
-    if disposicion == "matriz-2":
-        filas = [actions[i:i + 2] for i in range(0, len(actions), 2)]
-        w1 = max(_ancho_accion(f[0]) for f in filas)
-        w2 = max((_ancho_accion(f[1]) for f in filas if len(f) > 1), default=0)
-        x2, ys, canales = ax + w1 + ACT_GAP, [y], []
-        for n, f in enumerate(filas):
-            if n:  # el hueco deja sitio a las marcas y al canal de la derivación de la fila de arriba
-                ys.append(ys[-1] + 2 * H + max(ACT_COL, max(_extra(a)[1] for a in filas[n - 1])
-                                               + max(_extra(a)[0] for a in f) + 2 * ACT_CANAL))
-            canales.append(ys[-1] + H + max(_extra(a)[1] for a in f) + ACT_CANAL)  # por debajo de la fila, entre las dos cajas
-        cajas = [(a, ax if i % 2 == 0 else x2, ys[i // 2], w1 if i % 2 == 0 else w2) for i, a in enumerate(actions)]
-        if len(actions) > 1:
-            fin = canales[-1] if len(filas[-1]) > 1 else ys[-1]
-            union.append([(bx, y), (bx, fin)])
-            union += [[(bx, cy), (ax, cy)] for cy in (ys if suelto else ys[1:])]
-            union += [[(bx, canales[n]), (x2 - 14, canales[n]), (x2 - 14, ys[n]), (x2, ys[n])]
-                      for n, f in enumerate(filas) if len(f) > 1]
-        return cajas, union
-    if disposicion == "fila-separada":
-        cajas, entradas = [], []
-        for i, a in enumerate(actions):
-            if i:
-                ax += ACT_GAP
-                entradas.append(ax - 14)
-            w = _ancho_accion(a)
-            cajas.append((a, ax, y, w))
-            ax += w
-        if entradas:
-            yb = y + H + ACT_BUS
-            union.append([(bx, y), (bx, yb), (entradas[-1], yb)])
-            if suelto:
-                union.append([(bx, y), (cajas[0][1], y)])
-            union += [[(ex, yb), (ex, y), (ex + 14, y)] for ex in entradas]
-        return cajas, union
-    cajas = []
-    for a in actions:
-        w = _ancho_accion(a)
-        cajas.append((a, ax, y, w))
-        ax += w
-    return cajas, union
+def _geometria_acciones(x: float, y: float, actions: list[dict[str, Any]], disposicion: str, suelto: bool = False):
+    return geometria_acciones(x, y, actions, disposicion, suelto, medir=_Pintor.ancho)
 
 
 def _acciones(pt: _Pintor, x: float, y: float, actions: list[dict[str, Any]], S: dict[str, Any],
               tmp: dict[str, list[dict[str, Any]]], cajas: list[dict[str, Any]] | None = None, etapa: str = "",
               marcadas: set[str] = frozenset(), disposicion: str = "fila", suelto: bool = False,
               grupo: str = "", uniones: list[dict[str, Any]] | None = None, resaltar: bool = False,
-              ordenes: list[dict[str, Any]] | None = None) -> None:
+              ordenes: list[dict[str, Any]] | None = None, *, pintura: PinturaSimulacion | None = None,
+              lecturas: dict[str, str] | None = None) -> None:
     """Las acciones de una etapa (a la derecha de ella, del alto de la etapa) o de un grupo suelto (desde (x, y)), con la
     colocación dada (ver `_geometria_acciones`). Anota en `cajas` el rectángulo de cada una y en `uniones` los trazos de
     la etapa a sus acciones (para seleccionarlos); las de `marcadas` («accion:ID», al editar) se resaltan y, con
@@ -1230,7 +1129,12 @@ def _acciones(pt: _Pintor, x: float, y: float, actions: list[dict[str, Any]], S:
         return
     anteriores = pt.elementos
     pt.elementos = tuple(a["id"] for a in actions) + ((etapa,) if etapa else ())
-    colocadas, union = _geometria_acciones(x, y, actions, disposicion, suelto)
+    pt.entrar(("acciones", etapa or f"grupo:{grupo}"))
+    if pintura:
+        colocadas, union = pintura.fijo(("trazos_accion", etapa, grupo),
+                                        lambda: _geometria_acciones(x, y, actions, disposicion, suelto))
+    else:
+        colocadas, union = _geometria_acciones(x, y, actions, disposicion, suelto)
     linea = pt.pen("active" if etapa in (S.get("situation") or []) and not S.get("blocked") else "text")
     for tramo in union:
         pt.poly([(float(a), float(b)) for a, b in tramo], linea, Z_STEP)
@@ -1242,19 +1146,21 @@ def _acciones(pt: _Pintor, x: float, y: float, actions: list[dict[str, Any]], S:
     cabeza = actions[0].get("id", "")
     for a, ax, cy, w in colocadas:
         pt.elementos = (a["id"],)
+        pt.entrar(("accion", a["id"]))
         _caja_accion(pt, ax, cy, a, S, tmp, cajas, etapa, marcadas, suelta=suelto, ancho=w, grupo=grupo, cabeza=cabeza,
-                     ordenes=ordenes)
+                     ordenes=ordenes, pintura=pintura, lecturas=lecturas)
     pt.elementos = anteriores
 
 
 def _caja_accion(pt: _Pintor, ax: float, y: float, a: dict[str, Any], S: dict[str, Any],
                  tmp: dict[str, list[dict[str, Any]]], cajas: list[dict[str, Any]] | None, etapa: str,
                  marcadas: set[str], suelta: bool = False, ancho: float = 0, grupo: str = "", cabeza: str = "",
-                 ordenes: list[dict[str, Any]] | None = None) -> float:
+                 ordenes: list[dict[str, Any]] | None = None, *, pintura: PinturaSimulacion | None = None,
+                 lecturas: dict[str, str] | None = None) -> float:
     """Una acción con su caja (a la derecha de `ax`, centrada en `y`) y sus marcas: condición, flecha al activar o al
     desactivar, banderita de evento. Una acción suelta o sin completar se dibuja como cualquier otra, con «?» en lo que
     falta. `ancho` es el mínimo (las cajas de una columna miden lo mismo). Devuelve su ancho."""
-    top, bottom = y - H, y + H
+    top = y - H
     force = a["kind"] == "force"
     borrador = bool(a.get("borrador"))
     if a["kind"] == "continuous":
@@ -1263,33 +1169,59 @@ def _caja_accion(pt: _Pintor, ax: float, y: float, a: dict[str, Any], S: dict[st
         on = force and any(f["order"] == a["id"] for f in S.get("forces") or [])
     if "activeActions" in S:
         on = a["id"] in S["activeActions"] and not borrador
-    pt.text(ax + 12, y + 5, a["text"], 15, "active" if on else "text", Z_STEP)
-    valor = (S.get("variableReadouts") or {}).get(a.get("target"))
-    if a["kind"] == "stored" and valor is not None:
-        nombre = a["text"][0]["t"].split(":=", 1)[0].rstrip()
-        centro = ax + 12 + pt.ancho(pt.seg(nombre), 15) / 2
-        pt.text(centro, y - 10, pt.seg(valor), 10, "readout", Z_STEP, anchor="middle", mono=True)
-    w = max(ancho, _ancho_accion(a))
-    outer = pt.pen("active", 2.6) if on else pt.pen("text")
-    pt.rect(ax, top, w, 2 * H, outer, Z_STEP + (0.005 if on else -0.02), "active_soft" if on else "panel",
-            ("Orden de forzado sin completar: no se simula" if force else "Acción sin completar: no se simula") if borrador
-            else None)
-    marca = None  # Marca completa de la acción: condición, evento o flecha de activación/desactivación.
-    if a["kind"] == "continuous" and a.get("cond"):
-        marca = (ax + 10, top - 18, 7 + _Pintor.ancho(a["cond"], 13) + 4, 18)
-    elif a.get("trigger") == "event":
-        marca = (ax + 3, top - 22, 14 + _Pintor.ancho(a.get("event"), 13) + 4, 22)
-    elif a.get("trigger") == "activation":
-        marca = (ax + 7, top - 20, 10, 20)
-    elif a.get("trigger") == "deactivation":
-        marca = (ax + 7, bottom, 10, 20)
+    variables = variables_accion(a, lecturas)
+    target = a.get("target")
+    valor_bool = None
+    if a["kind"] == "stored" and isinstance(S.get("values", {}).get(target), bool):
+        valor_bool = (S.get("variableReadouts") or {}).get(target)
+    if pintura:
+        w, marca = pintura.fijo(("caja", a["id"]), lambda: _medidas_caja(ax, y, a, ancho))
+    else:
+        w, marca = _medidas_caja(ax, y, a, ancho)
     if cajas is not None and (not force or borrador):  # (una orden sin completar se mueve y se une como una acción suelta)
         cajas.append({"id": a["id"], "etapa": etapa, "rect": (ax, top, w, 2 * H), "borrador": borrador, "suelta": suelta,
                       "grupo": grupo, "cabeza": cabeza or a["id"], "forzado": force, "marca": marca})
     if ordenes is not None and force and not borrador:  # una orden de forzado no es una acción, pero se selecciona y tiene su menú
         ordenes.append({"id": a["id"], "etapa": etapa, "rect": (ax, top, w, 2 * H)})
+    if pintura:
+        firma = _firma_accion(pintura, pt, a, on, (tuple(variables), valor_bool), tmp, marcadas)
+        if pintura.recuperar(pt, firma):
+            return w
+    _pintar_accion(pt, ax, y, a, w, marca, on, tmp, marcadas, force, borrador)
+    _pintar_capsulas_accion(pt, ax, y, a, w, variables)
+    if valor_bool is not None:
+        nombre = a["text"][0]["t"].split(":=", 1)[0].rstrip()
+        centro = ax + 12 + pt.ancho(pt.seg(nombre), 15) / 2
+        pt.text(centro, y - 10, pt.seg(valor_bool), 10, "readout", Z_STEP, anchor="middle", mono=True)
+    if pintura:
+        pintura.guardar(pt, firma)
+    return w
+
+
+def _medidas_caja(ax, y, accion, ancho):
+    w = max(ancho, _ancho_accion(accion))
+    rect = rect_marca_accion(ax, y, accion, _Pintor.ancho)
+    return w, tuple(rect) if rect is not None else None
+
+
+def _firma_accion(pintura, pt, a, on, variables, tmp, marcadas):
+    refs = pintura.fijo(("verdad_accion", a["id"]), lambda: referencias(a["text"], a.get("cond"), a.get("event")))
+    tiempos = tuple((t["shown"], t.get("token"), t.get("nth", 0), bool(t.get("off")))
+                    for t in tmp.get(a.get("condRef") or "", ()))
+    return on, variables, pt.verdaderos & refs, tiempos, marcadas
+
+
+def _pintar_accion(pt, ax, y, a, w, marca, on, tmp, marcadas, force, borrador):
+    top, bottom = y - H, y + H
+    pt.text(ax + 12, y + 5, a["text"], 15, "active" if on else "text", Z_STEP)
+    outer = pt.pen("active", 2.6) if on else pt.pen("text")
+    tip = None
+    if borrador:
+        tip = "Orden de forzado sin completar: no se simula" if force else "Acción sin completar: no se simula"
+    pt.rect(ax, top, w, 2 * H, outer, Z_STEP + (0.005 if on else -0.02), "active_soft" if on else "panel", tip)
     if f"accion:{a.get('id')}" in marcadas:
-        pt.rect(ax - 3, top - 3, w + 6, 2 * H + 6, pt.pen("accent", 1.6, (5, 3)), Z_EDIT)
+        r_sel = rect_seleccion_accion(ax, y, w, a, _Pintor.ancho)
+        pt.rect(r_sel.x, r_sel.y, r_sel.w, r_sel.h, pt.pen("accent", 1.6, (5, 3)), Z_EDIT)
     for parte in ("condicion", "evento"):  # la parte que se edita ahora en Propiedades (la ventana de la condición o del evento, o su zona del panel)
         if marca is not None and f"parte:{a.get('id')}:{parte}" in marcadas:
             pt.rect(marca[0] - 2, marca[1] - 2, marca[2] + 4, marca[3] + 4, None, Z_STEP - 0.01, "accent_soft", radius=3)  # (el fondo, tras el texto)
@@ -1301,11 +1233,12 @@ def _caja_accion(pt: _Pintor, ax: float, y: float, a: dict[str, Any], S: dict[st
     if force:  # orden de forzado: rectángulo doble
         pt.rect(ax + 3, top + 3, w - 6, 2 * H - 6, pt.pen("active" if on else "text", 1.2), Z_STEP + (0.006 if on else -0.01))
     mx = ax + 12
+    y_base = linea_base_calificador(y)
     mark = pt.pen("active" if on else "text")
     if a["kind"] == "continuous" and a.get("cond"):  # acción condicionada: trazo y condición
-        pt.line(mx, top, mx, top - 14, mark, Z_STEP)
-        pt.text(mx + 5, top - 4, a["cond"], 13, "text", Z_STEP)
-        _estado_temporal(pt, mx + 5, top - 4, a["cond"], 13, a.get("condRef"), tmp, Z_STEP)
+        pt.line(mx, top, mx, top - ALTO_TALLO_COND, mark, Z_STEP)
+        pt.text(mx + 5, y_base, a["cond"], 13, "text", Z_STEP)
+        _estado_temporal(pt, mx + 5, y_base, a["cond"], 13, a.get("condRef"), tmp, Z_STEP)
     elif a.get("trigger") == "activation":  # memorizada al activar: flecha hacia arriba
         pt.line(mx, top, mx, top - 11, mark, Z_STEP)
         pt.poly([(mx - 5, top - 10), (mx, top - 19), (mx + 5, top - 10)], None, Z_STEP, fill="active" if on else "text")
@@ -1313,11 +1246,11 @@ def _caja_accion(pt: _Pintor, ax: float, y: float, a: dict[str, Any], S: dict[st
         pt.line(mx, bottom, mx, bottom + 11, mark, Z_STEP)
         pt.poly([(mx - 5, bottom + 10), (mx, bottom + 19), (mx + 5, bottom + 10)], None, Z_STEP, fill="active" if on else "text")
     elif a.get("trigger") == "event":  # memorizada por evento: banderita y evento
-        pt.line(mx, top, mx, top - 20, mark, Z_STEP)
-        pt.poly([(mx, top - 20), (mx - 9, top - 15), (mx, top - 10)], None, Z_STEP, fill="active" if on else "text")
-        pt.text(mx + 5, top - 11, a.get("event"), 13, "text", Z_STEP)
-        _estado_temporal(pt, mx + 5, top - 11, a.get("event"), 13, a.get("condRef"), tmp, Z_STEP)
-    return w
+        (m1, m2), bandera = geometria_bandera_evento(ax, y)
+        pt.line(*m1, *m2, mark, Z_STEP)
+        pt.poly(bandera, None, Z_STEP, fill="active" if on else "text")
+        pt.text(mx + 5, y_base, a.get("event"), 13, "text", Z_STEP)
+        _estado_temporal(pt, mx + 5, y_base, a.get("event"), 13, a.get("condRef"), tmp, Z_STEP)
 
 
 # Los cinco tipos de acción del menú «Tipo de acción» (botón derecho) y de la ficha «Acción» de la paleta (la continua): nombre y la
@@ -1373,30 +1306,34 @@ def icono_accion(tipo: str, ancho: int = 84, alto: int = 64) -> QIcon:
     return QIcon(pm.scaled(ancho * 2, alto * 2, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
 
 
-def _icono_marcado(icono: QIcon, lado: int = 48) -> QIcon:
-    """El icono de la opción marcada de un submenú: el mismo dibujo sobre un fondo menta con borde, para que se distinga."""
-    pm = icono.pixmap(lado, lado)
-    marcado = QPixmap(pm.size())
-    marcado.setDevicePixelRatio(pm.devicePixelRatio())
-    marcado.fill(Qt.GlobalColor.transparent)
-    p = QPainter(marcado)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setPen(QPen(QColor(estilo.ACENTO), 2))
-    p.setBrush(QColor(estilo.ACENTO_SUAVE))
-    ancho, alto = pm.width() / pm.devicePixelRatio(), pm.height() / pm.devicePixelRatio()
-    p.drawRoundedRect(QRectF(1, 1, ancho - 2, alto - 2), 5, 5)
-    p.drawPixmap(0, 0, pm)
-    p.end()
-    return QIcon(marcado)
+class _ControlZoomPrioritario(PorcentajeZoom):
+    """Reduce la barra ocultando «Centrar selección» y conserva el porcentaje."""
 
+    def mostrar(self, visible: bool) -> None:
+        d = self.diagrama
+        if self.ayudas is None:
+            self.ayudas = (d.b_menos.toolTip(), d.b_mas.toolTip())
+        cambio = self.visible != visible or d.l_zoom.isHidden()
+        self.visible = visible
+        d.l_zoom.setVisible(True)
+        if d.barra_integrada:
+            if d.b_seleccion.isHidden() == visible:
+                d.b_seleccion.setVisible(self.visible)
+                cambio = True
+            if cambio:
+                d.barra.layout().invalidate()
+                d.barra.adjustSize()
+        elif cambio:
+            d._colocar()
+        self.actualizar_ayudas()
 
-class _EstiloIconos(QProxyStyle):
-    """Iconos más grandes en un menú (los de los tipos de acción, que se ven dibujados: a 16 px no se reconocerían)."""
-
-    def pixelMetric(self, metric: Any, option: Any = None, widget: Any = None) -> int:  # noqa: N802
-        if metric == QStyle.PixelMetric.PM_SmallIconSize:
-            return 48
-        return super().pixelMetric(metric, option, widget)
+    def actualizar_ayudas(self, *_: Any) -> None:
+        if self.ayudas is None:
+            return
+        d = self.diagrama
+        sufijo = f" · zoom {d.l_zoom.text()}" if d.l_zoom.isHidden() else ""
+        for boton, ayuda in zip((d.b_menos, d.b_mas), self.ayudas):
+            boton.setToolTip(ayuda + sufijo)
 
 
 ZOOM_MIN, ZOOM_MAX, ZOOM_PASO = 0.1, 8.0, 1.15
@@ -1440,24 +1377,6 @@ CLAVE_DEPENDENCIAS = "dibujo/mostrar_dependencias"  # dónde recuerda QSettings 
 VISIBLE_MIN = 80     # px del dibujo que, como mínimo, siguen a la vista al desplazarse o alejar (nunca se pierde del todo)
 ESTILO_FLECHA = (f"QToolButton {{ background: rgba(255,255,255,235); border: 1px solid {estilo.BORDE_CONTROL}; border-radius: {estilo.R_S}px; "
                  f"color: {estilo.TINTA}; font-size: 13px }} QToolButton:hover {{ background: {estilo.ACENTO_SUAVE} }}")
-def estilo_barra_zoom() -> str:
-    """La hoja de los controles del zoom con la escala de letra y de controles de ahora (`estilo.activar_escala`)."""
-    return (
-    f"QFrame#barraZoom {{ background: rgba(255,255,255,242); border: 1px solid {estilo.BORDE_CONTROL}; border-radius: {estilo.R_M}px }} "
-    f"QFrame#barraZoom QToolButton {{ border: 1px solid transparent; border-radius: {estilo.R_S}px; padding: 0 8px; min-height: {estilo.ALTO_CONTROL_COMPACTO - 2}px; "
-    f"min-width: {estilo.ALTO_CONTROL_COMPACTO - 2}px; font-size: {estilo.T_BASE}px; font-weight: 600; color: {estilo.TINTA}; background: transparent }} "
-    f"QFrame#barraZoom QToolButton#pasoZoom {{ font-size: {estilo.T_TITULO}px; padding: 0 4px; }} "  # (más grande, la «+» y la «−» hacían la barra más alta que sus botones)
-    f"QFrame#barraZoom QToolButton:hover {{ background: {estilo.ACENTO_SUAVE}; border-color: {estilo.ACENTO_BORDE} }} "
-    f"QFrame#barraZoom QToolButton:pressed {{ background: {estilo.PULSADO} }} "
-    f"QFrame#barraZoom QToolButton:disabled {{ color: {estilo.DESHABILITADO}; background: transparent; border-color: transparent }} "
-    f"QFrame#barraZoom QToolButton[tecl=\"true\"]:focus {{ border: 2px dashed {estilo.FOCO}; padding: 0 7px }} "
-    f"QFrame#barraZoom QToolButton#pasoZoom[tecl=\"true\"]:focus {{ padding: 0 3px }} "
-    f"QFrame#barraZoom QLabel {{ border: none; min-width: 48px; color: {estilo.TINTA}; font-weight: 600; background: transparent; "
-    f"font-family: {estilo.FAMILIA_MONO}; font-size: {estilo.T_CIFRA}px }} "
-    f"QFrame#barraZoom[compacta=\"true\"] QToolButton {{ min-width: 28px; padding: 0 2px }} "
-    f"QFrame#barraZoom[compacta=\"true\"] QToolButton[tecl=\"true\"]:focus {{ padding: 0 1px }} "
-    f"QFrame#barraZoom[compacta=\"true\"] QLabel {{ min-width: 38px }}")
-ESTILO_BARRA_ZOOM = estilo_barra_zoom()
 
 
 class _BarraZoom(QFrame):
@@ -1474,92 +1393,30 @@ class _BarraZoom(QFrame):
     def event(self, e: QEvent) -> bool:  # noqa: N802
         resultado = super().event(e)
         if e.type() in (QEvent.Type.LayoutRequest, QEvent.Type.StyleChange, QEvent.Type.FontChange, QEvent.Type.Polish):
+            vista = self.parentWidget()
+            if vista is not None and getattr(vista, "_colocando_barra", False):
+                return resultado
             tam = self.layout().totalSizeHint() if self.layout() is not None else self.sizeHint()
             if tam.isValid() and tam != self.size():
                 self.resize(tam)
-                vista = self.parentWidget()
                 if vista is not None and hasattr(vista, "_colocar"):
                     vista._colocar()
         return resultado
 
 
-MARCADORES_SELECTOR = ("Elija la variable…", "Elija variable…", "Variable…", "…")  # el marcador del desplegable sin variable: el primero que cabe
-MARGEN_OPCION, HUECO_PAPEL = 8, 6  # margen interior de cada opción del desplegable y espacio entre el nombre y su papel
+MARCADORES_SELECTOR = ("Elige la variable…", "Elige variable…", "Variable…", "…")  # el marcador del desplegable sin variable: el primero que cabe
 # Sangría del texto y zona de la flecha del desplegable sobre la acción.
 SELECTOR_PAD_IZQ, SELECTOR_FLECHA = estilo.E2, 18
 
 
-class _OpcionConPapel(QStyledItemDelegate):
-    """Las opciones del desplegable sobre una acción: el nombre a la izquierda y su papel («S», «M») entre paréntesis a la derecha."""
-
-    @staticmethod
-    def _separador(index: Any) -> bool:
-        return index.data(Qt.ItemDataRole.AccessibleDescriptionRole) == "separator"
-
-    def sizeHint(self, option: Any, index: Any) -> QSize:  # noqa: N802
-        if self._separador(index):
-            return QSize(option.rect.width(), 7)  # una línea fina con poco margen, no una fila entera
-        tam = super().sizeHint(option, index)
-        return QSize(0, tam.height())  # (sin ancho propio: la lista mide lo que el cuadro, y el nombre se acorta con «…»)
-
-    @staticmethod
-    def _nombre_y_papel(index: Any) -> tuple[str, str]:
-        return index.data(Qt.ItemDataRole.DisplayRole).rsplit("  (", 1)[0], index.data(Qt.ItemDataRole.UserRole + 1) or ""
-
-    @staticmethod
-    def _hueco_nombre(fm: Any, rect: Any, papel: str) -> int:
-        """Lo que queda para el nombre en una fila: su ancho menos el margen de cada lado y el papel «(S)» con un espacio."""
-        return rect.width() - 2 * MARGEN_OPCION - (fm.horizontalAdvance(f"({papel})") + HUECO_PAPEL if papel else 0)
-
-    def helpEvent(self, event: Any, view: Any, option: Any, index: Any) -> bool:  # noqa: N802
-        """La ayuda emergente solo sale si el nombre está acortado, y entonces lo da entero."""
-        nombre, papel = self._nombre_y_papel(index)
-        if event.type() == QEvent.Type.ToolTip and papel and not self._separador(index):
-            if option.fontMetrics.horizontalAdvance(nombre) > self._hueco_nombre(option.fontMetrics, option.rect, papel):
-                mostrar_ayuda(event.globalPos(), nombre, view)
-            else:
-                QToolTip.hideText()
-            return True
-        return super().helpEvent(event, view, option, index)
-
-    def paint(self, painter: Any, option: Any, index: Any) -> None:
-        if self._separador(index):
-            painter.save()
-            painter.setPen(QColor(estilo.BORDE_CONTROL))
-            y = option.rect.center().y()
-            painter.drawLine(option.rect.left() + 6, y, option.rect.right() - 6, y)
-            painter.restore()
-            return
-        papel = index.data(Qt.ItemDataRole.UserRole + 1)
-        if not papel:
-            super().paint(painter, option, index)
-            return
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        opt.text = ""
-        estilo_ = opt.widget.style() if opt.widget else QApplication.style()
-        estilo_.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
-        r = opt.rect.adjusted(MARGEN_OPCION, 0, -MARGEN_OPCION, 0)
-        painter.save()
-        painter.setFont(opt.font)
-        painter.setPen(opt.palette.color(QPalette.ColorGroup.Normal if index.flags() & Qt.ItemFlag.ItemIsEnabled else QPalette.ColorGroup.Disabled,
-                                         QPalette.ColorRole.HighlightedText if opt.state & QStyle.StateFlag.State_Selected else QPalette.ColorRole.Text))
-        nombre, _ = self._nombre_y_papel(index)
-        nombre = opt.fontMetrics.elidedText(nombre, Qt.TextElideMode.ElideRight, max(0, self._hueco_nombre(opt.fontMetrics, opt.rect, papel)))
-        painter.drawText(r, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, nombre)
-        x = r.left() + opt.fontMetrics.horizontalAdvance(nombre) + HUECO_PAPEL  # el papel justo tras el nombre (sin columna a la derecha)
-        painter.drawText(QRect(x, r.top(), max(0, r.right() - x + 1), r.height()), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                         f"({papel})")
-        painter.restore()
-
-
-class SelectorAccion(QComboBox):
+class SelectorAccion(ComboMenu):
     """El desplegable que sale sobre una acción del dibujo (doble clic en una continua). Se cierra solo al elegir, con Esc, con un clic fuera o al
-    perder el foco; `cerrado` avisa de ello para quitarlo."""
+    perder el foco; `cerrado` avisa de ello para quitarlo. Su lista es el menú común de variable (`menu_variable`): Salidas y Memorias, con la
+    barra de origen y, con más de 12, filtro."""
     cerrado = Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent)
+        super().__init__(parent, rotulos_propios=True)
         from .cierre_selector_accion import CierreSelectorAccion
         self.cierre = CierreSelectorAccion(self)
         self._reclamado = False
@@ -1578,23 +1435,14 @@ class SelectorAccion(QComboBox):
         p.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, opt)
 
     def ancho_lista(self) -> int:
-        """El ancho de la lista desplegada: el del cuadro, o lo justo para la opción más larga (nombre, hueco y «(S)»/«(M)», con su margen) si
-        no cabe en él. Nunca reserva huecos: con nombres cortos mide lo que el cuadro."""
-        fm = self.view().fontMetrics()
-        pide = 0
-        for i in range(self.count()):
-            nombre, papel = _OpcionConPapel._nombre_y_papel(self.model().index(i, 0))
-            if nombre:
-                pide = max(pide, fm.horizontalAdvance(nombre) + 2 * MARGEN_OPCION
-                           + (fm.horizontalAdvance(f"({papel})") + HUECO_PAPEL if papel else 0))
-        barra = self.view().verticalScrollBar()
-        extra = barra.sizeHint().width() if self.count() > self.maxVisibleItems() else 0
-        return max(self.width(), pide + extra + 2 * self.view().frameWidth() + 2)
+        """El ancho de la lista desplegada: el del cuadro, o lo justo para el nombre más largo (con su barra y su tipo, y el margen). Nunca reserva huecos."""
+        return ancho_menu(self)
 
     def showPopup(self) -> None:  # noqa: N802
         """La lista desplegada empieza donde el cuadro y mide lo que él, salvo que un nombre no quepa: entonces lo justo para el más largo
         (decisión del responsable, 12-nov-2026)."""
         super().showPopup()
+        self.cierre.suelta_pendiente()  # (la suelta del doble clic que abrió la lista no la cierra ni elige)
         marco = self.view().parentWidget()
         if marco is not None and marco.isWindow():
             marco.setFixedWidth(self.ancho_lista())
@@ -1625,6 +1473,335 @@ class SelectorAccion(QComboBox):
             self.setFocus(Qt.FocusReason.OtherFocusReason)
 
 
+class _FiltroGesto(QObject):
+    """El pellizco de un panel táctil (gesto nativo de zoom, macOS y Linux) acerca o aleja anclado a los dedos.
+
+    Es un filtro de eventos del visor y no una sobrecarga de `viewportEvent`: esa obligaba a que todo el pintado de la vista
+    (unos 12 ms) pasara por una llamada de Python, que retiene el GIL, y con una conexión el hilo de control no avanzaba
+    mientras tanto (E7). Del resto de eventos, incluido el pintado, no se ocupa: devuelve False y sigue su curso en C++."""
+
+    def __init__(self, vista: "VistaDiagrama") -> None:
+        super().__init__(vista)
+        self._vista = vista
+
+    def eventFilter(self, obj: Any, event: Any) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.NativeGesture and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
+            self._vista._origen = False
+            self._vista.zoom(max(0.2, 1.0 + event.value()), event.position())
+            event.accept()
+            return True
+        return False
+
+
+ROL_DIAG_OBJETIVO = Qt.ItemDataRole.UserRole
+ROL_DIAG_TITULO = Qt.ItemDataRole.UserRole + 1
+ROL_DIAG_DETALLE = Qt.ItemDataRole.UserRole + 2
+ROL_DIAG_GRAVEDAD = Qt.ItemDataRole.UserRole + 3
+ROL_DIAG_TARGETS = Qt.ItemDataRole.UserRole + 4
+
+
+class _DelegadoDiagnostico(QStyledItemDelegate):
+    """Pinta cada entrada de diagnóstico en dos líneas con franja roja (error) o ámbar (aviso)."""
+
+    @staticmethod
+    def _partes(index: Any) -> tuple[str, str]:
+        titulo = index.data(ROL_DIAG_TITULO) or ""
+        detalle = index.data(ROL_DIAG_DETALLE) or ""
+        if not titulo and not detalle:
+            bruto = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+            if "\n" in bruto:
+                titulo, detalle = bruto.split("\n", 1)
+            else:
+                titulo = bruto
+        return str(titulo), str(detalle)
+
+    def _ancho_disponible(self, option: QStyleOptionViewItem) -> int:
+        ancho = option.rect.width()
+        if ancho > 0:
+            return ancho
+        vista = self.parent()
+        if isinstance(vista, QAbstractItemView):
+            return max(160, vista.viewport().width())
+        return 320
+
+    def sizeHint(self, option: QStyleOptionViewItem, index: Any) -> QSize:  # noqa: N802
+        titulo, detalle = self._partes(index)
+        ancho = self._ancho_disponible(option)
+        w_txt = max(60, ancho - 28)
+        fm_tit = QFontMetrics(estilo.fuente(px=estilo.T_PEQUENA, negrita=True))
+        fm_det = QFontMetrics(estilo.fuente(px=estilo.T_PEQUENA))
+        h_tit = fm_tit.height()
+        h_det = fm_det.boundingRect(QRect(0, 0, w_txt, 10000), Qt.TextFlag.TextWordWrap, detalle).height()
+        return QSize(ancho, 8 + h_tit + (2 + max(fm_det.height(), h_det) if detalle else 0) + 8)
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: Any) -> None:  # noqa: N802
+        titulo, detalle = self._partes(index)
+        gravedad = index.data(ROL_DIAG_GRAVEDAD) or "error"
+        color_franja = estilo.AVISO_BORDE if gravedad == "aviso" else estilo.ERROR
+        if option.state & QStyle.StateFlag.State_Selected:
+            fondo = estilo.ACENTO_SUAVE
+        elif option.state & QStyle.StateFlag.State_MouseOver:
+            fondo = estilo.HOVER
+        else:
+            fondo = estilo.SUPERFICIE
+        painter.save()
+        painter.fillRect(option.rect, QColor(fondo))
+        painter.setPen(QColor(estilo.BORDE))
+        painter.drawLine(option.rect.left(), option.rect.bottom(), option.rect.right(), option.rect.bottom())
+        franja = QRectF(option.rect.left() + 8, option.rect.top() + 7, 3.0, max(12.0, option.rect.height() - 14.0))
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(color_franja))
+        painter.drawRoundedRect(franja, 1.5, 1.5)
+        x_txt = option.rect.left() + 18
+        w_txt = max(40, option.rect.right() - x_txt - 10)
+        f_tit = estilo.fuente(px=estilo.T_PEQUENA, negrita=True)
+        fm_tit = QFontMetrics(f_tit)
+        y_tit = option.rect.top() + 7
+        painter.setFont(f_tit)
+        painter.setPen(QColor(estilo.TINTA))
+        tit_elid = textos.elidir(titulo, w_txt, fm_tit, modo=Qt.TextElideMode.ElideRight)
+        painter.drawText(
+            QRect(x_txt, y_tit, w_txt, fm_tit.height()),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            tit_elid,
+        )
+        if detalle:
+            painter.setFont(estilo.fuente(px=estilo.T_PEQUENA))
+            painter.setPen(QColor(estilo.TINTA_2))
+            y_det = y_tit + fm_tit.height() + 2
+            h_det = max(1, option.rect.bottom() - y_det - 5)
+            painter.drawText(
+                QRect(x_txt, y_det, w_txt, h_det),
+                Qt.TextFlag.TextWordWrap | Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop,
+                detalle,
+            )
+        painter.restore()
+
+
+class _PanelDiagnosticos(QFrame):
+    """Panel desplegable sobre la pastilla de estado (abajo a la izquierda del dibujo)."""
+
+    cerrar_pedido = Signal()
+    resaltar_pedido = Signal(object)
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("tarjetaDiagnosticos")
+        self._modo = ""
+        self._escala = ""
+        self._texto_titulo = ""
+        self._vacio = False
+        self._ancho_base = 380
+        self._ayuda = None
+        raiz = QVBoxLayout(self)
+        raiz.setContentsMargins(1, 1, 1, 1)
+        raiz.setSpacing(0)
+
+        self.cabecera = QFrame(self)
+        self.cabecera.setObjectName("cabeceraDiagnosticos")
+        cab_lay = QHBoxLayout(self.cabecera)
+        cab_lay.setContentsMargins(estilo.E3, estilo.E1, estilo.E2, estilo.E1)
+        cab_lay.setSpacing(estilo.E2)
+        self.titulo = QLabel(self.cabecera)
+        self.titulo.setObjectName("tituloDiagnosticos")
+        self.titulo.setMinimumWidth(0)
+        self.titulo.setAccessibleName("Resumen de incidencias")
+        self.b_cerrar = estilo.boton_icono(
+            "cerrar",
+            "Cerrar panel de errores (Esc)",
+            tam=estilo.ICONO_MENU,
+            color=estilo.TINTA_2,
+            parent=self.cabecera,
+        )
+        self.b_cerrar.setObjectName("cerrarDiagnosticos")
+        self.b_cerrar.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_cerrar.setAccessibleName("Cerrar errores")
+        self.b_cerrar.setFixedSize(estilo.ALTO_BARRA_COMPACTA, estilo.ALTO_BARRA_COMPACTA)
+        self.b_cerrar.clicked.connect(self.cerrar_pedido.emit)
+        cab_lay.addWidget(self.titulo, 1)
+        cab_lay.addWidget(self.b_cerrar)
+        raiz.addWidget(self.cabecera)
+
+        self.lista = QListWidget(self)
+        self.lista.setObjectName("listaDiagnosticos")
+        self.lista.setFrameShape(QFrame.Shape.NoFrame)
+        self.lista.setWordWrap(True)
+        self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.lista.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.lista.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        self.lista.setMouseTracking(True)
+        self.lista.viewport().setMouseTracking(True)
+        self.lista.viewport().setProperty("ayudaEmergenteLocal", True)
+        self.lista.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._delegado = _DelegadoDiagnostico(self.lista)
+        self.lista.setItemDelegate(self._delegado)
+        self.lista.itemEntered.connect(self._al_entrar_item)
+        self.lista.viewportEntered.connect(self._limpiar_resalte)
+        self.lista.viewport().installEventFilter(self)
+        self.lista.verticalScrollBar().valueChanged.connect(self._ocultar_ayuda)
+        self.lista.model().modelAboutToBeReset.connect(self._ocultar_ayuda)
+        raiz.addWidget(self.lista, 1)
+
+        self.etiqueta_vacio = QLabel("No hay errores ni avisos en el grafcet.", self)
+        self.etiqueta_vacio.setObjectName("vacioDiagnosticos")
+        self.etiqueta_vacio.setWordWrap(True)
+        self.etiqueta_vacio.hide()
+        raiz.addWidget(self.etiqueta_vacio)
+
+        self.escalar()
+        self.aplicar_estilo("vacio")
+        self.hide()
+
+    def ancho_ideal(self) -> int:
+        return self._ancho_base if estilo.ESCALA == "normal" else 420
+
+    def _al_entrar_item(self, item: Any) -> None:
+        self._ocultar_ayuda()
+        targets = item.data(ROL_DIAG_TARGETS)
+        if targets:
+            self.resaltar_pedido.emit(list(targets))
+            return
+        objetivo = item.data(ROL_DIAG_OBJETIVO)
+        self.resaltar_pedido.emit([objetivo] if objetivo else [])
+
+    def _limpiar_resalte(self) -> None:
+        self._ocultar_ayuda()
+        self.resaltar_pedido.emit([])
+
+    def _ocultar_ayuda(self) -> None:
+        if self._ayuda is not None:
+            self._ayuda.hide()
+
+    def _mostrar_ayuda(self, evento) -> None:
+        item = self.lista.itemAt(evento.pos())
+        texto = item.toolTip() if item is not None else ""
+        if not texto:
+            self._ocultar_ayuda()
+            return
+        if self._ayuda is None:
+            self._ayuda = AyudaDiagnostico(self.window())
+        self._ayuda.mostrar(self, texto)
+
+    def eventFilter(self, obj: Any, evento: Any) -> bool:  # noqa: N802
+        if obj is self.lista.viewport():
+            if evento.type() == QEvent.Type.ToolTip:
+                self._mostrar_ayuda(evento)
+                return True
+            if evento.type() == QEvent.Type.Leave:
+                self._limpiar_resalte()
+        return super().eventFilter(obj, evento)
+
+    def leaveEvent(self, evento: Any) -> None:  # noqa: N802
+        self._limpiar_resalte()
+        super().leaveEvent(evento)
+
+    def hideEvent(self, evento: Any) -> None:  # noqa: N802
+        self._limpiar_resalte()
+        super().hideEvent(evento)
+
+    def keyPressEvent(self, evento: Any) -> None:  # noqa: N802
+        if evento.key() == Qt.Key.Key_Escape:
+            self.cerrar_pedido.emit()
+            evento.accept()
+            return
+        super().keyPressEvent(evento)
+
+    def escalar(self) -> None:
+        self.b_cerrar.setFixedSize(estilo.ALTO_BARRA_COMPACTA, estilo.ALTO_BARRA_COMPACTA)
+        self.titulo.setFont(estilo.fuente(px=estilo.T_BASE, negrita=True, titulo=True))
+        self.etiqueta_vacio.setFont(estilo.fuente(px=estilo.T_PEQUENA))
+        modo = self._modo or "vacio"
+        self._modo = ""
+        self.aplicar_estilo(modo)
+
+    def aplicar_estilo(self, modo: str) -> None:
+        if self._modo == modo and self._escala == estilo.ESCALA:
+            return
+        self._modo = modo
+        self._escala = estilo.ESCALA
+        paleta = {
+            "error": (estilo.PELIGRO_FONDO, estilo.PELIGRO_BORDE, estilo.PELIGRO_TEXTO),
+            "aviso": (estilo.AVISO_FONDO, estilo.AVISO_BORDE, estilo.AVISO),
+            "vacio": (estilo.SUPERFICIE_2, estilo.BORDE_SUAVE, estilo.TINTA_2),
+        }
+        fondo_cab, borde, tinta = paleta[modo]
+        self.setStyleSheet(
+            f"QFrame#tarjetaDiagnosticos {{ background:{estilo.SUPERFICIE};"
+            f" border:1px solid {borde}; border-radius:{estilo.R_M}px; }}"
+            f"QFrame#cabeceraDiagnosticos {{ background:{fondo_cab}; border:0;"
+            f" border-bottom:1px solid {borde};"
+            f" border-top-left-radius:{estilo.R_M}px; border-top-right-radius:{estilo.R_M}px; }}"
+            f"QLabel#tituloDiagnosticos {{ color:{tinta}; font-family:{estilo.FAMILIA_TITULO};"
+            f" font-size:{estilo.T_BASE}px; font-weight:700; background:transparent; border:0; }}"
+            f"QToolButton#cerrarDiagnosticos {{ background:transparent; border:1px solid transparent;"
+            f" border-radius:{estilo.R_S}px; padding:0; }}"
+            f"QToolButton#cerrarDiagnosticos:hover {{ background:{estilo.HOVER}; }}"
+            f'QToolButton#cerrarDiagnosticos[tecl="true"]:focus {{ border:2px solid {estilo.FOCO}; }}'
+            f"QListWidget#listaDiagnosticos {{ background:{estilo.SUPERFICIE}; border:0; outline:0; }}"
+            f'QListWidget#listaDiagnosticos[tecl="true"]:focus {{ border:2px solid {estilo.FOCO}; }}'
+            f"QLabel#vacioDiagnosticos {{ color:{estilo.TINTA_2}; padding:{estilo.E3}px;"
+            f" background:transparent; border:0; }}"
+        )
+
+    def actualizar(
+        self,
+        visible: bool,
+        resumen: str = "",
+        vacio: bool = False,
+        *,
+        errores: int = 0,
+        avisos: int = 0,
+    ) -> None:
+        self._vacio = bool(visible and vacio)
+        if vacio:
+            self._texto_titulo = "Sin errores"
+            modo = "vacio"
+        else:
+            if resumen:
+                self._texto_titulo = resumen
+            else:
+                partes = []
+                if errores:
+                    partes.append(f"{errores} {'error' if errores == 1 else 'errores'}")
+                if avisos:
+                    partes.append(f"{avisos} {'aviso' if avisos == 1 else 'avisos'}")
+                self._texto_titulo = " · ".join(partes) or "Incidencias"
+            hay_err = errores > 0 or "error" in self._texto_titulo.lower() or "detenida" in self._texto_titulo.lower()
+            modo = "error" if hay_err else "aviso"
+        self.aplicar_estilo(modo)
+        self.titulo.setText(self._texto_titulo)
+        self.titulo.setToolTip(self._texto_titulo)
+        self.lista.setVisible(bool(visible and not vacio))
+        self.etiqueta_vacio.setVisible(bool(visible and vacio))
+        self.setVisible(bool(visible))
+        if not visible:
+            self._limpiar_resalte()
+
+    def ajustar_cabecera(self) -> None:
+        ancho_cab = max(1, self.width() - 2)
+        libre = max(24, ancho_cab - self.b_cerrar.width() - estilo.E3 - estilo.E2 * 2)
+        textos.aplicar_elision(self.titulo, self._texto_titulo, libre, modo=Qt.TextElideMode.ElideRight)
+
+    def alto_contenido(self, ancho: int) -> int:
+        alto_cab = max(estilo.ALTO_BARRA_COMPACTA, self.titulo.fontMetrics().height() + 4) + 2 * estilo.E1
+        if self._vacio:
+            w_vacio = max(80, ancho - 2 * estilo.E3 - 2)
+            h_vacio = max(self.etiqueta_vacio.fontMetrics().height(), self.etiqueta_vacio.heightForWidth(w_vacio))
+            return alto_cab + h_vacio + 2 * estilo.E3 + 4
+        ancho_lista = max(120, ancho - 2)
+        opt = QStyleOptionViewItem()
+        opt.rect = QRect(0, 0, ancho_lista, 0)
+        total = 2
+        for i in range(self.lista.count()):
+            idx = self.lista.model().index(i, 0)
+            tam = self._delegado.sizeHint(opt, idx)
+            self.lista.item(i).setSizeHint(tam)
+            total += tam.height()
+        self.lista.doItemsLayout()
+        return alto_cab + max(36, total) + 4
+
+
 class VistaDiagrama(QGraphicsView):
     """Vista del dibujo. Se ajusta a la ventana hasta que se hace zoom; desde entonces el zoom se mantiene al
     refrescar y solo «Centrar todo» (`ajustar`: Ctrl+0, o el doble clic al simular) vuelve a encajar y centrar todo lo
@@ -1647,7 +1824,9 @@ class VistaDiagrama(QGraphicsView):
     def __init__(self) -> None:
         super().__init__()
         self.anclaje = None
-        self.setScene(EscenaDiagrama(self))
+        self._filtro_gesto = _FiltroGesto(self)  # el pellizco del panel táctil, sin sobrecargar `viewportEvent` (ver _FiltroGesto)
+        self.viewport().installEventFilter(self._filtro_gesto)
+        self.setScene(EscenaIncremental(self))
         self.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         # Repintado completo (P-IMP-171, AA2/AA3): con escala fraccionaria el repintado parcial dejaba cajas y textos
         # sin pintar. Medido en artifacts/aa_117/MEDICION_REPINTADO.md: nunca pasa de 10 ms por fotograma.
@@ -1662,54 +1841,30 @@ class VistaDiagrama(QGraphicsView):
         self.barra_integrada = False  # los controles del zoom van en la cabecera de la ventana (integrar_barra), no encima del dibujo
         self._solo_iconos = False  # con los controles en la cabecera y poco sitio: solo iconos y el porcentaje (`solo_iconos`)
         self._estrecho = self._bajo = False  # lo último que pidió `compactar`
-        # Anchos con texto o iconos, por escala y con o sin porcentaje.
-        self._anchos_barra: dict[tuple[bool, str, bool], int] = {}
+        # Anchos con texto o iconos por escala (siempre con los 5 controles para no oscilar).
+        self._anchos_barra: dict[tuple[bool, str], int] = {}
         self.dependencias = True  # trazos de macroetapa a expansión y de encapsulante a recinto
         self.ajustes: QSettings | None = None  # dónde se recuerda; sin él, los `ajustes` de la ventana que contiene la vista
         self._dependencias_leidas = False
         self._ultimo: tuple[Any, ...] | None = None  # lo último que se dibujó: lo repinta el botón de dependencias
+        self._comentarios_simulacion = geo_comentarios.ComentariosSimulacion(_Pintor.ancho, medida_comentario)
+        self._pintura_simulacion = PinturaSimulacion()
+        self.dibujado: tuple[Any, ...] | None = None  # (M, huella del estado) de lo que la escena tiene dibujado, lo pida quien lo pida (H5)
+        self._firma_encuadre: tuple[Any, ...] | None = None  # con qué se encuadró la última vez (al simular): si no cambia, no se vuelve a encuadrar
         self._ajuste_pendiente = False  # se encajó el dibujo antes de que la vista se mostrara (con su tamaño final): al mostrarse o al primer cambio de tamaño se encaja de nuevo
+        self._origen_pendiente = False
         self._encuadrando: QRectF | None = None  # lo que acaba de encuadrarse, hasta que la ventana termina de recolocarse
-        self._barra_zoom()
-        self.lista_diagnosticos = QListWidget(self)
-        self.lista_diagnosticos.setObjectName("listaDiagnosticos")
-        self.lista_diagnosticos.setWordWrap(True)
-        self.lista_diagnosticos.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.lista_diagnosticos.setStyleSheet(
-            "QListWidget { background:transparent; border:0; font-size:13px; } "
-            f"QListWidget[tecl=\"true\"]:focus {{ border:2px dashed {estilo.FOCO}; }} "
-            f"QListWidget::item {{ background:rgba(255,255,255,235); color:{estilo.TINTA}; padding:2px; }}")
-        self.lista_diagnosticos.hide()
-        self.indicador_diagnosticos = QLabel(self)
-        self.indicador_diagnosticos.setObjectName("indicadorDiagnosticos")
-        self.indicador_diagnosticos.setAccessibleName("Incidencias")
-        pm = QPixmap(40,40);pm.fill(Qt.GlobalColor.transparent)
-        pintor = QPainter(pm);pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
-        triangulo = QPainterPath(QPointF(18.6,5.6))
-        triangulo.quadTo(20,3,21.4,5.6);triangulo.lineTo(36.6,33.4)
-        triangulo.quadTo(38,36,35,36);triangulo.lineTo(5,36)
-        triangulo.quadTo(2,36,3.4,33.4);triangulo.closeSubpath()
-        pintor.setPen(QPen(QColor(COL["aviso"]),2,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap,
-                           Qt.PenJoinStyle.RoundJoin))
-        pintor.setBrush(QColor(COL["aviso"]));pintor.drawPath(triangulo)
-        pintor.setPen(QPen(QColor("white"),2,Qt.PenStyle.SolidLine,Qt.PenCapStyle.RoundCap))
-        pintor.drawLine(20,13,20,24)
-        pintor.setPen(Qt.PenStyle.NoPen);pintor.setBrush(QColor("white"))
-        pintor.drawEllipse(QPointF(20,30),2.3,2.3);pintor.end()
-        self.indicador_diagnosticos.setPixmap(pm)
-        self.indicador_diagnosticos.setStyleSheet("background:transparent; padding:0; margin:0; border:0")
-        self.indicador_diagnosticos.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.indicador_diagnosticos.hide()
-        # El resumen plegado («2 errores», «1 aviso», «Simulación detenida · 1 error») junto al triángulo; un clic (o Espacio) despliega la lista debajo
+        self._colocando_barra = False
+        self._ids_previos: set[str] | None = None
+        self._macros_previos: set[str] = set()
+        self._sel_previa: tuple[str, ...] = ()
+        self._marcados_previos: set[str] = set()
         self.diagnosticos_abiertos = False
-        self.resumen_diagnosticos = QPushButton(self)
-        self.resumen_diagnosticos.setObjectName("resumenDiagnosticos")
-        self.resumen_diagnosticos.setCheckable(True)
-        self.resumen_diagnosticos.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.resumen_diagnosticos.setAccessibleName("Resumen de incidencias")
-        self._estilo_resumen(estilo.AVISO)
-        self.resumen_diagnosticos.clicked.connect(self.desplegar_diagnosticos)
-        self.resumen_diagnosticos.hide()
+        self.vacio_diagnosticos = False
+        self.tarjeta_diagnosticos = _PanelDiagnosticos(self)
+        self.lista_diagnosticos = self.tarjeta_diagnosticos.lista
+        self.cerrar_diagnosticos_pedido = self.tarjeta_diagnosticos.cerrar_pedido
+        self._barra_zoom()
         self.controlador: Any = None  # al editar: recibe prensar / mover / soltar / doble con puntos del dibujo
         self.rejilla = False
         self.area_minima: QRectF | None = None
@@ -1748,10 +1903,19 @@ class VistaDiagrama(QGraphicsView):
         if c and hasattr(c, "girar_transiciones") and not getattr(c, "solo_seleccion", False) and e.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right) and e.modifiers() == (
                 Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
             c.girar_transiciones(-1 if e.key() == Qt.Key.Key_Left else 1); e.accept(); return  # girar las transiciones seleccionadas
+        if e.key() == Qt.Key.Key_Escape and self.diagnosticos_abiertos:
+            self.tarjeta_diagnosticos.cerrar_pedido.emit()
+            e.accept()
+            return
         if c and e.key() == Qt.Key.Key_Escape:
             c.seleccionar([]); e.accept(); return
-        if c and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter) and not e.modifiers():
-            (c.explicito if hasattr(c, "explicito") else lambda f: f())(self.editar_propiedades_teclado); e.accept(); return
+        tecla = e.key()
+        sin_mod = not (e.modifiers() & ~Qt.KeyboardModifier.KeypadModifier)
+        editar_accion = tecla == Qt.Key.Key_F2 and c and not getattr(c, "solo_seleccion", False) and c.accion_activa()
+        if c and sin_mod and (tecla in (Qt.Key.Key_Return, Qt.Key.Key_Enter) or editar_accion):
+            (c.explicito if hasattr(c, "explicito") else lambda f: f())(self.editar_propiedades_teclado)
+            e.accept()
+            return
         super().keyPressEvent(e)
 
     def editar_propiedades_teclado(self):
@@ -1764,10 +1928,6 @@ class VistaDiagrama(QGraphicsView):
         elif any(s['id'] == ident for s in c.M['steps']): c.pedir_etiqueta(ident)
         elif any(a['id'] == ident for a in c.ed.model['actions']) or c._es_borrador(ident):
             sid = next((s["id"] for s in c.M["steps"] if any(a["id"] == ident for a in s.get("actions", []))), None)
-            caja = c.accion_en_id(ident) if hasattr(c, "accion_en_id") else None
-            if caja is not None and c.datos_accion(ident)["tipo"] == "continua" and hasattr(self, "abrir_selector"):
-                c.seleccionar([ident]); c.desplegar_variable(caja)  # una continua: la variable se elige en el desplegable sobre ella (también con el teclado)
-                return
             c.pedir_accion(sid, ident)
             if hasattr(self.window(), "props_activo"): self.window().props_activo().accion.variable.setFocus()
         else:
@@ -1799,6 +1959,11 @@ class VistaDiagrama(QGraphicsView):
             self._manual = False
             self._origen = False
             self._barras()
+        self._ids_previos = None
+        self._macros_previos = set()
+        self._sel_previa = ()
+        self._marcados_previos = set()
+        self._origen_pendiente = False
         self.goma = None
         self.cuadro = None
         self._actualizar_seleccion()
@@ -1974,40 +2139,62 @@ class VistaDiagrama(QGraphicsView):
         menu = self.menu_contextual(opciones)
         menu.exec(event.globalPos())
 
-    def menu_contextual(self, opciones: list[tuple[str, Any]]) -> QMenu:
-        """El menú del botón derecho: «-» es un separador, una lista en lugar de la función es un submenú (sus opciones
-        pueden llevar un tercer elemento, el icono) y lo que el controlador marca en `menu_marcadas` (el tipo actual de
-        una acción, como «Etapa inicial» en una etapa) lleva su marca. Lo que está en `menu_desmarcadas` también es una
-        casilla (como «Enlace de activación» en una etapa de un recinto), pero sin marcar."""
-        menu = QMenu(self)
+    def menu_contextual(self, opciones: list[tuple[str, Any]]) -> MenuGrafcet:
+        """El menú del botón derecho con `MenuGrafcet`: ● para opciones excluyentes (`menu_exclusivas`), ✓ para casillas
+        independientes (`menu_marcadas`/`menu_desmarcadas`) y secciones homogéneas de iconos."""
+        con_iconos_raiz = any(isinstance(o, tuple) and len(o) > 2 for o in opciones)
+        menu = MenuGrafcet(self, tam_icono=20 if con_iconos_raiz else estilo.ICONO_MENU)
         marcadas = getattr(self.controlador, "menu_marcadas", set())
         desmarcadas = getattr(self.controlador, "menu_desmarcadas", set())
-        for texto, accion in opciones:
-            if texto == "-":
-                menu.addSeparator()
-                continue
-            if isinstance(accion, list):  # un submenú: sus opciones, con las marcadas del controlador
-                sub = menu.addMenu(texto)
-                if any(len(o) > 2 for o in accion):  # con iconos de verdad (dibujados): más grandes
-                    estilo = _EstiloIconos(sub.style())
-                    estilo.setParent(sub)
-                    sub.setStyle(estilo)
-                for t, f, *icono in accion:
-                    a = sub.addAction(icono[0], t, f) if icono else sub.addAction(t, f)
-                    if t in marcadas:
-                        a.setCheckable(True)
-                        a.setChecked(True)
-                        if icono:  # con iconos grandes la marca de la casilla no se ve: fila en negrita y icono con fondo
-                            fuente = a.font()
-                            fuente.setBold(True)
-                            a.setFont(fuente)
-                            a.setIcon(_icono_marcado(icono[0]))
-                continue
-            a = menu.addAction(texto, accion) if accion is not None else menu.addAction(texto)
-            a.setEnabled(accion is not None)
-            if texto in marcadas or texto in desmarcadas:
-                a.setCheckable(True)
-                a.setChecked(texto in marcadas)
+        exclusivas = getattr(self.controlador, "menu_exclusivas", set())
+
+        def poblar(destino: MenuGrafcet, entradas: list[tuple[str, Any]]) -> None:
+            limpias: list[tuple[str, Any]] = []
+            for item in entradas:
+                if item[0] == "-":
+                    if limpias and limpias[-1][0] != "-":
+                        limpias.append(item)
+                else:
+                    limpias.append(item)
+            if limpias and limpias[-1][0] == "-":
+                limpias.pop()
+
+            grupo_exclusivo: QActionGroup | None = None
+            for entrada in limpias:
+                texto, accion, *icono = entrada
+                if texto == "-":
+                    destino.addSeparator()
+                    grupo_exclusivo = None
+                    continue
+                if isinstance(accion, list):
+                    tam = 20 if any(len(o) > 2 for o in accion) else estilo.ICONO_MENU
+                    sub = MenuGrafcet(texto, destino, tam_icono=tam)
+                    destino.addMenu(sub)
+                    poblar(sub, accion)
+                    grupo_exclusivo = None
+                    continue
+                a = (
+                    destino.addAction(icono[0], texto, accion)
+                    if icono
+                    else (destino.addAction(texto, accion) if accion is not None else destino.addAction(texto))
+                )
+                a.setEnabled(accion is not None)
+                if texto in exclusivas:
+                    if grupo_exclusivo is None:
+                        grupo_exclusivo = QActionGroup(destino)
+                        grupo_exclusivo.setExclusive(True)
+                    a.setCheckable(True)
+                    a.setChecked(texto in marcadas)
+                    grupo_exclusivo.addAction(a)
+                elif texto in marcadas or texto in desmarcadas:
+                    a.setCheckable(True)
+                    a.setChecked(texto in marcadas)
+                    grupo_exclusivo = None
+                else:
+                    grupo_exclusivo = None
+
+        poblar(menu, opciones)
+        menu.normalizar_secciones()
         return menu
 
     def _barra_zoom(self) -> None:
@@ -2027,13 +2214,12 @@ class VistaDiagrama(QGraphicsView):
         self.b_menos.clicked.connect(self.alejar)
         self.l_zoom = QLabel("100 %")
         self.l_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        from .zoom_cabecera import PorcentajeZoom
-        self.porcentaje_zoom = PorcentajeZoom(self)
         self.b_mas = QToolButton()
         self.b_mas.setObjectName("pasoZoom")
         self.b_mas.setText("+")
         self.b_mas.setToolTip("Acercar (Ctrl+=)")
         self.b_mas.clicked.connect(self.acercar)
+        self.porcentaje_zoom = _ControlZoomPrioritario(self)
         self.b_ajustar = QToolButton()
         self.b_ajustar.setText("Centrar todo")
         self.b_ajustar.setIcon(estilo.icono("ajustar", estilo.TINTA, tam=20))
@@ -2059,8 +2245,16 @@ class VistaDiagrama(QGraphicsView):
         self.b_dependencias.clicked.connect(self.mostrar_dependencias)
         for w in (self.b_menos, self.l_zoom, self.b_mas, self.b_ajustar, self.b_seleccion):
             lay.addWidget(w)
+        self.barra.elementos = [
+            SimpleNamespace(widget=self.b_menos, prioridad=PRIORIDAD_CRITICA, opcional=False),
+            SimpleNamespace(widget=self.l_zoom, prioridad=PRIORIDAD_CRITICA, opcional=False),
+            SimpleNamespace(widget=self.b_mas, prioridad=PRIORIDAD_CRITICA, opcional=False),
+            SimpleNamespace(widget=self.b_ajustar, prioridad=PRIORIDAD_ALTA, opcional=True),
+            SimpleNamespace(widget=self.b_seleccion, prioridad=PRIORIDAD_BAJA, opcional=True),
+        ]
         self.b_dependencias.setParent(self)
         self.b_dependencias.hide()  # la ventana la aloja en la barra de herramientas
+        encuadre.registrar_flotante(self, self.barra, borde="arriba", separacion=estilo.E1)
         self.compactar(False, False)
         self.barra.adjustSize()
 
@@ -2069,6 +2263,7 @@ class VistaDiagrama(QGraphicsView):
         self.barra.setStyleSheet(estilo_barra_zoom())
         self.barra.layout().invalidate()
         self.barra.adjustSize()
+        self.tarjeta_diagnosticos.escalar()
         self._colocar()
 
     def compactar(self, estrecho: bool, bajo: bool) -> None:
@@ -2100,16 +2295,21 @@ class VistaDiagrama(QGraphicsView):
             self.compactar(self._estrecho, self._bajo)
 
     def ancho_barra(self, iconos: bool) -> int:
-        """Lo que mide el recuadro del zoom con solo iconos o con las palabras de «Centrar todo» y «Centrar selección» (se mide una vez por
-        escala: la ventana lo usa para decidir si caben en la cabecera)."""
-        clave = (iconos, estilo.ESCALA, not self.l_zoom.isHidden())
+        """Lo que mide el recuadro del zoom con solo iconos o con palabras (se mide una vez por escala con los 5 controles)."""
+        clave = (iconos, estilo.ESCALA)
         if clave not in self._anchos_barra:
             ahora = self._compacta
+            vis_sel = not self.b_seleccion.isHidden()
+            vis_zoom = not self.l_zoom.isHidden()
+            self.b_seleccion.setVisible(True)
+            self.l_zoom.setVisible(True)
             self._estilo_barra(iconos)
             self.barra.layout().invalidate()
             self.barra.layout().activate()
             self._anchos_barra[clave] = self.barra.layout().totalSizeHint().width()
             self._estilo_barra(ahora)
+            self.b_seleccion.setVisible(vis_sel)
+            self.l_zoom.setVisible(vis_zoom)
             self.barra.layout().invalidate()
             self.barra.layout().activate()
         return self._anchos_barra[clave]
@@ -2125,11 +2325,13 @@ class VistaDiagrama(QGraphicsView):
         sobre el dibujo (ni lo tapan ni reservan su franja al centrar todo); con None, vuelven a flotar arriba a la derecha.
         La ventana lo pide con la ventana estrecha o baja."""
         if diseno is not None and not self.barra_integrada:
+            encuadre.desregistrar_flotante(self, self.barra)
             diseno.addWidget(self.barra, 0, Qt.AlignmentFlag.AlignRight)
             self.barra_integrada = self.barra.integrada = True
         elif diseno is None and self.barra_integrada:
             self.barra.setParent(self)
             self.barra_integrada = self.barra.integrada = False
+            encuadre.registrar_flotante(self, self.barra, borde="arriba", separacion=estilo.E1)
             self.solo_iconos(False)  # (flotando sobre el dibujo vuelve a llevar sus palabras)
         else:
             return
@@ -2138,8 +2340,14 @@ class VistaDiagrama(QGraphicsView):
         self.barra.show()
         self.barra.adjustSize()
         self._colocar()
+        if not self.barra_integrada:
+            self._recolocar_barra_diferido()
         if not self._manual:
             self.ajustar()
+
+    def _recolocar_barra_diferido(self) -> None:
+        """Recoloca `_BarraZoom` tras finalizar los eventos de maquetación pendientes (`Ctrl+F`, cabecera)."""
+        QTimer.singleShot(0, self, self._colocar)
 
     def _ajustes(self) -> QSettings | None:
         """Dónde se recuerda el estado de las dependencias: los `ajustes` propios o, si no hay, los de la ventana que contiene
@@ -2179,12 +2387,32 @@ class VistaDiagrama(QGraphicsView):
 
     def _colocar(self) -> None:
         w, h = self.width(), self.height()
+        vp_w = max(1, self.viewport().width())
         sb = self.verticalScrollBar().width() if self.verticalScrollBar().isVisible() else 0
         sh = self.horizontalScrollBar().height() if self.horizontalScrollBar().isVisible() else 0
-        if not self.barra_integrada:
-            self.barra.move(w - self.barra.width() - sb - 8, 8)
-        bx, bw, bb = w - 252 - self.verticalScrollBar().sizeHint().width() - 8, 252, 2  # (reserva siempre el ancho de la barra, se vea o no)
-        # el aviso va siempre en el mismo sitio y con el mismo ancho, esté donde esté el zoom
+        if not self.barra_integrada and not self._colocando_barra:
+            self._colocando_barra = True
+            try:
+                max_barra = max(1, vp_w - 2 * estilo.E2)
+                self._estilo_barra(self._estrecho or self._bajo or self._solo_iconos)
+                self.b_seleccion.setVisible(bool(self.porcentaje_zoom.visible))
+                self.barra.layout().invalidate()
+                self.barra.layout().activate()
+                if vp_w >= 140:
+                    if self.barra.layout().totalSizeHint().width() > max_barra and not self._compacta:
+                        self._estilo_barra(True)
+                        self.barra.layout().invalidate()
+                        self.barra.layout().activate()
+                    if self.barra.layout().totalSizeHint().width() > max_barra and self.b_seleccion.isVisibleTo(self.barra):
+                        self.b_seleccion.setVisible(False)
+                        self.barra.layout().invalidate()
+                        self.barra.layout().activate()
+                tam = self.barra.layout().totalSizeHint()
+                if tam.isValid():
+                    self.barra.resize(min(tam.width(), max_barra) if vp_w >= 140 else tam.width(), tam.height())
+                encuadre.colocar_flotante(self, self.barra, "arriba_derecha", estilo.E2)
+            finally:
+                self._colocando_barra = False
         for b, lugar in self._bordes:
             if lugar == "izquierda":
                 b.move(0, (h - b.height()) // 2)
@@ -2195,76 +2423,43 @@ class VistaDiagrama(QGraphicsView):
             b.raise_()
         if not self.barra_integrada:
             self.barra.raise_()
-        if hasattr(self, "lista_diagnosticos"):
-            lista = self.lista_diagnosticos
-            ancho = max(80, bw - 48)
-            lista.setFixedWidth(ancho)
-            for i in range(lista.count()):
-                item = lista.item(i)
-                caja = lista.fontMetrics().boundingRect(QRect(0,0,max(1,ancho-28),10000), Qt.TextFlag.TextWordWrap, item.text())
-                tam = QSize(ancho-20, caja.height()+8)
-                if item.sizeHint() != tam:
-                    item.setSizeHint(tam)
-            lista.doItemsLayout()
-            alto = min(max(30, h // 3), sum(max(20, lista.sizeHintForRow(i)) for i in range(lista.count())) + 4)
-            lista.setFixedHeight(alto)
-            y0 = bb + 6 if self.barra_integrada else self.barra.y() + self.barra.height() + 2  # (con el zoom flotando arriba a la derecha, el aviso va debajo: nunca se pisan)
-            boton = self.resumen_diagnosticos
-            alto_boton = estilo.ALTO_CONTROL_COMPACTO  # C1: el alto de un control, centrado con el triángulo (de 40 px)
-            boton.setGeometry(bx + (8 if getattr(self, "vacio_diagnosticos", False) else 48), y0 + (40 - alto_boton) // 2, ancho, alto_boton)
-            lista.move(bx + 48, y0 + 38)
-            self.indicador_diagnosticos.setGeometry(bx, y0, 40, 40)
-            region = QRegion()
-            for i in range(lista.count()):
-                r = lista.visualItemRect(lista.item(i))
-                caja = lista.fontMetrics().boundingRect(QRect(0, 0, max(1,r.width()-8), 10000),
-                                                        Qt.TextFlag.TextWordWrap, lista.item(i).text())
-                region |= QRegion(r.x(), r.y(), min(r.width(), caja.width()+8), r.height())
-            if lista.verticalScrollBar().isVisible():
-                region |= QRegion(lista.verticalScrollBar().geometry())
-            lista.setMask(region)
-            lista.raise_()
-            boton.raise_()
-            self.indicador_diagnosticos.raise_()
+        encuadre.desregistrar_flotante(self, self.tarjeta_diagnosticos)
+        tarjeta = self.tarjeta_diagnosticos
+        if self.diagnosticos_abiertos and tarjeta.isVisibleTo(self):
+            util = encuadre.zona_util(self, margen=estilo.E2)
+            origen_vp = self.viewport().mapTo(self, QPoint(0, 0))
+            ancho = min(tarjeta.ancho_ideal(), max(1, util.width()))
+            alto_vp = max(1, self.viewport().height())
+            max_alto = min(util.height(), max(110, round(alto_vp * 0.40)))
+            alto = min(max_alto, max(64, tarjeta.alto_contenido(ancho)), util.height())
+            x = origen_vp.x() + util.left()
+            y_top = origen_vp.y() + util.top()
+            techo_abajo = origen_vp.y() + util.bottom()
+            for b, lugar in self._bordes:
+                if lugar == "abajo" and b.isVisibleTo(self):
+                    if x + ancho > b.x() - 4 and x < b.geometry().right() + 4:
+                        techo_abajo = min(techo_abajo, b.y() - 4)
+            alto = min(alto, max(64, techo_abajo - y_top + 1))
+            y = max(y_top, techo_abajo - alto + 1)
+            tarjeta.setGeometry(x, y, ancho, alto)
+            tarjeta.ajustar_cabecera()
+            tarjeta.raise_()
+            encuadre.registrar_flotante(self, tarjeta, borde="abajo", separacion=estilo.E1)
 
-    def _estilo_resumen(self, color: str) -> None:
-        """El resumen de incidencias es un enlace: sin recuadro ni fondo (tampoco al pasar el puntero ni al pulsar), con el texto y la flecha del
-        color del aviso (el ámbar oscuro, o el rojo de error si hay errores). Con Tab, el anillo de foco de siempre."""
-        if getattr(self, "_color_resumen", None) == color:
-            return
-        self._color_resumen = color
-        self.resumen_diagnosticos.setStyleSheet(
-            f"QPushButton#resumenDiagnosticos {{ background:transparent; color:{color}; border:0; padding:0 8px; text-align:left; "
-            f"font-size:13px; font-weight:600; min-height:0; }} "
-            f"QPushButton#resumenDiagnosticos:hover, QPushButton#resumenDiagnosticos:pressed, QPushButton#resumenDiagnosticos:checked "
-            f"{{ background:transparent; color:{color}; }} "
-            f"QPushButton#resumenDiagnosticos[tecl=\"true\"]:focus {{ border:2px dashed {estilo.FOCO}; padding:0 6px; }}")
-
-    def actualizar_diagnosticos(self, visible: bool, resumen: str = "", vacio: bool = False) -> None:
-        """Muestra u oculta los avisos de arriba a la derecha: el triángulo y, a su lado, `resumen` plegado con su flecha; la lista de mensajes,
-        debajo, solo si está desplegada (si lo estaba y llega otro aviso, sigue desplegada; si desaparecen todos, se oculta todo y vuelve a plegada)."""
-        if not visible or vacio:
-            self.diagnosticos_abiertos = False
+    def actualizar_diagnosticos(
+        self,
+        visible: bool,
+        resumen: str = "",
+        vacio: bool = False,
+        *,
+        errores: int = 0,
+        avisos: int = 0,
+    ) -> None:
+        """Muestra u oculta el panel de errores abierto sobre la pastilla de estado (abajo a la izquierda)."""
+        self.diagnosticos_abiertos = bool(visible)
         self.vacio_diagnosticos = bool(visible and vacio)
-        self.resumen_diagnosticos.setChecked(self.diagnosticos_abiertos)
-        if vacio:  # «Mostrar errores» marcado y nada que avisar: «Sin errores» en tono neutro, sin triángulo ni flecha
-            self._estilo_resumen(estilo.TINTA_2)
-            self.resumen_diagnosticos.setText("Sin errores")
-            self.resumen_diagnosticos.setToolTip("No hay errores ni avisos")
-        else:
-            self._estilo_resumen(estilo.ERROR if "error" in resumen.lower() else estilo.AVISO)
-            self.resumen_diagnosticos.setText(f"{resumen}  {'▾' if self.diagnosticos_abiertos else '▸'}")
-            self.resumen_diagnosticos.setToolTip(resumen + (" · clic para plegar la lista" if self.diagnosticos_abiertos else " · clic para ver los mensajes"))
-        self.lista_diagnosticos.setVisible(visible and not vacio and self.diagnosticos_abiertos)
-        self.resumen_diagnosticos.setVisible(visible)
-        self.resumen_diagnosticos.setEnabled(not vacio)
-        self.indicador_diagnosticos.setVisible(visible and not vacio)
+        self.tarjeta_diagnosticos.actualizar(visible, resumen, vacio, errores=errores, avisos=avisos)
         self._colocar()
-
-    def desplegar_diagnosticos(self, abierto: bool) -> None:
-        """Despliega o pliega la lista de mensajes bajo el resumen."""
-        self.diagnosticos_abiertos = bool(abierto)
-        self.actualizar_diagnosticos(self.resumen_diagnosticos.isVisible(), self.resumen_diagnosticos.text().rsplit("  ", 1)[0], getattr(self, "vacio_diagnosticos", False))
 
     def escala(self) -> float:
         return self.transform().m11()
@@ -2308,35 +2503,181 @@ class VistaDiagrama(QGraphicsView):
         self._situar(esquina, QPointF(0, 0))
 
     def _barras(self) -> None:
-        """Las barras de desplazamiento solo con zoom manual: al ajustar el dibujo cabe entero y no hay nada que mover."""
-        politica = Qt.ScrollBarPolicy.ScrollBarAlwaysOn if self._manual else Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        horizontal = vertical = politica  # fijas: así la vista no cambia de tamaño al desplazarse o acercar
-        if self._manual and self.controlador is not None and self._contenido is not None:
-            # Al editar, el zoom es siempre «manual» (el dibujo no se reencaja solo), pero una barra solo sirve si lo dibujado no cabe
-            # en esa dirección: se decide con el tamaño entero de la vista (no con el que deja la barra), así no oscila.
-            k = self.escala() or 1.0
-            marco = 2 * self.frameWidth()
-            on, off = Qt.ScrollBarPolicy.ScrollBarAlwaysOn, Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-            horizontal = on if self._contenido.width() * k + MARGEN_AJUSTE > self.width() - marco else off
-            vertical = on if self._contenido.height() * k + MARGEN_AJUSTE > self.height() - marco else off
+        """Las barras de desplazamiento solo cuando el dibujo desborda con zoom manual (edición y simulación)."""
+        horizontal, vertical = encuadre.politicas_barras(
+            self, self._contenido, manual=self._manual, escala=self.escala() or 1.0, margen=0.0
+        )
         self.setHorizontalScrollBarPolicy(horizontal)
         self.setVerticalScrollBarPolicy(vertical)
         self._colocar()
 
+    @staticmethod
+    def _unir_rects(rects: list[QRectF]) -> QRectF | None:
+        """Une una lista de rectángulos válidos en un único `QRectF`, o devuelve `None` si está vacía."""
+        caja: QRectF | None = None
+        for r in rects:
+            if not r.isNull() and (r.width() > 0 or r.height() > 0):
+                caja = QRectF(r) if caja is None else caja.united(r)
+        return caja
+
+    def _caja_ids(self, M: dict[str, Any], ids: set[str] | list[str] | tuple[str, ...]) -> QRectF | None:
+        """Rectángulo en coordenadas de escena de los elementos indicados por `ids`."""
+        M = self._comentarios_simulacion.modelo_dibujado(M)
+        objetivo = set(ids)
+        if not objetivo:
+            return None
+        rects: list[QRectF] = []
+        for s in M.get("steps", []):
+            if s["id"] in objetivo:
+                rects.append(QRectF(s["x"] + SX - H, s["y"] - H, 2 * H, 2 * H))
+        for m in M.get("macros", []):
+            if m["id"] in objetivo:
+                rects.append(QRectF(m["x"] + SX - H, m["y"] - H, 2 * H, 2 * H))
+        for t in M.get("transitions", []):
+            if t["id"] in objetivo:
+                rects.append(QRectF(t["x"] + SX - H, t["y"] - H, 2 * H, 2 * H))
+        for b in M.get("bars", []):
+            if b["id"] in objetivo:
+                rects.append(QRectF(b["x"] + SX, b["y"] - 8, max(20.0, float(b.get("ancho", 40))), 16.0))
+        if any(p["id"] in objetivo for p in M.get("partials", [])):
+            marcos = cajas_parciales(M)
+            for p in M.get("partials", []):
+                if p["id"] in objetivo and p["id"] in marcos:
+                    c = marcos[p["id"]]
+                    rects.append(QRectF(c["x0"], c["y0"], c["x1"] - c["x0"], c["y1"] - c["y0"]))
+        for c in (*self.cajas_acciones, *self.cajas_ordenes):
+            if c.get("id") in objetivo:
+                x, y, w, h = c["rect"]
+                rects.append(QRectF(x, y, w, h))
+        return self._unir_rects(rects)
+
+    def _caja_macro_y_expansion(self, M: dict[str, Any], mid: str) -> QRectF | None:
+        """Rectángulo conjunto de la macroetapa `mid` y su parcial de expansión."""
+        exp_ids = [
+            p["id"] for p in M.get("partials", [])
+            if p.get("kind") == "expansion" and p.get("macro") == mid
+        ]
+        return self._caja_ids(M, {mid, *exp_ids})
+
+    def asegurar_visible(self, r: QRectF | None, margen: int | None = None, conservar_zoom: bool = True) -> bool:
+        """Desplaza o ajusta lo mínimo para que `r` quede visible en `zona_util`, sin superar nunca el zoom actual."""
+        if r is None or not self.isVisible() or self.viewport().width() < 20 or self.viewport().height() < 20:
+            return False
+        m = estilo.E4 if margen is None else int(margen)
+        movido = encuadre.asegurar_visible(self, r, conservar_zoom=conservar_zoom, margen=m)
+        if movido:
+            self._manual = True
+            self._origen = False
+            self._barras()
+            self._actualizar_escena()
+            self._notificar()
+        return movido
+
+    def asegurar_encuadre_simulacion(
+        self,
+        activas: list[str] | tuple[str, ...] | set[str] | None = None,
+        permitir_activas: bool = False,
+    ) -> None:
+        """Al entrar a simulación, asegura que el dibujo entero (si cabe) o las etapas activas queden a la vista."""
+        if self._contenido is None or not self.isVisible():
+            return
+        if self.viewport().width() <= 1 or self.viewport().height() <= 1:
+            return
+        self._barras()
+        vp = self.viewport().rect()
+        en_vp = self.mapFromScene(self._contenido).boundingRect()
+        if en_vp.width() <= vp.width() and en_vp.height() <= vp.height():
+            if vp.contains(en_vp):
+                self._notificar()
+                return
+            util0 = encuadre.zona_util(self, margen=0)
+            m = estilo.E2 if (en_vp.width() + 2 * estilo.E2 <= util0.width()
+                              and en_vp.height() + 2 * estilo.E2 <= util0.height()) else 0
+            util = encuadre.zona_util(self, margen=m)
+            if en_vp.width() <= util.width() and en_vp.height() <= util.height():
+                self.asegurar_visible(self._contenido, margen=m, conservar_zoom=True)
+            else:
+                dx = 0.0
+                if en_vp.left() < vp.left():
+                    dx = float(en_vp.left() - vp.left())
+                elif en_vp.right() > vp.right():
+                    dx = float(en_vp.right() - vp.right())
+                dy = 0.0
+                if en_vp.top() < vp.top():
+                    dy = float(en_vp.top() - vp.top())
+                elif en_vp.bottom() > vp.bottom():
+                    dy = float(en_vp.bottom() - vp.bottom())
+                if abs(dx) >= 0.5 or abs(dy) >= 0.5:
+                    self._actualizar_escena()
+                    self._situar(self._contenido.center(), QPointF(en_vp.center()) - QPointF(dx, dy))
+            self._barras()
+            self._notificar()
+            return
+        if (permitir_activas or not vp.intersects(en_vp)) and activas and self._ultimo is not None:
+            caja_act = self._caja_ids(self._ultimo[0], set(activas))
+            if caja_act is not None:
+                self.asegurar_visible(caja_act.adjusted(-16, -16, 16, 16), conservar_zoom=True)
+        self._barras()
+        self._notificar()
+
     def _al_origen(self) -> None:
-        """En edición, hasta que se usa el ratón, el dibujo se queda arriba a la izquierda (donde empieza su área)."""
-        base = self._base()
-        if base is not None:
-            r = base.adjusted(-14, -14, 14, 14)
-            if self.area_minima is not None:
-                r = r.united(self.area_minima)
-            self._situar(r.topLeft(), QPointF(0, 0))
+        """Al abrir un documento en edición, centra lo dibujado sin superar 100 %; vacío, queda arriba a la izquierda."""
+        if self._contenido is None:
+            base = self.area_minima
+            if base is not None:
+                self.resetTransform()
+                self._actualizar_escena()
+                self._situar(base.adjusted(-14, -14, 14, 14).topLeft(), QPointF(0, 0))
+            self._origen_pendiente = False
+            return
+        if not self.isVisible() or self.viewport().width() < 40 or self.viewport().height() < 40:
+            self._origen_pendiente = True
+            return
+        self._origen_pendiente = False
+        util = encuadre.zona_util(self, margen=estilo.E4)
+        k_fit = min(
+            util.width() / max(1.0, self._contenido.width()),
+            util.height() / max(1.0, self._contenido.height()),
+            1.0,
+        )
+        if k_fit >= encuadre.ZOOM_MIN_ENCUADRE:
+            encuadre.encajar_en_zona_util(self, self._contenido, margen=estilo.E4, zoom_max=1.0)
+        else:
+            # Dibujo demasiado extenso para encajar entero (< 20 %): abrir al 100 % centrado arriba
+            self.resetTransform()
+            self._actualizar_escena()
+            self._situar(
+                QPointF(self._contenido.center().x(), self._contenido.top()),
+                QPointF(util.center().x(), float(util.top())),
+            )
+        self._barras()
+        self._actualizar_escena()
+        self._notificar()
 
     def mostrar(self, M: dict[str, Any], S: dict[str, Any], sel: set[str] | None = None,
-                marcados: set[str] | None = None, naranja: set[str] | None = None) -> None:
+                marcados: set[str] | None = None, naranja: set[str] | None = None, solo_realces: bool = False) -> None:
+        """Dibuja `M` con el estado `S`. Con `solo_realces` (un paso del parpadeo, en edición) solo se aplica a la escena lo que cambia, sin
+        retirar las marcas provisionales de un gesto en curso ni reencajar la vista."""
         self._leer_dependencias()
         if self.controlador is None and sel is None: sel = self.seleccion_navegacion
         self._ultimo = (M, S, sel, marcados, naranja)
+        escena = self.scene()
+        incremental = isinstance(escena, EscenaIncremental)  # (en edición y en simulación)
+        if incremental:
+            from .escena.modelo_visual import construir
+            comentarios = self._comentarios_simulacion if self.controlador is None else None
+            mv = construir(M, S, sel, marcados, naranja, self.dependencias,
+                           comentarios=comentarios, pintura=self._pintura_simulacion)
+            if solo_realces:
+                escena.aplicar(mv)
+                self.dibujado = (M, self.huella_estado(S))
+                self.cajas_acciones, self.uniones_acciones, self.cajas_ordenes = mv.cajas, mv.uniones, mv.ordenes
+                if self.navegacion and self.navegacion.parcial.currentData():
+                    self.navegacion.filtrar()  # (con un filtro puesto, los realces nuevos también lo cumplen)
+                r = escena.itemsBoundingRect()
+                self._contenido = r if not r.isEmpty() else None
+                return
+            self._quitar_provisionales()
         self.goma = None
         self.cuadro = None
         self._marcas = []
@@ -2345,20 +2686,105 @@ class VistaDiagrama(QGraphicsView):
         self.iman = None
         self.destino = None
         self.prohibidos = []
-        self.cajas_acciones = dibujar(self.scene(), M, S, sel, marcados, naranja, self.uniones_acciones, self.cajas_ordenes,
-                                      self.dependencias)
-        if self.navegacion: self.navegacion.actualizar(M, S)
+        if incremental:
+            escena.aplicar(mv)
+            self.cajas_acciones, self.uniones_acciones, self.cajas_ordenes = mv.cajas, mv.uniones, mv.ordenes
+        else:
+            self.cajas_acciones = dibujar(self.scene(), M, S, sel, marcados, naranja, self.uniones_acciones, self.cajas_ordenes,
+                                          self.dependencias)
+        self.dibujado = (M, self.huella_estado(S))
+        if self.navegacion:
+            self.navegacion.actualizar(M, S)
         r = self.scene().itemsBoundingRect()
         self._contenido = r if not r.isEmpty() else None
         self._actualizar_seleccion()
-        self._actualizar_escena()
-        if not self._manual:
-            self.ajustar()
-        elif self._origen:
-            self._al_origen()
-        if self._manual and self.controlador is not None:
+        firma = self._firma_vista() if self.controlador is None else None
+        if firma is not None and firma == self._firma_encuadre:
+            pass  # al simular, si lo dibujado y la vista no cambian, el encuadre es el de antes (rehacerlo repinta y renotifica)
+        else:
+            self._actualizar_escena()
+            if not self._manual:
+                self.ajustar()
+            elif self._origen:
+                self._al_origen()
+            self._firma_encuadre = self._firma_vista() if self.controlador is None else None
+        if self._manual:
             self._barras()  # lo dibujado cambió: puede haber dejado de caber, o de sobrar la barra
+        if self.controlador is not None:
+            ids_actuales = (
+                {s["id"] for s in M.get("steps", [])}
+                | {m["id"] for m in M.get("macros", [])}
+                | {t["id"] for t in M.get("transitions", [])}
+                | {b["id"] for b in M.get("bars", [])}
+                | {p["id"] for p in M.get("partials", [])}
+                | {a["id"] for s in M.get("steps", []) for a in s.get("actions", [])}
+                | {d["id"] for d in M.get("draftActions", [])}
+            )
+            macros_actuales = {m["id"] for m in M.get("macros", [])}
+            sel_tuple = tuple(sorted(sel or ()))
+            marcados_actuales = set(naranja or ()) | set(marcados or ())
+            pulsando = (
+                bool(QApplication.mouseButtons() & (Qt.MouseButton.LeftButton | Qt.MouseButton.MiddleButton))
+                or bool(getattr(self.controlador, "_arrastre", False))
+                or self._pan is not None
+            )
+            if self._ids_previos is not None and not pulsando:
+                nuevas_macros = macros_actuales - self._macros_previos
+                nuevos_ids = ids_actuales - self._ids_previos
+                nuevos_marcados = marcados_actuales - self._marcados_previos
+                if nuevas_macros:
+                    cajas = [c for mid in nuevas_macros if (c := self._caja_macro_y_expansion(M, mid)) is not None]
+                    caja = self._unir_rects(cajas)
+                    if caja is not None:
+                        self.asegurar_visible(caja.adjusted(-16, -16, 16, 16), conservar_zoom=False)
+                elif nuevos_ids:
+                    obj = {i for i in (sel or set()) if i in nuevos_ids} or nuevos_ids
+                    caja = self._caja_ids(M, obj)
+                    if caja is not None:
+                        self.asegurar_visible(caja, conservar_zoom=True)
+                elif sel and sel_tuple != self._sel_previa:
+                    caja = self._caja_ids(M, sel)
+                    if caja is not None:
+                        self.asegurar_visible(caja, conservar_zoom=True)
+                elif nuevos_marcados:
+                    caja = self._caja_ids(M, nuevos_marcados)
+                    if caja is not None:
+                        self.asegurar_visible(caja, conservar_zoom=True)
+            self._ids_previos = ids_actuales
+            self._macros_previos = macros_actuales
+            self._sel_previa = sel_tuple
+            self._marcados_previos = marcados_actuales
+        else:
+            self._ids_previos = None
+            self._macros_previos = set()
+            self._sel_previa = ()
+            self._marcados_previos = set()
         self.vista_cambiada.emit()
+
+    @staticmethod
+    def huella_estado(S: dict[str, Any]) -> dict[str, Any]:
+        """Lo que del estado de la simulación cambia el dibujo (el reloj y la traza se muestran fuera de él). Sin copia profunda: cada
+        `Vista.state()` da objetos nuevos y el motor no cambia en el sitio los que comparte (ni nadie cambia el estado que recibe); lo prueban
+        SESC86 y SESC87."""
+        return {k: v for k, v in S.items() if k not in ("time", "timeUs", "trace", "nextEvent", "nextEventUs")}
+
+    def _firma_vista(self) -> tuple[Any, ...]:
+        """Todo de lo que depende el encuadre automático: lo dibujado, el tamaño de la vista, su zoom y su estado."""
+        c, a = self._contenido, self.area_minima
+        rect = lambda r: None if r is None else (r.x(), r.y(), r.width(), r.height())  # noqa: E731
+        v = self.viewport()
+        return (rect(c), rect(a), v.width(), v.height(), self.isVisible(), self._manual, self._origen, self.transform().m11())
+
+    def _quitar_provisionales(self) -> None:
+        """Las marcas provisionales (lazo, imán, destino, cajas rojas, anclas) viven en la escena fuera del modelo visual: el dibujo
+        completo las destruía con `clear`; aquí se retiran a mano."""
+        sc = self.scene()
+        for it in [*self._marcas, self.goma, self.cuadro, self.iman, self.destino, *self.prohibidos]:
+            try:
+                if it is not None and it.scene() is sc:
+                    sc.removeItem(it)
+            except RuntimeError:
+                pass  # ya destruido con la escena
 
     def guardar_encuadre(self) -> tuple:
         """Fija el zoom y un punto en coordenadas de pantalla durante un cambio de paneles/modo."""
@@ -2449,11 +2875,11 @@ class VistaDiagrama(QGraphicsView):
         k = min(max(self.escala() * factor, ZOOM_MIN), ZOOM_MAX) / self.escala()
         self._manual = True
         self._origen = False
-        self._barras()  # (con zoom manual aparecen las barras y la vista cambia de tamaño: el centro, el de ahora)
         c = ancla if ancla is not None else QPointF(self.viewport().width() / 2, self.viewport().height() / 2)
         p = self._a_escena(c)
         self.scale(k, k)
         self._actualizar_escena()
+        self._barras()  # evaluar políticas tras cambiar la escala para no ir un paso por detrás
         self._situar(p, c)
         self._notificar()
 
@@ -2468,11 +2894,10 @@ class VistaDiagrama(QGraphicsView):
         r = self.mapFromScene(QRectF(x, y, w, h)).boundingRect()
         cb = SelectorAccion(self.viewport())
         cb.setAccessibleName("Variable de la acción")
-        cb.setItemDelegate(_OpcionConPapel(cb))
         for texto, dato, habilitada, *papel in opciones:
             cb.addItem(texto, dato)
             if papel and papel[0]:
-                cb.setItemData(cb.count() - 1, papel[0], Qt.ItemDataRole.UserRole + 1)
+                cb.setItemData(cb.count() - 1, papel[0], ROL_PAPEL)
             if not habilitada:
                 cb.model().item(cb.count() - 1).setEnabled(False)
         cb.setStyleSheet(f"QComboBox {{ padding:0 2px 0 {SELECTOR_PAD_IZQ}px; }} QComboBox:focus {{ padding:0 1px 0 {SELECTOR_PAD_IZQ - 1}px; }} "
@@ -2541,6 +2966,8 @@ class VistaDiagrama(QGraphicsView):
             self.mostrar(*self._ultimo)
 
         self.anclaje.conectar()
+        if self._origen_pendiente and self._origen:
+            self._al_origen()
 
     def resizeEvent(self, event: Any) -> None:  # noqa: N802
         """Con zoom manual conserva el punto respecto a la ventana, incluso si la vista cambia de origen."""
@@ -2563,6 +2990,8 @@ class VistaDiagrama(QGraphicsView):
                 anclaje.corrigiendo = corrigiendo
                 if not corrigiendo:
                     anclaje.restaurar(forzar=True)
+        if self._origen_pendiente and self._origen and self.isVisible() and self.viewport().width() >= 40:
+            self._al_origen()
         self._colocar()
         self.vista_cambiada.emit()
 
@@ -2583,15 +3012,6 @@ class VistaDiagrama(QGraphicsView):
             h.setValue(h.value() - dx)
             v.setValue(v.value() - dy)
         event.accept()
-
-    def viewportEvent(self, event: Any) -> bool:  # noqa: N802
-        """El pellizco de un panel táctil (gesto nativo de zoom, macOS y Linux) acerca o aleja anclado a los dedos."""
-        if event.type() == QEvent.Type.NativeGesture and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
-            self._origen = False
-            self.zoom(max(0.2, 1.0 + event.value()), event.position())
-            event.accept()
-            return True
-        return super().viewportEvent(event)
 
     def mouseDoubleClickEvent(self, event: Any) -> None:  # noqa: N802
         if self.controlador is not None:
@@ -2633,12 +3053,8 @@ class VistaDiagrama(QGraphicsView):
         self.centerOn(p)
 
     def centrar_si_fuera(self, p: QPointF) -> bool:
-        """Lleva a la vista el punto si queda fuera de lo que se ve; devuelve si se desplazó."""
-        visible = self.mapToScene(self.viewport().rect()).boundingRect()
-        if visible.contains(p):
-            return False
-        self.centerOn(p)
-        return True
+        """Lleva a la vista el punto si queda fuera de la zona útil; devuelve si se desplazó."""
+        return self.asegurar_visible(QRectF(p.x() - H, p.y() - H, 2 * H, 2 * H), conservar_zoom=True)
 
 
 def imagen(M: dict[str, Any], S: dict[str, Any], escala: float = 2.0, dependencias: bool = False) -> QImage:

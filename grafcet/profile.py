@@ -15,7 +15,7 @@ from .diagnostics import Diagnostic
 PROFILE_ID = "grafcet-impl-provisional"
 PROFILE_VERSION = "0.1.0"
 FORMAT_VERSION = "0.1"
-APP_VERSION = "1.1.8"
+APP_VERSION = "1.2.0"
 NORMATIVE_BASE = {
     "standard": "IEC 60848",
     "edition": "3.0",
@@ -48,7 +48,7 @@ FINDINGS = {
     "H-05": "Activación de etapa ya activa no incluida en D: no ejecuta sus acciones (comparador 3.3 A)",
     "H-07": "Valor inicial distinto de cero: no se admite; se usa una acción al activar (hoja 08 1.5)",
     "H-08": "Parcial dentro de otro sin encapsulante: no se admite (8.1 C)",
-    "H-09": "Base temporal compuesta (la salida y reentrada en el mismo instante quedó decidida en P-IMP-18)",
+    "H-09": "Base temporal compuesta (P-IMP-18 extendida el 24-11-2026: P-IMP-176)",
     "H-10": "Lectura de salidas continuas en expresiones: según la situación del momento (8.2 C)",
     "H-18": "Momento de aplicación del forzado: el destino evoluciona y el forzado se aplica después (7.2 B)",
     "H-23": "La lectura «recorrido» de U-03, aplicada literalmente, produce ciclos transitorios sin fin",
@@ -99,7 +99,11 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("eventos.recorrido", "Un evento solo franquea las transiciones validadas antes de él; una acción por evento solo "
        "se ejecuta si su etapa estaba activa antes y no sale con él", "provisional",
        "decisión del responsable, comparador 27-10-2026, 5.1 «situación anterior» (seleccionable, P-IMP-15), 5.2 B y 5.3 A", "REQ-EVT-03", "REQ-SEM-09"),
-    _c("eventos.internos", "Flancos sobre actividad, variables internas o condiciones temporales", "no-soportada", "U-03", "REQ-EVT-03"),
+    _c("eventos.actividad", "Flancos sobre actividad (etapas, parciales, macroetapas): verdaderos solo en la evolución "
+       "inmediatamente siguiente a la que cambió el operando, aunque sea fugaz; al arrancar no hay flancos",
+       "provisional", "decisión del responsable, chat 20-11-2026, U-03 (flancos sobre actividad)", "REQ-EVT-03"),
+    _c("eventos.internos", "Flancos sobre variables internas, condiciones temporales u operandos que mezclan entradas con "
+       "actividad o con internas", "no-soportada", "U-03", "REQ-EVT-03"),
     _c("eventos.franqueamiento", "Eventos de franqueamiento como disparadores", "no-soportada", "U-03", "REQ-EVT-03"),
     _c("lotes", "Lotes simultáneos y lotes ordenados con igual tiempo", "provisional", "P", "REQ-EVT-02"),
     _c("temporal.delay", "delay(d1,p,d2) ordinario con d1>0", "provisional", "I (U-01)", "REQ-TMP-02"),
@@ -112,7 +116,9 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("temporal.duracion-etapa-inicial", "La duración de una etapa inicial cuenta desde τ=0 (oráculos T-12a/T-12c)", "provisional", "I; decisión del responsable, hoja 08 1.4 A", "REQ-TMP-02"),
     _c("temporal.reentrada-virtual", "Salida y reentrada en el mismo instante: la duración de la etapa no se interrumpe",
        "provisional", "decisión del responsable de producto, 25-10-2026 (P-IMP-18; cierra H-09)", "REQ-TMP-02"),
-    _c("temporal.base-compuesta", "Base temporal distinta de entradas o active(etapa)", "no-soportada", "H-09", "REQ-TMP-02"),
+    _c("temporal.base-compuesta", "Base temporal compuesta booleana sin flancos (solo vale el fin del instante; "
+       "reemplaza a la prohibición inicial de H-09)", "provisional",
+       "decisión del responsable, 24-11-2026 (P-IMP-176; extiende P-IMP-18)", "REQ-TMP-02"),
     _c("temporal.elapsed", "Duración elapsed(etapa) ejecutable", "no-soportada",
        "no implementada en esta iteración; el valor con la etapa inactiva ya está decidido: 0 (decisión del responsable, comparador 27-10-2026, 4.5 A)", "REQ-TMP-02"),
     _c("acciones.continuas", "Disyunción de contribuciones continuas sobre situación efectiva", "provisional", "I (U-01)", "REQ-ACT-01"),

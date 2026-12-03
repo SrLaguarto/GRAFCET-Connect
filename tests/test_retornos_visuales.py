@@ -65,7 +65,7 @@ class Retornos(unittest.TestCase):
         self.assertEqual(v.state()["situation"], ["E1"])
 
     def test_SSAL03_valor_actual_sobre_destino_asignacion_centrado_y_solo_lectura(self):
-        """REQ-SIM-03, REQ-ACT-02: valor observado sobre la variable destino, centrado y tabular en Qt/JS, ausente en edición."""
+        """REQ-SIM-03, REQ-ACT-02: cápsula tabular sobre el destino y ausente en edición."""
         m = M().var("p").var("contador","internal","int").step("A",True).stored("A","contador","event","contador + 1",event="rise(p)")
         v = vista(m,{"A":(100,150)});v.act("fijar", {"cambios":{"p":True}})
         antes = copy.deepcopy(v.s.z);st = v.state();self.assertEqual(v.s.z,antes)
@@ -83,14 +83,12 @@ class Retornos(unittest.TestCase):
             def rec(n):
                 yield n
                 for c in n.get("hijos",[]):yield from rec(c)
-            valores = [n for n in rec(tree) if n.get("attrs",{}).get("class")=="variable-value"]
-            self.assertEqual(len(valores),1)
-            eng=QJSEngine();js=(ROOT/"tools/dibujo.js").read_text(encoding="utf-8").replace("{x, y, ...attrs}","Object.assign({x, y}, attrs)")
-            self.assertFalse(eng.evaluate(MOCK_DOM+js).isError())
-            a=v.model["steps"][0]["actions"][0]
-            r=eng.evaluate("var g=new MockEl('g');drawAction(g,248,150,%s,%s);JSON.stringify(g.children[0].children.filter(e=>e.attrs.class==='variable-value').map(e=>e.textContent))"%(json.dumps(a),json.dumps(st)))
-            self.assertEqual(json.loads(r.toString()),["1"])
-            self.assertEqual(valores[0]["attrs"]["text-anchor"],"middle")
+            accion = next(n for n in rec(tree) if n.get("attrs", {}).get("class", "").startswith("act "))
+            valores = [n for n in rec(accion) if n.get("attrs", {}).get("class") == "timer-state run value-state"]
+            valor_web, = valores
+            fondo, etiqueta = valor_web["hijos"]
+            self.assertEqual(fondo["attrs"]["class"], "timer-pill")
+            self.assertEqual(etiqueta["texto"], "1")
 
     def test_SSAL04_retornos_desde_derecha_rodean_condicion_y_banderita(self):
         """REQ-EDT-02, REQ-MOD-03: el retorno pasa por encima de las marcas y conserva su unión final, también con ruta manual."""
@@ -102,12 +100,14 @@ class Retornos(unittest.TestCase):
             modelo = copy.deepcopy(v.model)
             if manual:modelo["linkStyles"]={"vuelta|A|post":{"route":{"laneX":520,"entryY":62}}}
             e = next(e for e in enlaces(modelo) if e["id"]=="vuelta|A|post")
-            self.assertEqual(e["pts"][-1],(200,78))
-            self.assertEqual(e["pts"][-2][1],62)
-            self.assertEqual(e["pts"][-3][0],230)
-            self.assertLessEqual(e["pts"][-4][1],46)
+            self.assertEqual(len(e["pts"]), 6)
+            self.assertEqual(e["pts"][-1], (200, 78))
+            self.assertEqual(e["pts"][-2][0], 200)
+            self.assertLessEqual(e["pts"][-2][1], 46)
+            self.assertEqual(e["pts"][-3][1], e["pts"][-2][1])
             self.assertTrue(e["arrows"])
-            if manual:self.assertEqual(e["pts"][2][0],620)
+            if manual:
+                self.assertEqual(e["pts"][2][0], 620)
         # La web consume exactamente los recorridos compartidos, sin calcular otros.
         self.assertEqual(v.model["links"],enlaces(v.model))
 
@@ -147,25 +147,35 @@ class Incidencias(BaseQt):
         self.w.hide();super().tearDown();QApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
     def test_SSAL07_cadena_transiciones_bloquea_play_e_icono_alineado_al_zoom(self):
-        """REQ-MOD-02, REQ-EDT-09: transiciones consecutivas bloquean Play; icono anclado al zoom con cualquier ancho de aviso."""
-        w,e=self.vacio();entradas(e.ed,"p")
-        a=e.ed.add_step("g","1",True,at=(100,80));b=e.ed.add_step("g","2",at=(100,400))
-        ts=[e.ed.add_transition("g","p",at=(100,y))[0] for y in (160,240,320)]
-        e.ed.connect(a,ts[0]);e.ed.connect(ts[-1],b)
-        for x,y in zip(ts,ts[1:]):e.ed.connect(x,y)
-        e.cambia();w.resize(1366,768);w.show();QTest.qWait(20)
+        """REQ-MOD-02, REQ-EDT-09: transiciones consecutivas bloquean Play; el panel de errores queda abajo a la izquierda dentro de la vista."""
+        from escritorio import encuadre
+        w, e = self.vacio()
+        entradas(e.ed, "p")
+        a = e.ed.add_step("g", "1", True, at=(100, 80))
+        b = e.ed.add_step("g", "2", at=(100, 400))
+        ts = [e.ed.add_transition("g", "p", at=(100, y))[0] for y in (160, 240, 320)]
+        e.ed.connect(a, ts[0])
+        e.ed.connect(ts[-1], b)
+        for x, y in zip(ts, ts[1:]):
+            e.ed.connect(x, y)
+        e.cambia()
+        w.resize(1366, 768)
+        w.show()
+        QTest.qWait(20)
         with mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:
             w.a_ejecutar.setChecked(True)
-        self.assertTrue(aviso.called);self.assertFalse(w.a_ejecutar.isChecked())
-        self.assertIn("no pueden ir seguidas",aviso.call_args.args[2]);self.assertNotIn("D-ALTERNANCIA",aviso.call_args.args[2])
-        d=w.diagrama
-        for ancho in (1366,1000):
-            w.resize(ancho,768);QTest.qWait(20)
-            self.assertEqual(d.indicador_diagnosticos.x(),d.width()-252-d.verticalScrollBar().sizeHint().width()-8)  # (siempre en el mismo sitio y con el mismo ancho)
-            self.assertEqual(d.lista_diagnosticos.x(),d.indicador_diagnosticos.x()+48)
-        imagen=d.indicador_diagnosticos.pixmap().toImage()
-        self.assertEqual(imagen.pixelColor(20,30).name(),"#ffffff")
-        self.assertEqual(imagen.pixelColor(21,30).name(),"#ffffff")
+        self.assertTrue(aviso.called)
+        self.assertFalse(w.a_ejecutar.isChecked())
+        self.assertIn("no pueden ir seguidas", aviso.call_args.args[2])
+        self.assertNotIn("D-ALTERNANCIA", aviso.call_args.args[2])
+        d = w.diagrama
+        for ancho in (1366, 1000):
+            w.resize(ancho, 768)
+            QTest.qWait(20)
+            self.assertTrue(d.tarjeta_diagnosticos.isVisible())
+            self.assertTrue(d.rect().contains(d.tarjeta_diagnosticos.geometry()))
+            self.assertGreater(d.tarjeta_diagnosticos.y(), d.height() // 2)
+            self.assertIn(d.tarjeta_diagnosticos, encuadre.flotantes_registrados(d))
 
     def test_SSAL08_y_invalida_bloquea_vista_y_play_senala_su_barra(self):
         """REQ-MOD-03, REQ-EDT-09: la barra Y inválida bloquea el simulador y Play y se puede localizar en el dibujo."""
@@ -191,17 +201,25 @@ class Incidencias(BaseQt):
         e=Edicion.desde(m.doc,{"A":(100,150),"ida":(100,270),"B":(100,390),"vuelta":(420,470)},"Retorno")
         self.w._establecer_edicion(e)
         ident="vuelta|A|post"
-        for segmento,clave,delta in ((1,"exitY",QPointF(0,20)),(2,"laneX",QPointF(40,0)),(5,"entryY",QPointF(0,10))):
-            e.seleccionar([ident]);r=next(r for r in enlaces(e.M) if r["id"]==ident)
-            self.assertEqual(len(r["pts"]),8)
-            handle=next(h for h in r["handles"] if h["segment"]==segmento)
-            inicio=QPointF(*handle["pos"]);fin=inicio+delta
-            antes=copy.deepcopy(e.ed.link_styles());n=len(e.ed.undo_stack)
-            e.prensar(inicio);self.assertEqual(e.arrastre["tipo"],"tramo")
-            e.mover(fin);e.soltar(fin)
-            self.assertEqual(len(e.ed.undo_stack),n+1)
-            despues=e.ed.link_styles();self.assertIn(clave,despues[ident]["route"])
-            self.assertNotEqual(despues,antes)
-            r=next(r for r in enlaces(e.M) if r["id"]==ident)
-            self.assertLessEqual(r["pts"][-4][1],96)
-            e.deshacer();self.assertEqual(e.ed.link_styles(),antes)
+        for segmento, clave, delta in ((1, "exitY", QPointF(0, 20)), (2, "laneX", QPointF(40, 0)), (3, "entryY", QPointF(0, 10))):
+            e.seleccionar([ident])
+            r = next(r for r in enlaces(e.M) if r["id"] == ident)
+            self.assertEqual(len(r["pts"]), 6)
+            handle = next(h for h in r["handles"] if h["segment"] == segmento)
+            inicio = QPointF(*handle["pos"])
+            fin = inicio + delta
+            antes = copy.deepcopy(e.ed.link_styles())
+            n = len(e.ed.undo_stack)
+            e.prensar(inicio)
+            self.assertEqual(e.arrastre["tipo"], "tramo")
+            e.mover(fin)
+            e.soltar(fin)
+            self.assertEqual(len(e.ed.undo_stack), n + 1)
+            despues = e.ed.link_styles()
+            self.assertIn(clave, despues[ident]["route"])
+            self.assertNotEqual(despues, antes)
+            r = next(r for r in enlaces(e.M) if r["id"] == ident)
+            self.assertLessEqual(r["pts"][-2][1], 96)
+            self.assertEqual(r["pts"][-3][1], r["pts"][-2][1])
+            e.deshacer()
+            self.assertEqual(e.ed.link_styles(), antes)

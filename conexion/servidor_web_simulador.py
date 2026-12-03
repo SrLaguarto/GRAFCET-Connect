@@ -1,10 +1,12 @@
-"""Localización por contenido y activación conservadora del servidor web del simulador."""
+"""Localización por contenido y configuración conservadora del servidor web del simulador."""
 from dataclasses import dataclass
 import ctypes
 import os
 from pathlib import Path
 import re
 import tempfile
+
+from .http_directo import ClienteDirecto, ErrorDirecto
 
 PATRON = re.compile(r"(?im)^([ \t]*app[ \t]*\.[ \t]*web_server[ \t]*=[ \t]*)([^\r\n#;]*)([^\r\n]*)")
 
@@ -62,24 +64,25 @@ def _decodificar(datos):
     return b"", "latin-1", datos.decode("latin-1")
 
 
-def _preparar(datos):
+def _preparar(datos, habilitar):
     bom, codificacion, texto = _decodificar(datos)
+    valor_nuevo = "True" if habilitar else "False"
     asignaciones = list(PATRON.finditer(texto))
-    if asignaciones and all(m.group(2).strip().casefold() == "true" for m in asignaciones):
+    if asignaciones and all(m.group(2).strip().casefold() == valor_nuevo.casefold() for m in asignaciones):
         return datos
     if asignaciones:
         def reemplazar(m):
-            if m.group(2).strip().casefold() == "true":
+            if m.group(2).strip().casefold() == valor_nuevo.casefold():
                 return m.group(0)
             valor = m.group(2)
             margen = valor[len(valor.rstrip(" \t")):]
-            return m.group(1) + "True" + margen + m.group(3)
+            return m.group(1) + valor_nuevo + margen + m.group(3)
         texto = PATRON.sub(reemplazar, texto)
     else:
         salto = next(iter(re.findall(r"\r\n|\n|\r", texto)), "\r\n")
         if texto and not texto.endswith(("\n", "\r")):
             texto += salto
-        texto += "app.web_server = True" + salto
+        texto += f"app.web_server = {valor_nuevo}" + salto
     return bom + texto.encode(codificacion)
 
 
@@ -90,10 +93,35 @@ def estado(documentos=None):
     archivo = resultado.carpeta / "auto.cfg"
     if not archivo.exists():
         return "falta"
-    datos = archivo.read_bytes()
-    _, _, texto = _decodificar(datos)
-    asignaciones = list(PATRON.finditer(texto))
-    return "activo" if asignaciones and all(m.group(2).strip().casefold() == "true" for m in asignaciones) else "falta"
+    valores = _valores_configurados(archivo)
+    return "activo" if valores and all(v == "true" for v in valores) else "falta"
+
+
+def _valores_configurados(archivo):
+    _, _, texto = _decodificar(archivo.read_bytes())
+    return [m.group(2).strip().casefold() for m in PATRON.finditer(texto)]
+
+
+def configurado(documentos=None):
+    """Para prevenir el choque con Modbus, basta una asignación activa en el archivo localizado."""
+    carpeta = localizar(documentos).carpeta
+    if carpeta is None:
+        return False
+    try:
+        return "true" in _valores_configurados(carpeta / "auto.cfg")
+    except FileNotFoundError:
+        return False
+
+
+def responde_local():
+    cliente = ClienteDirecto(timeout=0.2)
+    try:
+        cliente.catalogo()
+    except ErrorDirecto:
+        return False
+    finally:
+        cliente.cerrar()
+    return True
 
 
 def _guardar(archivo, anterior, nuevo):
@@ -112,19 +140,30 @@ def _guardar(archivo, anterior, nuevo):
 
 
 def activar(documentos=None):
+    return _configurar(documentos, habilitar=True)
+
+
+def desactivar(documentos=None):
+    return _configurar(documentos, habilitar=False)
+
+
+def _configurar(documentos, habilitar):
+    accion, estado_nuevo = ("activar", "activado") if habilitar else ("desactivar", "desactivado")
     try:
         resultado = localizar(documentos)
         if not resultado.correcto:
             return resultado
         archivo = resultado.carpeta / "auto.cfg"
         anterior = archivo.read_bytes() if archivo.exists() else None
-        nuevo = _preparar(anterior or b"")
+        if anterior is None and not habilitar:
+            return Resultado(False, "No se encontró auto.cfg", resultado.carpeta)
+        nuevo = _preparar(anterior or b"", habilitar)
         if anterior == nuevo:
-            return Resultado(True, "El servidor web ya está activado en su configuración", resultado.carpeta)
+            return Resultado(True, f"El servidor web ya está {estado_nuevo} en su configuración", resultado.carpeta)
         _guardar(archivo, anterior, nuevo)
-        return Resultado(True, "Servidor web activado", resultado.carpeta, True)
+        return Resultado(True, f"Servidor web {estado_nuevo}", resultado.carpeta, True)
     except (OSError, UnicodeError, ValueError) as exc:
-        return Resultado(False, f"No se pudo activar el servidor web: {motivo_error(exc)}")
+        return Resultado(False, f"No se pudo {accion} el servidor web: {motivo_error(exc)}")
 
 
 def motivo_error(exc):

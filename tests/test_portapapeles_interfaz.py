@@ -120,8 +120,8 @@ class PortapapelesInterfaz(BaseQt):
         e.deshacer();self.assertEqual(posiciones(e.M)[nuevo],(x,y))
         e.deshacer();self.assertEqual(self.estado(e),antes)
 
-    def test_SCLQ06_cortar_jerarquia_cancela_o_se_deshace_junto(self):
-        """REQ-EDT-04, REQ-EDT-05: cortar un marco consulta el borrado y la cancelación no cambia la copia anterior."""
+    def test_SCLQ06_cortar_jerarquia_sin_dialogo_y_se_deshace_junto(self):
+        """REQ-EDT-04, REQ-EDT-05: cortar un marco actualiza el portapapeles y Ctrl+Z recupera su contenido."""
         w, e, a = self.preparar(); self.tecla(w, Qt.Key.Key_C)
         old = w._portapapeles
         g = e.poner_parcial(QPointF(700, 220))
@@ -129,16 +129,15 @@ class PortapapelesInterfaz(BaseQt):
         b = e.poner_etapa(QPointF((c["x0"]+c["x1"])/2, (c["y0"]+c["y1"])/2))
         e.seleccionar([g, b]); w.diagrama.setFocus()
         before, n = self.estado(e), len(e.ed.undo_stack)
-        planes = []
-        e.confirmar_borrado = lambda p: planes.append(p) or False
-        self.tecla(w, Qt.Key.Key_X)
-        self.assertEqual(self.estado(e), before); self.assertIs(w._portapapeles, old)
-        self.assertEqual(len(planes), 1)
-        e.confirmar_borrado = lambda p: True
-        self.tecla(w, Qt.Key.Key_X)
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.tecla(w, Qt.Key.Key_X)
+        self.assertIsNot(w._portapapeles, old)
+        self.assertEqual(set(w._portapapeles.selected), {g, b})
+        self.assertNotIn(b, {s["id"] for s in e.ed.model["steps"]})
         self.assertNotIn(g, {p["id"] for p in e.ed.model["partials"]})
         self.assertEqual(len(e.ed.undo_stack), n + 1)
-        e.deshacer(); self.assertEqual(self.estado(e), before)
+        self.tecla(w, Qt.Key.Key_Z)
+        self.assertEqual(self.estado(e), before)
 
     def test_SCLQ07_menus_reales_y_pegar_desactivado_si_vacio(self):
         """REQ-EDT-04, REQ-EDT-13: menú Edición y clic derecho ofrecen las acciones con el estado del portapapeles."""

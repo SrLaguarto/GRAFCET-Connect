@@ -71,17 +71,17 @@ class PlanosIntegrados(BaseQt):
         w,e,s=self.preparar();t=e.ed.add_step('g','2',at=(250,180));e.cambia();cfg=ajustes_lamina({'plantilla':predeterminada()})
         a=e.ed.add_sheet_link([s],cfg,'Hoja A');b=e.ed.add_sheet_link([t],cfg,'Hoja B');p=self.pulsar_planos();self.assertEqual(p.lista.count(),2)
         punto=p.lista.visualItemRect(p.lista.item(0)).center();QTest.mouseClick(p.lista.viewport(),Qt.MouseButton.LeftButton,pos=punto)
-        self.assertEqual(p.hoja_id,a);self.assertEqual([x['id'] for x in p.editor.modelo['steps']],[s]);p.editor.campos['numero'].setText('GC-A')
+        self.assertEqual(p.hoja_id,a);self.assertEqual([x['id'] for x in p.editor.modelo['steps']],[s]);p.editor.campos['numero'].setText('GC-A');p.editor.campos['escala'].setText('1:2')
         punto=p.lista.visualItemRect(p.lista.item(1)).center();QTest.mouseClick(p.lista.viewport(),Qt.MouseButton.LeftButton,pos=punto)
-        self.assertEqual(p.hoja_id,b);self.assertEqual(e.ed.sheet_links()[0]['ajustes']['campos']['numero'],'GC-A');self.assertEqual(p.editor.campos['numero'].text(),'')
+        self.assertEqual(p.hoja_id,b);self.assertEqual(e.ed.sheet_links()[0]['ajustes']['campos']['numero'],'GC-A');self.assertEqual(p.editor.campos['numero'].text(),'GC-A');self.assertEqual(p.editor.campos['escala'].text(),'')
         w._mostrar_pagina(False);e.ed.rename(s,'Nuevo nombre');e.cambia();w.mostrar_hoja(a)
-        self.assertEqual(p.editor.modelo['steps'][0]['label'],'Nuevo nombre');self.assertEqual(p.editor.campos['numero'].text(),'GC-A')
+        self.assertEqual(p.editor.modelo['steps'][0]['label'],'Nuevo nombre');self.assertEqual(p.editor.campos['numero'].text(),'GC-A');self.assertEqual(p.editor.campos['escala'].text(),'1:2')
     def test_SPAG06_zoom_visual_no_cambia_escala_ni_cajetin_y_exporta_limpio(self):
         """REQ-EDT-11: zoom y selección de colocación afectan solo a la pantalla, sin cambiar el PDF/SVG."""
         w,e,s=self.preparar();ident=self.crear_hoja(e,[s]);p=self.pulsar_planos();QApplication.processEvents();d=p.editor.documento;factor=d.factor;cajetin=copy.deepcopy(d.plantilla.p['title_box']);modelo=copy.deepcopy(e.ed.model)
-        p.zoom_combo.setCurrentIndex(p.zoom_combo.findData(2.));QApplication.processEvents();self.assertGreater(p.editor.area.verticalScrollBar().maximum(),0)
+        p.fijar_zoom(2.0);QApplication.processEvents();self.assertGreater(p.editor.area.verticalScrollBar().maximum(),0)
         self.assertEqual(p.editor.documento.factor,factor);self.assertEqual(p.editor.documento.plantilla.p['title_box'],cajetin)
-        p.zoom_combo.setCurrentIndex(0);QApplication.processEvents();v=p.editor.vista;r=d.capas[0].destino(0);esc=min((v.width()-24)/d.ancho,(v.height()-24)/d.alto)
+        p.b_encajar_zoom.click();QApplication.processEvents();v=p.editor.vista;r=d.capas[0].destino(0);esc=min((v.width()-24)/d.ancho,(v.height()-24)/d.alto)
         a=QPoint(round((v.width()-d.ancho*esc)/2+r.center().x()*esc),round((v.height()-d.alto*esc)/2+r.center().y()*esc));QTest.mouseClick(v,Qt.MouseButton.LeftButton,pos=a);self.assertTrue(v.seleccionado)
         ruta=Path(self.tmp.name)/'sin-seleccion.svg';d.exportar_svg(ruta);self.assertNotIn('#326dcb',ruta.read_text(encoding='utf-8').lower());self.assertEqual(e.ed.model,modelo)
     def test_SPAG07_imprimir_y_exportar_desde_el_plano_actual(self):
@@ -141,7 +141,7 @@ class PlanosIntegrados(BaseQt):
     def test_SPAG13_rueda_sin_ctrl_y_arrastre_central_desplazan_vista(self):
         """REQ-EDT-11: Ctrl + rueda (zoom) y botón central navegan como en el dibujo principal sin mover lo impreso."""
         from escritorio.diagrama import ZOOM_PASO
-        w,e,s=self.preparar();self.crear_hoja(e,[s]);p=self.pulsar_planos();p.zoom_combo.setCurrentIndex(p.zoom_combo.findData(2.));QApplication.processEvents();v=p.editor.vista;antes=copy.deepcopy(p.graficos)
+        w,e,s=self.preparar();self.crear_hoja(e,[s]);p=self.pulsar_planos();p.fijar_zoom(2.0);QApplication.processEvents();v=p.editor.vista;antes=copy.deepcopy(p.graficos)
         pos=QPointF(200,200);anclado=v.punto_hoja(pos);pantalla=pos+v.pos();evento=QWheelEvent(pos,QPointF(v.mapToGlobal(pos.toPoint())),QPoint(),QPoint(0,120),Qt.MouseButton.NoButton,Qt.KeyboardModifier.ControlModifier,Qt.ScrollPhase.NoScrollPhase,False)
         QApplication.sendEvent(v,evento);self.assertAlmostEqual(p.factor_zoom,2*ZOOM_PASO);QApplication.processEvents();despues=v.punto_hoja(pantalla-v.pos());self.assertAlmostEqual(anclado.x(),despues.x(),delta=.3);self.assertAlmostEqual(anclado.y(),despues.y(),delta=.3);a=p.editor.area;a.verticalScrollBar().setValue(100);valor=a.verticalScrollBar().value()
         QTest.mousePress(v,Qt.MouseButton.MiddleButton,pos=QPoint(200,200));QTest.mouseMove(v,QPoint(200,150));QTest.mouseRelease(v,Qt.MouseButton.MiddleButton,pos=QPoint(200,150));self.assertGreater(a.verticalScrollBar().value(),valor);self.assertEqual(p.graficos,antes)
@@ -166,7 +166,7 @@ class PlanosIntegrados(BaseQt):
             d.destino.setCurrentIndex(d.destino.findData(ident));d.accept();return QDialog.DialogCode.Accepted
         with patch.object(CrearHoja,'exec',elegir):w.a_enviar_lamina.trigger()
         p=w.panel_planos;self.assertEqual(len(e.ed.sheet_links()),1);self.assertEqual(len(p.graficos),2)
-        p.elegir_grafico(1);p.tamano.setValue(150);self.assertEqual([g['porcentaje'] for g in p.graficos],[100,150]);self.assertEqual(p.editor.documento.escala_rotulo,'Varias')
+        p.elegir_grafico(1);p.tamano.setValue(150);self.assertEqual([g['porcentaje'] for g in p.graficos],[100,150]);self.assertEqual(p.editor.documento.escala_rotulo,'S/E')
         w._mostrar_pagina(False);e.ed.rename(s,'Actualizada');e.cambia();w.mostrar_hoja(ident)
         self.assertEqual([g['modelo']['steps'][0]['label'] for g in p.editor.modelo['_graficos']],['Actualizada','Actualizada'])
 
@@ -181,7 +181,7 @@ class PlanosIntegrados(BaseQt):
             w.resize(ancho,alto);QApplication.processEvents()
             self.assertFalse(w.tb_proyecto.isVisible());self.assertFalse(w.tb_conexion.isVisible())
             self.assertGreaterEqual(w.herramientas_grafcet.y(),w.pestanas_vistas.geometry().bottom())
-            self.assertTrue(w.tb_sim.isVisible());self.assertEqual([a for a in w.tb_edit.actions() if not a.isSeparator() and a not in (w.a_dependencias, w.a_errores)],
+            self.assertTrue(w.tb_sim.isVisible());self.assertEqual([a for a in w.tb_edit.actions() if not a.isSeparator() and a != w.a_dependencias],
                                                               [w.a_deshacer, w.a_rehacer, w.a_cortar, w.a_copiar,
                                                                w.a_pegar, w.a_borrar])
             for pagina in ('planos',True):
@@ -202,7 +202,8 @@ class PlanosIntegrados(BaseQt):
                 else:ruta.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm"><rect x="5" y="5" width="200" height="287" fill="none" stroke="black"/></svg>',encoding='utf-8')
                 with patch('escritorio.laminas.QFileDialog.getOpenFileName',return_value=(str(ruta),'')),patch('escritorio.laminas.QInputDialog.getInt',return_value=(2,True)),patch('escritorio.laminas.QMessageBox.information'),patch.object(EditorPlantilla,'exec') as emergente:
                     p.editor.a_importar.trigger();emergente.assert_not_called()
-                self.assertIn(p.editor.a_importar, p.editor.b_opciones_plantilla.menu().actions())
+                self.assertFalse(hasattr(p.editor, 'b_opciones_plantilla'))
+                self.assertIn('Importar plantilla…', [p.editor.predeterminadas.itemText(i) for i in range(p.editor.predeterminadas.count())])
                 self.assertIsNotNone(p.editor.documento)
                 self.assertAlmostEqual(p.editor.documento.ancho,210,delta=.2);self.assertAlmostEqual(p.editor.documento.alto,297,delta=.2)
                 if extension in ('pdf','svg'):self.assertTrue(p.editor.plantilla['background']['data'])
@@ -381,11 +382,13 @@ class PlanosIntegrados(BaseQt):
         w,e,s=self.preparar();ids=[self.crear_hoja(e,[s]) for _ in range(3)];p=self.pulsar_planos();QApplication.processEvents()
         def miniaturas():return [p.lista.item(i).icon().pixmap(QSize(116,82)).toImage() for i in range(p.lista.count())]
         antes=miniaturas();self.assertTrue(all(img.width()==116 and img.height()==82 for img in antes));p.zoom(.33);QApplication.processEvents();self.assertEqual(miniaturas(),antes)
-        self.assertGreaterEqual(p.b_hoja.y(),p.lista.geometry().bottom())
+        self.assertTrue(p.scroll_hojas.isAncestorOf(p.b_hoja))
+        self.assertTrue(p.b_hoja.isVisible())
+        self.assertEqual(p.b_hoja.text(), "+ Añadir otra hoja")
         with patch.object(CrearHoja,'exec',lambda d:(d.accept() or QDialog.DialogCode.Accepted)):p.a_hoja.trigger()
         QApplication.processEvents()
         self.assertEqual([p.lista.item(i).data(Qt.ItemDataRole.UserRole) for i in range(3)],ids);self.assertEqual(p.hoja_id,e.ed.sheet_links()[-1]['id']);self.assertEqual(p.lista.currentRow(),3)
-        self.assertTrue(all(img.width()==116 and img.height()==82 for img in miniaturas()));self.assertGreaterEqual(p.b_hoja.y(),p.lista.geometry().bottom())
+        self.assertTrue(all(img.width()==116 and img.height()==82 for img in miniaturas()));self.assertEqual(p.l_cont_hojas.text(),'4')
 
     def test_SPAG33_dxf_antiguo_recupera_interior_completo_sin_tocar_zona_manual(self):
         """REQ-DAT-02, REQ-EDT-11: DXF ya incorporado recupera marco/cajetín desde sus líneas; una zona manual se conserva."""
@@ -414,7 +417,7 @@ class PlanosIntegrados(BaseQt):
         from PySide6.QtSvg import QSvgRenderer
         w,e,s=self.preparar();self.crear_hoja(e);self.crear_hoja(e);p=self.pulsar_planos()
         for size in ((1366,768),(1000,600)):
-            w.resize(*size);QApplication.processEvents();r=p.lista.visualItemRect(p.lista.item(1));self.assertLess(r.bottom()+p.lista.spacing(),p.lista.viewport().height());self.assertGreaterEqual(p.b_hoja.y(),p.lista.geometry().bottom())
+            w.resize(*size);QApplication.processEvents();p.plegar_hojas(True);QApplication.processEvents();r=p.lista.visualItemRect(p.lista.item(1));self.assertLess(r.bottom()+p.lista.spacing(),p.lista.viewport().height());self.assertTrue(p.scroll_hojas.isAncestorOf(p.b_hoja));self.assertTrue(p.b_hoja.isVisible())
         self.assertTrue(QFile.exists(':/grafconnect/desplegar.svg'));self.assertTrue(QSvgRenderer(':/grafconnect/desplegar.svg').isValid());self.assertIn('QComboBox::drop-down',w.styleSheet());self.assertIn('width:24px',w.styleSheet());self.assertIn(':/grafconnect/desplegar.svg',w.styleSheet())
         p.a_nueva.trigger();self.assertEqual(w.b_confirmar_traer.objectName(),'confirmarSeleccionHoja');self.assertIn('background:#27665c',w.aviso_traer.styleSheet());self.assertIn('background:white',w.aviso_traer.styleSheet())
 
@@ -463,7 +466,7 @@ class PlanosIntegrados(BaseQt):
             menu=original();capturadas.extend(menu.actions());QTimer.singleShot(0,menu.close);return menu
         punto=p.lista.visualItemRect(p.lista.item(0)).center()
         with patch.object(p,'crear_menu_hoja',side_effect=abrir):self.app.sendEvent(p.lista.viewport(),QContextMenuEvent(QContextMenuEvent.Reason.Mouse,punto,p.lista.viewport().mapToGlobal(punto)))
-        self.assertEqual([a.text() for a in capturadas if not a.isSeparator()],['Eliminar hoja','Subir una hoja','Bajar una hoja']);self.assertFalse(capturadas[2].isEnabled());self.assertTrue(capturadas[3].isEnabled());n=len(e.ed.undo_stack);capturadas[3].trigger()
+        self.assertEqual([a.text() for a in capturadas if not a.isSeparator()],['Renombrar hoja','Duplicar hoja','Subir hoja','Bajar hoja','Eliminar hoja']);self.assertTrue(capturadas[4].isSeparator());self.assertFalse(capturadas[2].isEnabled());self.assertTrue(capturadas[3].isEnabled());n=len(e.ed.undo_stack);capturadas[3].trigger()
         self.assertEqual([h['id'] for h in e.ed.sheet_links()],[ids[1],ids[0],ids[2]]);self.assertEqual(len(e.ed.undo_stack),n+1);self.assertEqual(p.hoja_id,ids[0]);self.assertEqual(p.editor.documento.campos(0)['hoja'],'2 de 3')
         w.a_deshacer.trigger();self.assertEqual(e.ed.sheet_links(),antes);w.a_rehacer.trigger();self.assertEqual(e.ed.model,modelo)
         ruta=Path(self.tmp.name)/'orden.grafnet';self.assertTrue(w._guardar_archivo(ruta));self.assertTrue(w.abrir_ruta(ruta));self.assertEqual([h['id'] for h in w.edicion.ed.sheet_links()],[ids[1],ids[0],ids[2]])
@@ -474,7 +477,7 @@ class PlanosIntegrados(BaseQt):
         w,e,s=self.preparar();ids=[self.crear_hoja(e,[s]) for _ in range(3)];p=self.pulsar_planos();antes=copy.deepcopy(e.ed.sheet_links());modelo=copy.deepcopy(e.ed.model);p.lista.setCurrentRow(1);QApplication.processEvents();n=len(e.ed.undo_stack);p.lista.setFocus();QTest.keyClick(p.lista,Qt.Key.Key_Delete)
         self.assertEqual([h['id'] for h in e.ed.sheet_links()],[ids[0],ids[2]]);self.assertEqual(len(e.ed.undo_stack),n+1);self.assertEqual(e.ed.model,modelo);self.assertEqual(p.hoja_id,ids[2])
         w.a_deshacer.trigger();self.assertEqual(e.ed.sheet_links(),antes);w.a_rehacer.trigger();self.assertEqual([h['id'] for h in e.ed.sheet_links()],[ids[0],ids[2]])
-        p.crear_menu_hoja().actions()[0].trigger();self.assertEqual([h['id'] for h in e.ed.sheet_links()],[ids[0]]);p.lista.setFocus();QTest.keyClick(p.lista,Qt.Key.Key_Delete)
+        p.crear_menu_hoja().actions()[-1].trigger();self.assertEqual([h['id'] for h in e.ed.sheet_links()],[ids[0]]);p.lista.setFocus();QTest.keyClick(p.lista,Qt.Key.Key_Delete)
         self.assertEqual(e.ed.sheet_links(),[]);self.assertIsNone(p.editor);self.assertTrue(p.a_hoja.isEnabled());w.a_deshacer.trigger();self.assertEqual(e.ed.sheet_links(),[antes[0]])
         p.a_nueva.trigger();w._mostrar_pagina('planos');p.lista.setFocus();QTest.keyClick(p.lista,Qt.Key.Key_Delete);self.assertIsNone(w.destino_traer);self.assertEqual(e.ed.model,modelo)
 
@@ -484,8 +487,8 @@ class PlanosIntegrados(BaseQt):
         for fuente in (12,20):
             p.lista.setStyleSheet(f'QListWidget {{font-size:{fuente}px;}}')
             for ancho,alto in ((1366,768),(1000,600)):
-                w.resize(ancho,alto);QApplication.processEvents();QApplication.processEvents();p.ajustar_lista();QApplication.processEvents()
-                ultimo=p.lista.visualItemRect(p.lista.item(4));self.assertLess(ultimo.bottom(),p.lista.viewport().height());self.assertGreaterEqual(ultimo.height(),82+p.lista.fontMetrics().height()+20);self.assertGreaterEqual(p.b_hoja.y(),p.lista.geometry().bottom())
+                w.resize(ancho,alto);QApplication.processEvents();p.plegar_hojas(True);QApplication.processEvents();p.ajustar_lista();QApplication.processEvents()
+                ultimo=p.lista.visualItemRect(p.lista.item(4));self.assertLess(ultimo.bottom(),p.lista.viewport().height());self.assertGreaterEqual(ultimo.height(),82+p.lista.fontMetrics().height()+20)
                 p.scroll_hojas.ensureWidgetVisible(p.b_hoja);QApplication.processEvents();punto=p.b_hoja.mapTo(p.scroll_hojas.viewport(),QPoint(0,0));self.assertGreaterEqual(punto.y(),0);self.assertLessEqual(punto.y()+p.b_hoja.height(),p.scroll_hojas.viewport().height())
         self.assertEqual([h['id'] for h in e.ed.sheet_links()],ids)
 

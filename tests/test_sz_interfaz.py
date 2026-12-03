@@ -55,8 +55,12 @@ class InterfazZ(unittest.TestCase):
         return d
 
     def test_SZ1_aviso_corto_con_cuenta_y_signo(self):
-        """REQ-EDT-09: un único renglón explica el signo de los cuatro nombres."""
+        """REQ-EDT-09: al abrir se corrigen automáticamente; si el usuario escribe nombres con signos, un renglón lo explica."""
         d = self.dialogo()
+        self.assertTrue(d.b_traer.isEnabled())
+        tabla, _ = d.tablas[0]
+        for row, n in enumerate(NOMBRES):
+            tabla.item(row, 2).setText(n)
         self.assertIn('4 nombres', d.motivos.text())
         self.assertIn('punto', d.motivos.text())
         self.assertNotIn('\n', d.motivos.text())
@@ -88,14 +92,16 @@ class InterfazZ(unittest.TestCase):
                 centro = imagen.width() // 2
                 self.assertEqual(imagen.pixelColor(centro, 4), QColor(estilo.FONDO))
                 self.assertEqual(imagen.pixelColor(0, 0).alpha(), 0)
+                self.assertTrue(d.b_traer.isEnabled())
+                d.tablas[0][0].item(0, 2).setText(NOMBRES[0])
+                HC._bombear(2)
                 self.assertGreaterEqual(d.b_corregir.width(), d.b_corregir.sizeHint().width())
                 d.b_corregir.click()
                 self.assertTrue(d.b_traer.isEnabled())
                 d.reject()
 
-    def test_SZ_traer_recorta_al_arrastrar_y_al_estrechar_la_ventana(self):
+    def test_SZ_traer_cabe_al_arrastrar_y_al_estrechar_la_ventana(self):
         from PySide6.QtCore import QPoint, QRect
-        from PySide6.QtGui import QRegion
         from PySide6.QtTest import QTest
 
         c = HC.Contexto(960, 768)
@@ -119,10 +125,9 @@ class InterfazZ(unittest.TestCase):
             c.w.resize(ancho, c.w.height())
             HC._bombear(5)
             cliente = QRect(c.w.mapToGlobal(QPoint()), c.w.size())
-            visible = cliente.intersected(d.geometry()).translated(-d.pos())
-            self.assertGreater(visible.width(), 0)
-            self.assertLess(visible.width(), d.width())
-            self.assertEqual(d.mask(), QRegion(visible))
+            self.assertTrue(cliente.contains(d.frameGeometry()), (cliente, d.frameGeometry()))
+            self.assertTrue(d.mask().isEmpty())
+            self.assertTrue(d.b_leer.isVisible() and d.b_traer.isVisible())
 
         d.arrastre.limitar(original.topLeft())
         c.w.resize(960, c.w.height())
@@ -134,7 +139,7 @@ class InterfazZ(unittest.TestCase):
         """REQ-EDT-02: corregir conserva la edición manual y resuelve duplicados."""
         d = self.dialogo()
         e = d.propuestas.edicion
-        e.nueva_variable('Pos at limit lids')
+        e.nueva_variable('Pos at limit lids', 'output')
         d.corregir_nombres()
         self.assertEqual(d.propuestas.pendientes(), 0)
         nombres = [f.nombre for f in d.propuestas.filas]
@@ -149,9 +154,11 @@ class InterfazZ(unittest.TestCase):
         self.assertEqual(filas[0].nombre, 'Otro nombre')
 
     def test_SZ3_detalle_en_ayuda_celda_naranja(self):
-        """REQ-EDT-09: el motivo y la regla completos siguen disponibles en la celda."""
+        """REQ-EDT-09: el motivo y la regla completos siguen disponibles en la celda cuando se escribe un nombre inválido."""
         d = self.dialogo()
         tabla, filas = d.tablas[0]
+        for row, n in enumerate(NOMBRES):
+            tabla.item(row, 2).setText(n)
         for row, f in enumerate(filas):
             self.assertEqual(tabla.item(row, 2).toolTip(), f.motivo)
             self.assertIn('nombre de variable', f.motivo)
@@ -160,17 +167,19 @@ class InterfazZ(unittest.TestCase):
     def test_SZ4_orden_y_categoria_inicial(self):
         """REQ-EDT-02: ambos programadores siguen el mismo orden relativo."""
         from escritorio.bloques import Programador
-        for valor, esperado in ((False, ['Variables', 'Operadores', 'Temporizadores', 'Comparaciones', 'Constantes']),
-                                (True, ['Variables', 'Operadores', 'Número'])):
+        from helpers_banda_formula import comprobar_insercion
+        for valor in (False, True):
             p = Programador(lambda: ({}, []), valor=valor)
             self.addCleanup(p.deleteLater)
-            self.assertEqual([t for k, t in p.lista_categorias], esperado)
-            self.assertTrue(p.categorias["numero" if valor else "variables"].isChecked())
+            comprobar_insercion(self, p)
+            self.assertEqual(p.banda.l_prefijo.text(), 'Insertar:')
+            self.assertEqual(p.paleta.clave, "vnum" if valor else "variables")
 
     def test_SZ5_ejemplos_solo_como_archivos_sin_firma(self):
         """REQ-EDT-10: se instalan una vez y abren como cualquier otro proyecto."""
         import tempfile
         from escritorio.ejemplos_archivos import instalar_ejemplos, nombres_ejemplos
+        from escritorio.propiedades_archivo import recopilar
         from grafcet.contenedor import sello_valido
         from escritorio import sello
 
@@ -187,9 +196,12 @@ class InterfazZ(unittest.TestCase):
             self.assertTrue(all(not sello_valido(p.read_bytes(), sello.CLAVE) for p in archivos))
             with patch("escritorio.ventana.QMessageBox.information"):
                 self.assertTrue(c.w.abrir_ruta(destino / "Ejemplos" / "Ejemplo - Marcha y paro.grafnet"))
+            condiciones = {x["id"]: x["text"] for x in c.w.edicion.ed.model["expressions"]}
+            receptividades = {t["id"]: condiciones[t["conditionRef"]] for t in c.w.edicion.ed.model["transitions"]}
+            self.assertEqual(receptividades, {"t1": "marcha AND paro", "t2": "NOT paro"})
             self.assertFalse(c.w.solo_lectura)
             self.assertFalse(c.w.edicion.puede_firmarse)
-            self.assertEqual(c.w.l_firma.text(), "Archivo sin firma")
+            self.assertIn("Sin firma válida", recopilar(c.w.edicion).sello)
             archivos[0].write_bytes(b"editado")
             archivos[1].unlink()
             self.assertEqual(instalar_ejemplos(destino, c.w.ajustes), [])
@@ -238,7 +250,7 @@ class InterfazZ(unittest.TestCase):
     def test_SZ8_categorias_en_todas_las_propiedades(self):
         """REQ-EDT-02: las ventanas reales utilizan el orden común sin perder sus controles."""
         from escritorio.bloques import Programador
-        orden = ['Variables', 'Operadores', 'Temporizadores', 'Comparaciones', 'Constantes', 'Número']
+        from helpers_banda_formula import comprobar_fila, comprobar_insercion
         for tipo in ('transicion', 'condicionada', 'evento', 'activacion', 'desactivacion',
                      'activacion_numerica', 'evento_numerico'):
             with self.subTest(tipo=tipo):
@@ -247,8 +259,15 @@ class InterfazZ(unittest.TestCase):
                     HC._flotante(tipo)(c)
                     self.assertTrue(c.w.flot.principal.isVisible())
                     for prog in c.w.flot.panel.findChildren(Programador):
-                        titulos = [t for k, t in prog.lista_categorias]
-                        self.assertEqual(titulos, sorted(titulos, key=orden.index))
+                        if prog.isVisible():
+                            comprobar_fila(self, prog)
+                        else:
+                            comprobar_insercion(self, prog)
+                        if prog.valor:
+                            prefijo = prog.banda.l_prefijo.text()
+                            self.assertTrue(prefijo == 'Insertar:' or prefijo.endswith(':='), prefijo)
+                        else:
+                            self.assertEqual(prog.banda.l_prefijo.text(), 'Insertar:')
                 finally:
                     c.cerrar()
 
@@ -310,7 +329,9 @@ class InterfazZ(unittest.TestCase):
                 self.assertEqual(len(externos), 1)
                 internos = [barra.widgetForAction(a) for barra in (c.w.tb_sim, c.w.tb_edit)
                             for a in barra.actions() if a.isSeparator()]
-                self.assertEqual(len(internos), 3)
+                self.assertEqual(len(internos), 2)
+                self.assertIs(c.w.diagrama.b_dependencias.parent(), c.w.tb_vista_der)
+                self.assertEqual(list(c.w.tb_vista_der.actions()), [c.w.a_dependencias])
                 for separador in [*internos, *externos]:
                     self.assertTrue(separador.isVisible())
                     im = separador.grab().toImage()
@@ -447,7 +468,7 @@ class InterfazZ(unittest.TestCase):
         c.w.a_ver_dependencias.trigger()
         self.assertFalse(c.w.diagrama.b_dependencias.isChecked())
         c.w.a_ver_errores.trigger()
-        self.assertTrue(c.w.b_errores.isChecked())
+        self.assertTrue(c.w.diagrama.diagnosticos_abiertos)
 
     def test_SZ17_rama_a_la_misma_distancia(self):
         """REQ-EDT-02: alargar el gesto no cambia la distancia al crear la siguiente ficha."""

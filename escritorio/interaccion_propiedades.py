@@ -51,14 +51,18 @@ class ArrastrePropiedades(QObject):
         maximo = area.right() - barra.left() - visible + 1
         x = max(minimo, min(posicion.x(), maximo))
         y = max(area.top() - barra.top(), min(posicion.y(), area.bottom() - barra.bottom()))
-        v.move(x, y)
+        destino = QPoint(x, y)
+        if destino != v.pos():
+            v.move(destino)
         # La geometría completa se conserva; lo que sale del cliente queda oculto por la máscara.
         cliente = QRect(self.principal.mapToGlobal(QPoint()), self.principal.size())
         visible = cliente.intersected(v.geometry()).translated(-v.pos())
         mascara = QRegion(visible)
+        actual = v.mask()
         if mascara == QRegion(v.rect()):
-            v.clearMask()
-        elif mascara != v.mask():
+            if not actual.isEmpty():
+                v.clearMask()
+        elif mascara != actual:
             v.setMask(mascara)
 
     def eventFilter(self, objeto, evento):  # noqa: N802

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 from test_editor_cadenas import BaseQt,QT
 from escritorio import sello
+from escritorio.propiedades_archivo import recopilar
 from escritorio.proyecto_archivo import abrir_grafnet,guardar_grafnet
 from grafcet.contenedor import INFO,SELLO
 from grafcet.persistence import open_project
@@ -130,21 +131,23 @@ class GrafnetInterfaz(BaseQt):
             self.assertTrue(self.w.abrir_ruta(ruta));aviso.assert_not_called()
         return self.w.edicion
 
-    def test_SGFN30_archivo_sin_sello_abre_sin_firma_con_indicacion_en_la_barra(self):
-        """REQ-DAT-02: un archivo sin sello se abre sin cuadros modales, con estado sin_firma y «Archivo sin firma» en la barra."""
+    def test_SGFN30_archivo_sin_sello_abre_y_muestra_el_sello_en_propiedades(self):
+        """REQ-DAT-02: un archivo sin sello abre sin cuadros modales y muestra su estado en Propiedades."""
         w,e=self.preparar();self.guardar();sin=self.archivo_con('sin.grafnet',None)
-        self.assertFalse(self.con_sello(sin));self.assertFalse(w.l_firma.isVisible())
+        self.assertFalse(self.con_sello(sin))
         e2=self.abrir_limpio(sin)
         self.assertEqual(e2.contenedor.firma,'sin_firma');self.assertFalse(e2.puede_firmarse)
-        self.assertTrue(w.l_firma.isVisible());self.assertEqual(w.l_firma.text(),'Archivo sin firma')
-        self.assertIn('seguirá sin firma',w.l_firma.toolTip())
-        self.assertTrue(self.abrir_limpio(self.archivo_con('con.grafnet',sello.CLAVE)).puede_firmarse);self.assertFalse(w.l_firma.isVisible())
+        self.assertIn('seguirá sin firma', recopilar(e2).sello)
+        self.assertFalse(any('firma' in r.text().lower() for r in w.statusBar().findChildren(QLabel)))
+        firmado = self.abrir_limpio(self.archivo_con('con.grafnet', sello.CLAVE))
+        self.assertTrue(firmado.puede_firmarse)
+        self.assertIn('Firmado con esta versión', recopilar(firmado).sello)
     def test_SGFN31_clave_de_desarrollo_en_version_de_distribucion_es_estado_desarrollo(self):
         """REQ-DAT-02: con clave de distribución, un archivo firmado con la de desarrollo abre con estado «desarrollo»."""
         w,e=self.preparar();self.guardar();dev=self.archivo_con('dev.grafnet',sello.CLAVE_DESARROLLO)
         with patch.object(sello,'CLAVE',os.urandom(32)),patch.object(sello,'DESARROLLO',False):
             e2=self.abrir_limpio(dev);self.assertEqual(e2.contenedor.firma,'desarrollo');self.assertFalse(e2.puede_firmarse)
-            self.assertIn('versión de desarrollo',w.l_firma.text());self.assertTrue(w.l_firma.isVisible())
+            self.assertIn('versión de desarrollo', recopilar(e2).sello)
             self.assertTrue(w.guardar_proyecto());self.assertFalse(self.con_sello(dev))
     def test_SGFN32_guardar_y_guardar_como_de_archivo_sin_firma_no_firman(self):
         """REQ-DAT-02: un archivo abierto sin firma sigue sin firma al guardarlo, con Guardar y con Guardar como."""
@@ -152,7 +155,7 @@ class GrafnetInterfaz(BaseQt):
         e2.ed.add_step('g','2');e2.cambia();self.assertTrue(w.guardar_proyecto())
         self.assertFalse(self.con_sello(sin));self.assertEqual(self.abrir_limpio(sin).contenedor.firma,'sin_firma')
         copia=self.guardar('copia.grafnet');self.assertFalse(self.con_sello(copia))
-        self.assertEqual(self.abrir_limpio(copia).contenedor.firma,'sin_firma');self.assertTrue(w.l_firma.isVisible())
+        self.assertEqual(self.abrir_limpio(copia).contenedor.firma, 'sin_firma')
     def test_SGFN33_proyecto_nuevo_y_archivo_firmado_se_siguen_firmando(self):
         """REQ-DAT-02: un proyecto nuevo se firma al guardar y uno abierto con firma válida sigue firmado al guardarlo."""
         w,e=self.preparar();self.assertTrue(e.puede_firmarse);destino=self.guardar()
@@ -168,4 +171,6 @@ class GrafnetInterfaz(BaseQt):
         entradas[INFO]=entradas[INFO].replace(b'"autor": "',b'"autor": "Otro ')
         with zipfile.ZipFile(manipulado,'w') as z:
             for n,d in entradas.items():z.writestr(n,d)
-        e2=self.abrir_limpio(manipulado);self.assertEqual(e2.contenedor.firma,'sin_firma');self.assertTrue(w.l_firma.isVisible())
+        e2 = self.abrir_limpio(manipulado)
+        self.assertEqual(e2.contenedor.firma, 'sin_firma')
+        self.assertIn('Sin firma válida', recopilar(e2).sello)

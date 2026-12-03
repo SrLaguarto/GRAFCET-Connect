@@ -81,7 +81,7 @@ class PanelPlegadoNoSeAbre(BaseQt):
         w._abrir_opciones()
         QApplication.processEvents()
         e.anadir_accion(etapas["2"]);QApplication.processEvents()
-        self.assertFalse(w.flot.hay_ventanas(), "la acción continua usa el selector del dibujo")
+        self.assertTrue(w.flot.hay_ventanas(), "con el panel abierto, añadir continua lo mantiene abierto (decisión 1A)")
 
     def test_SAUC04_con_el_panel_abierto_la_seleccion_lo_actualiza(self):
         """REQ-EDT-09: con el panel abierto, seleccionar cambia su página como siempre."""
@@ -311,7 +311,7 @@ class EtapasConElMismoNumero(BaseQt):
         self.assertEqual({x["label"] for x in e.M["steps"] if x["id"] in (s2, s3)}, {"3"}, "el dibujo enseña «3» en las dos")
         diags = [d for d in e.diagnosticos() if d["code"] == "D-NOMBRE-COLISION"]
         self.assertEqual(len(diags), 1)
-        self.assertEqual(diags[0]["message"], "Hay dos etapas con el número 3: cambie una.")
+        self.assertEqual(diags[0]["message"], "Hay dos etapas con el número 3: cambia una.")
         self.assertEqual(set(diags[0]["targets"]), {s2, s3})
         self.assertTrue(diags[0]["blocks"])
         self.assertLessEqual({s2, s3}, e.marcados())
@@ -321,7 +321,7 @@ class EtapasConElMismoNumero(BaseQt):
         from unittest import mock
         with mock.patch("escritorio.ventana.QMessageBox.warning", lambda *a: avisos.append(a[2])):
             self.assertFalse(w._preparar_sesion())
-        self.assertIn("Hay dos etapas con el número 3: cambie una.", avisos[0])
+        self.assertIn("Hay dos etapas con el número 3: cambia una.", avisos[0])
 
     def test_SAUC06_las_expresiones_siguen_ligadas_por_id_y_al_renombrar_de_vuelta_todo_cuadra(self):
         """REQ-MOD-06: mientras el número está repetido, X2 y X3 siguen ligadas a sus etapas; al corregirlo, el texto se reescribe."""
@@ -440,38 +440,21 @@ class UnirEnlacesConLibertad(BaseQt):
             e.deshacer()
             e.deshacer()  # y la transición nueva
 
-    def test_SAUC11_una_etapa_a_una_transicion_con_etapa_anterior_es_un_borrador(self):
-        """REQ-EDT-09, REQ-MOD-03: soltar la salida de la etapa 3 sobre el enlace de la etapa 1 a su transición (o junto a
-        sus puntos de unión) no crea un enlace de modelo: deja un borrador en rojo discontinuo, avisado, que impide simular."""
+    def test_SAUC11_una_etapa_a_una_transicion_ya_ocupada_se_rechaza(self):
+        """REQ-EDT-09: soltar sobre el enlace o junto a su entrada avisa sin crear un enlace."""
         from grafcet.routing import enlaces
-        w, e, S, T = self.cadena()
+        _, e, S, T = self.cadena()
         antes = self.modelo(e)
         pre = next(x for x in enlaces(e.M) if x["id"] == f"{T[1]}|{S[1]}|pre")
         ax = pre["pts"][0][0]
-        arriba = self.punto(e, T[1], "arriba").y()  # entre la etapa 1 (su salida, a 202) y la entrada de t2 (a 216)
-        for y in (arriba - 7, arriba - 3, arriba + 1):  # sobre el enlace, y en la zona del punto de unión de t2
+        arriba = self.punto(e, T[1], "arriba").y()
+        for y in (arriba - 7, arriba - 3, arriba + 1):
             n = len(e.ed.undo_stack)
             self.arrastrar(e, self.punto(e, S[3], "abajo"), QPointF(ax, y))
-            self.assertEqual(self.modelo(e), antes, f"y={y}: el modelo no cambia")
-            self.assertEqual([(d["fromRef"], d["toRef"]) for d in e.ed.model["draftLinks"]], [(S[3], T[1])],
-                             f"y={y}: {e.mensaje}")
-            self.assertEqual(len(e.ed.undo_stack), n + 1)
-            self.assertEqual(len(e.M["drafts"]), 1, "se dibuja como borrador (rojo discontinuo)")
-            diag = [d for d in e.diagnosticos() if d["code"] == "D-SIMULTANEIDAD"]
-            self.assertEqual(len(diag), 1)
-            self.assertTrue(diag[0]["blocks"])
-            self.assertIn("llega a la transición", diag[0]["message"])
-            self.assertIn("ya tiene otra etapa anterior: use una barra de simultaneidad.", diag[0]["message"])
-            self.assertIn("simultaneidad", e.mensaje)
-            self.assertNotIn("Una rama se une", e.mensaje)
-            e.deshacer()
-            self.assertEqual(e.ed.model["draftLinks"], [])
-            e.rehacer()
-            self.assertEqual(len(e.ed.model["draftLinks"]), 1)
-            e.seleccionar([e.ed.model["draftLinks"][0]["id"]])
-            self.assertTrue(e.borrar())
-            self.assertEqual(e.ed.model["draftLinks"], [], "se puede quitar")
             self.assertEqual(self.modelo(e), antes)
+            self.assertEqual(e.ed.model["draftLinks"], [])
+            self.assertEqual(len(e.ed.undo_stack), n)
+            self.assertIn("simultaneidad", e.mensaje)
 
     def test_SAUC12_el_borrador_de_simultaneidad_impide_play_se_guarda_y_se_abre(self):
         """REQ-DAT-02, REQ-SIM-08: Play lo rechaza con el aviso; el archivo guardado y reabierto conserva el borrador."""
@@ -484,7 +467,8 @@ class UnirEnlacesConLibertad(BaseQt):
             e.poner_condicion(t, "true")
         e.cambia()
         self.assertFalse(any(d["blocks"] for d in e.diagnosticos()), "antes del borrador, el grafcet se puede simular")
-        e.borrador_simultaneidad(S[2], T[0])
+        e.ed.draft_link(S[2], T[0])  # Proyecto guardado antes de E18.
+        e.cambia()
         avisos = []
         with mock.patch("escritorio.ventana.QMessageBox.warning", lambda *a: avisos.append(a[2])):
             self.assertFalse(w._preparar_sesion())
@@ -498,25 +482,25 @@ class UnirEnlacesConLibertad(BaseQt):
         self.assertTrue(any(d["code"] == "D-SIMULTANEIDAD" and d["blocks"] for d in otro.diagnosticos()))
         self.assertEqual(len(otro.M["drafts"]), 1)
 
-    def test_SAUC13_dos_transiciones_ya_con_etapas_se_unen_como_borrador(self):
-        """REQ-EDT-02, REQ-EDT-09: unir dos transiciones existentes (con etapas) no se rechaza: queda un borrador por la
-        alternancia, igual que dos etapas seguidas o dos transiciones nuevas seguidas; Play lo rechaza."""
+    def test_SAUC13_dos_transiciones_ocupadas_se_rechazan_y_el_borrador_antiguo_bloquea_play(self):
+        """REQ-EDT-02, REQ-EDT-09: los enlaces imposibles se rechazan. Play detecta los borradores antiguos."""
         from unittest import mock
-        w, e, S, T = self.cadena()
+        w, e, _, T = self.cadena()
         antes = self.modelo(e)
         for a, lado_a, b, lado_b in ((T[0], "abajo", T[2], "arriba"), (T[2], "arriba", T[0], "abajo"),
                                      (T[1], "abajo", T[0], "arriba")):
             n = len(e.ed.undo_stack)
             self.arrastrar(e, self.punto(e, a, lado_a), self.punto(e, b, lado_b))
             self.assertEqual(self.modelo(e), antes)
-            self.assertEqual(len(e.ed.model["draftLinks"]), 1, f"{a[:6]}→{b[:6]}: {e.mensaje}")
-            self.assertEqual(len(e.ed.undo_stack), n + 1)
-            self.assertIn("dos elementos del mismo tipo", e.mensaje)
-            self.assertIn("D-ALTERNANCIA", [d["code"] for d in e.diagnosticos()])
-            e.deshacer()
             self.assertEqual(e.ed.model["draftLinks"], [])
-        e.conectar(T[0], T[2])  # la misma pareja por la API
+            self.assertEqual(len(e.ed.undo_stack), n)
+            self.assertIn("ya está unida", e.mensaje)
+        for t in T:
+            e.poner_condicion(t, "false")
+        e.ed.connect(T[0], T[2])
+        e.cambia()
         self.assertEqual(len(e.ed.model["draftLinks"]), 1)
+        self.assertIn("D-ALTERNANCIA", [d["code"] for d in e.diagnosticos()])
         avisos = []
         with mock.patch("escritorio.ventana.QMessageBox.warning", lambda *a: avisos.append(a[2])):
             self.assertFalse(w._preparar_sesion())
@@ -540,16 +524,13 @@ class ConectoresSolapados(BaseQt):
 
     def escenario(self):
         """E0..E5 en cadena, dos retornos automáticos (E5→E0 y E4→E1) y un salto de E1 a E3."""
-        from escritorio.diagrama import anclas
         w, e = self.vacio()
         S = [e.ed.add_step("g", str(i), i == 0, at=(100, 60 + 120 * i)) for i in range(6)]
         for i in range(5):
             e.ed.add_transition("g", "", [S[i]], [S[i + 1]], at=(100, 120 + 120 * i), label=f"t{i + 1}")
-        e.cambia()
-        punto = lambda i, lado: next(a for a in anclas(e.M, i) if a["lado"] == lado)["pos"]
         for a, b in ((5, 0), (4, 1), (1, 3)):
-            e.prensar(punto(S[a], "abajo"))
-            e.soltar(punto(S[b], "abajo"))
+            e.ed.add_transition("g", "", [S[a]], [S[b]], at=(-60, 120 + 120 * a))
+        e.cambia()
         return w, e, S
 
     @staticmethod
@@ -767,7 +748,7 @@ class PanelesMasCompactos(BaseQt):
 
 
     def test_SAUC20_las_tarjetas_distinguen_accion_y_condicion(self):
-        """REQ-EDT-09: la flotante separa las tarjetas Acción y Condición."""
+        """REQ-EDT-09: la flotante muestra Condición y variable destino juntas en condicionada, y conmuta Evento | Acción en evento."""
         w, e, y = self.preparar()
         sid = next(s["id"] for s in e.M["steps"] if s["label"] == "1")
         e.pedir_accion = lambda *args: None
@@ -776,10 +757,27 @@ class PanelesMasCompactos(BaseQt):
         w._abrir_opciones()
         QApplication.processEvents()
         v = w.flot.principal
-        self.assertEqual(v.accion.titulo.text(), "Acción")
-        self.assertEqual(v.condicion.titulo.text(), "Condición")
+        self.assertTrue(v.subcabecera.isVisible())
+        self.assertEqual(v.l_sub_titulo.text(), "Condición")
+        self.assertTrue(v.l_sub_titulo.isVisible())
+        self.assertEqual(v.l_dest.text(), "Variable:")
+        self.assertTrue(v.caja_dest.isVisible())
+        self.assertFalse(v.conmutador.isVisible(), "en condicionada la variable destino va en la subcabecera sin conmutador")
         self.assertTrue(v.condicion.isVisible())
-        self.assertLess(v.condicion.geometry().bottom(), v.accion.geometry().top())
+        self.assertFalse(v.accion.isVisible())
+        # En acción por evento sí se distinguen Evento y Acción con el conmutador de partes
+        e.tipo_accion(did, "evento")
+        QApplication.processEvents()
+        self.assertTrue(v.conmutador.isVisible())
+        self.assertEqual(v.conmutador.botones["formula"].text(), "Evento")
+        self.assertEqual(v.conmutador.botones["accion"].text(), "Acción")
+        self.assertTrue(v.condicion.isVisible())
+        self.assertFalse(v.accion.isVisible())
+        w.flot.elegir_parte("accion")
+        QApplication.processEvents()
+        self.assertTrue(v.accion.isVisible())
+        self.assertFalse(v.condicion.isVisible())
+        self.assertTrue(v.caja_dest.isVisible())
 
 
 @unittest.skipUnless(QT, "requiere PySide6")
@@ -911,7 +909,7 @@ class EntradaAES(BaseQt):
         tabs = w.pestanas_vistas
         self.assertFalse(tabs.isTabVisible(2))
         self.assertTrue(tabs.isTabVisible(0) and tabs.isTabVisible(1))
-        self.assertEqual(w.luz_es.toolTip().splitlines()[-1], "Abrir E/S externas")
+        self.assertEqual(w.luz_es.toolTip().splitlines()[-1], "E/S externas: desconectada · clic para abrir")
         self.assertEqual(w.luz_es.cursor().shape(), Qt.CursorShape.PointingHandCursor)
         self.assertFalse(w.luz_es.property("abierta"))
         QTest.mouseClick(w.luz_es, Qt.MouseButton.LeftButton);QApplication.processEvents()
@@ -924,5 +922,7 @@ class EntradaAES(BaseQt):
         QTest.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(0).center());QApplication.processEvents()
         self.assertEqual(w.paginas_es.currentIndex(), 0)
         self.assertFalse(w.luz_es.property("abierta"))
-        w.luz_es.click();w.panel_es.b_volver.click()
+        w.luz_es.click();QApplication.processEvents()
+        self.assertEqual((w.paginas_es.currentIndex(), w.luz_es.property("abierta")), (1, True))
+        QTest.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(0).center());QApplication.processEvents()
         self.assertEqual((w.paginas_es.currentIndex(), w.luz_es.property("abierta")), (0, False))

@@ -76,10 +76,12 @@ class BarrasAlEditar(BaseQt):
         textos = [w.lista_diag.item(i).text() for i in range(w.lista_diag.count())]
         barra_ = [x for x in textos if "Simultaneidad 1" in x]
         self.assertEqual(len(barra_), 1, textos)
-        self.assertTrue(barra_[0].startswith("Simultaneidad 1 tiene a la vez la etapa 2 y la transición t1 por abajo."), barra_[0])
+        titulo, detalle = barra_[0].split("\n", 1)
+        self.assertEqual(titulo, "Simultaneidad 1")
+        self.assertTrue(detalle.startswith("Simultaneidad 1 tiene a la vez la etapa 2 y la transición t1 por abajo."), detalle)
         item = next(w.lista_diag.item(i) for i in range(w.lista_diag.count()) if "Simultaneidad 1" in w.lista_diag.item(i).text())
-        self.assertIn("quite de la barra lo que sobre", item.toolTip())  # (la frase larga se parte: el resto, en la ayuda)
-        self.assertEqual(barra_[0].count("Simultaneidad 1"), 1)
+        self.assertIn("Quita las uniones sobrantes", item.toolTip())  # La frase larga va en la ayuda.
+        self.assertEqual(detalle.count("Simultaneidad 1"), 1)
         for x in textos:
             self.assertNotRegex(x, r"[a-z]-[0-9a-f]{32}")
         with mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:
@@ -94,8 +96,8 @@ class BarrasAlEditar(BaseQt):
         e.cambia()
         w.refrescar_edicion()
         textos = [w.lista_diag.item(i).text() for i in range(w.lista_diag.count())]
-        self.assertIn("Enlace en borrador entre las etapas 1 y 0: dos etapas no pueden ir seguidas. "
-                      "Bórrelo o ponga una transición en medio.", textos)
+        self.assertIn("Enlace 1 → 0\nEnlace en borrador entre las etapas 1 y 0: dos etapas no pueden ir seguidas. "
+                      "Quita el enlace o pon una transición en medio.", textos)
         self.assertEqual(sum("borrador" in x.lower() for x in textos), 1)
 
     def test_SSIM04_lo_que_no_existe_se_limpia_al_abrir_y_no_avisa(self):
@@ -129,7 +131,7 @@ class BarrasAlEditar(BaseQt):
         diag = validar_barras(modelo, ed.bars())
         self.assertEqual(len(diag), 1)
         self.assertIn(f"{b}→{t}", diag[0].message)
-        self.assertIn("no lo están", diag[0].message)
+        self.assertIn("muestra enlaces que faltan", diag[0].message)
 
 
 @unittest.skipUnless(QT, "requiere PySide6")
@@ -490,10 +492,10 @@ class BarraSuelta(BaseQt):
         e.cambia()
         w.refrescar_edicion()
         (d,) = self.avisos(e)
-        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado. Únala o bórrela.")
+        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado. Únela o elimínala.")
         self.assertEqual((d["severity"], d["blocks"], d["target"]), ("advertencia", False, b))
         textos = [w.lista_diag.item(i).text() for i in range(w.lista_diag.count())]
-        self.assertIn("Simultaneidad 1 no tiene nada conectado. Únala o bórrela.", textos)
+        self.assertIn("Simultaneidad 1\nSimultaneidad 1 no tiene nada conectado. Únela o elimínala.", textos)
         self.assertEqual(sum("Simultaneidad 1" in x for x in textos), 1)
         for x in textos:
             self.assertNotRegex(x, r"[a-z]-[0-9a-f]{32}")
@@ -515,7 +517,7 @@ class BarraSuelta(BaseQt):
         e.ed.bar_link(barra, "arriba", a)
         e.cambia()
         (d,) = self.avisos(e)
-        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado por abajo. Únala o bórrela.")
+        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado por abajo. Únela o elimínala.")
         self.assertFalse(d["blocks"])
         self.arrastrar(e, (e, barra, "abajo"), (e, t, "arriba"))
         self.assertEqual(self.avisos(e), [])
@@ -523,7 +525,7 @@ class BarraSuelta(BaseQt):
         e.ed.bar_link(barra, "abajo", t)
         e.cambia()
         (d,) = self.avisos(e)
-        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado por arriba. Únala o bórrela.")
+        self.assertEqual(d["message"], "Simultaneidad 1 no tiene nada conectado por arriba. Únela o elimínala.")
         self.assertFalse(d["blocks"])
 
     def test_SSIM17_la_barra_de_alternativa_tambien_avisa_y_lo_ya_borrado_no_cuenta(self):
@@ -558,4 +560,4 @@ class BarraSuelta(BaseQt):
             self.assertNotRegex(m, r"[a-z]-[0-9a-f]{32}")
         suelta = validar_barras(ed.model, [dict(ed.bars()[0], arriba=[], abajo=[])])
         self.assertEqual(suelta[0].code, "D-BARRA-SUELTA")
-        self.assertEqual(v._diag(suelta[0])["message"], "Simultaneidad 1 no tiene nada conectado. Únala o bórrela.")
+        self.assertEqual(v._diag(suelta[0])["message"], "Simultaneidad 1 no tiene nada conectado. Únela o elimínala.")

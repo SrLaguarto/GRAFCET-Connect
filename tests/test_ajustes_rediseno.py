@@ -29,7 +29,7 @@ class Rediseno(BaseQt):
 
     def test_SRED01_ninguna_columna_de_las_tablas_de_estado_se_esconde(self):
         """REQ-SIM-03, REQ-EDT-09: «Salidas y variables» lleva siempre sus cuatro columnas (también «Modo») y «Temporizadores» las suyas
-        (dónde, estado, lleva, preset), con el panel de 270 px y con el de 218; el nombre mide ≥ 96 px y las columnas se abrevian."""
+        (Dónde, Estado, Lleva, Consigna) sin abreviaturas en estado ni cabeceras con el panel normal."""
         w, e = self.vacio()
         for ancho, alto in ((1366, 768), (960, 1040), (1100, 700)):
             w.resize(ancho, alto)
@@ -38,13 +38,16 @@ class Rediseno(BaseQt):
             QApplication.processEvents()
             for t in (w.t_vars, w.t_temp):
                 self.assertEqual([t.isColumnHidden(c) for c in range(4)], [False] * 4, (ancho, alto, t.objectName()))
+            self.assertEqual([w.t_vars.horizontalHeaderItem(c).text() for c in range(4)], ["Variable", "Modo", "Valor", "Etapas"])
+            self.assertEqual([w.t_temp.horizontalHeaderItem(c).text() for c in range(4)], ["Dónde", "Estado", "Lleva", "Consigna"])
             for plan in w._planes_vars() + w._planes_temp():
                 self.assertTrue(all(px > 0 for px in plan["anchos"].values()), "ningún plan esconde una columna")
-        # Estado entero o abreviado, siempre con su texto entero en la celda
-        w._elegir_plan_temp(w._planes_temp()[1])
-        self.assertEqual(w.t_temp.itemDelegateForColumn(1).displayText("contando", None), "cont.")
+        # Sin abreviaturas ambiguas («cont.»): «en curso» entero en Temporizadores y «continua» en ancho normal
+        self.assertEqual(len(w._planes_temp()), 1)
         w._elegir_plan_temp(w._planes_temp()[0])
-        self.assertEqual(w.t_temp.itemDelegateForColumn(1).displayText("contando", None), "contando")
+        self.assertEqual(w.t_temp.itemDelegateForColumn(1).displayText("en curso", None), "en curso")
+        w._elegir_plan_vars(w._planes_vars()[0])
+        self.assertEqual(w.t_vars.itemDelegateForColumn(1).displayText("salida continua", None), "continua")
         w._elegir_plan_vars(w._planes_vars()[1])
         self.assertEqual(w.t_vars.itemDelegateForColumn(1).displayText("salida continua", None), "cont.")
 
@@ -52,7 +55,7 @@ class Rediseno(BaseQt):
         """REQ-EDT-09, REQ-EDT-07: el panel derecho mide 270 px desde 1280 px de ancho de ventana (Variables, y la simulación lo conserva
         al pulsar Play) y 218 por debajo; el izquierdo no cambia; a pantalla completa, lo que ya hacía la rama (300 a 1920)."""
         w, e = self.vacio()
-        for ancho, alto, derecho in ((1366, 768, 270), (1280, 720, 270), (1279, 720, 218), (1000, 600, 218)):
+        for ancho, alto, derecho in ((1366, 768, 270), (1280, 720, 270), (1279, 720, 250), (1000, 600, 250)):
             w.resize(ancho, alto)
             w.show()
             QApplication.processEvents()
@@ -65,7 +68,10 @@ class Rediseno(BaseQt):
         self.assertTrue(w.variables.completo, "con 270 px «Papel» y «Tipo» salen enteros a 1366")
         w.resize(1000, 600)
         QApplication.processEvents()
-        self.assertFalse(w.variables.completo, "con 218 se abrevian")
+        # Decisión del responsable (28-nov): con 250 px se abrevia el papel («Entr.») y el tipo sale entero
+        # («Booleana»), porque el glosario ya no admite «Bool».
+        self.assertFalse(w.variables.completo, "con 250 px el papel se abrevia y el tipo sale entero")
+        self.assertEqual(w.variables.tabla.horizontalHeader().sectionSize(2), w.variables._planes()[1]["anchos"][2])
         w.resize(1920, 1080)
         QApplication.processEvents()
         QApplication.processEvents()

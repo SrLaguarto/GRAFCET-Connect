@@ -7,10 +7,11 @@ from datetime import datetime
 import sys
 import traceback
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox  # QMessageBox se conserva por parches en pruebas
 
 from . import VERSION
 from .carpetas import directorios
+from .dialogo_base import avisar
 
 NOMBRE_REGISTRO = "registro_errores.txt"
 
@@ -33,6 +34,13 @@ def _guardar(texto: str):
 _mostrando = False  # el aviso es modal y atiende eventos: un error en ráfaga (o durante el aviso) no abre otro
 
 
+def registrar_lecturas_invalidas(fallos):
+    if fallos:
+        lineas = (f"Lectura directa inválida en {f.senal!r} (id={f.id!r}): "
+                  f"tipo Python {f.tipo}, {f.motivo}, valor={f.valor!r}" for f in fallos)
+        _guardar("\n".join(lineas))
+
+
 def _resumen(valor, maximo=200):
     """La última línea útil del error, acortada."""
     lineas = [x.strip() for x in str(valor).splitlines() if x.strip()]
@@ -51,8 +59,11 @@ def _avisar(tipo, valor, rastro):
     donde = f"\n\nEl detalle se ha guardado en:\n{ruta}" if ruta else ""
     _mostrando = True
     try:
-        QMessageBox.warning(None, "GRAFCET Connect", "No se ha podido completar la orden por un error inesperado: "
-                            f"{_resumen(valor)}{donde}\n\nPuede comunicarlo en GitHub (Ayuda > Acerca de > Comunicar un fallo).")
+        mensaje = (
+            f"No se ha podido completar la orden por un error inesperado: {_resumen(valor)}{donde}\n\n"
+            "Puedes comunicarlo en GitHub (Ayuda > Acerca de > Comunicar un fallo)."
+        )
+        avisar(None, "GRAFCET Connect", mensaje)
     finally:
         _mostrando = False
 

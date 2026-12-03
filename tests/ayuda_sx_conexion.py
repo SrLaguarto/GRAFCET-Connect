@@ -1,4 +1,6 @@
 """Conexión directa real contra HTTP falso, con latencia controlada para SX."""
+import os
+os.environ.setdefault("GRAFCONNECT_SIN_SIMULADOR_REAL", "1")  # E6: sin el auto.cfg ni el servidor web del equipo
 from time import monotonic, sleep
 
 from PySide6.QtCore import QPointF
@@ -58,6 +60,7 @@ def cerrar(c, servidor):
     c.w._mostrar_panel("inferior", False)
     c.w.rt.stop()
     c.w._proxima_lectura.stop()
+    c.w.ciclo.parar()  # (V2-E7: este cierre lo lleva la función a mano, sin el hilo de control)
     c.w.modbus.desconectar()
     limite = monotonic() + 5
     while c.w.modbus.activo and monotonic() < limite:

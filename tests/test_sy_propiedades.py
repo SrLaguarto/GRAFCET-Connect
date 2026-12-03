@@ -11,7 +11,7 @@ os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 os.environ.setdefault("GRAFCONNECT_SIN_ACTUALIZAR", "1")
 
 try:
-    from PySide6.QtCore import QPoint, QPointF, QRectF, Qt
+    from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt
     from PySide6.QtGui import QColor, QPen
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QStyle, QStyleOptionButton
@@ -43,60 +43,62 @@ class PropiedadesY(unittest.TestCase):
         return c, c.w.flot.panel, c.w.flot.principal
 
     def test_SY1_ancho_maximo_igual_al_de_media_pantalla(self):
-        """El cambio de letra normal a grande conserva el tope confirmado de 848 px lógicos."""
+        """El cambio de letra normal a grande conserva el tope de 920 px lógicos en 2.0.1 (y 848 px a media pantalla 960)."""
         for tipo in ("transicion", "condicionada", "evento", "activacion_numerica"):
-            referencia = None
-            for ancho, alto in ((960, 1032), (1920, 1080), (2560, 1440)):
+            for ancho, alto, esperado in ((960, 1032, 848), (1920, 1080, 920), (2560, 1440, 920)):
                 with self.subTest(tipo=tipo, ancho=ancho):
                     c, p, v = self.contexto(tipo, ancho, alto)
-                    referencia = v.width() if referencia is None else referencia
-                    self.assertLessEqual(abs(v.width() - referencia), 2)
-                    self.assertEqual(v.width(), 848)
+                    self.assertEqual(v.width(), esperado)
                     self.doCleanups()
 
     def test_SY2_medias_pantallas_y_altos_acotados_al_area_actual(self):
-        """En media pantalla, solo las acciones de dos tarjetas usan todo el alto disponible."""
+        """En media pantalla, los editores acotan su ancho y crecen lo justo para el catálogo sin salir del área (E12)."""
         for ancho, alto, esperado in ((683, 768, 587), (960, 1032, 848)):
             for tipo in ("transicion", "condicionada", "evento", "activacion_numerica"):
                 with self.subTest(tipo=tipo, ancho=ancho):
                     c, p, v = self.contexto(tipo, ancho, alto)
-                    disponible = c.w.paginas_es.height() - 2 * estilo.E6
-                    alto_por_tipo = {"transicion": 558, "activacion_numerica": 465}
-                    self.assertEqual((v.width(), v.height()), (esperado, alto_por_tipo.get(tipo, disponible)))
+                    f = c.w.flot
+                    prog = f._programador_activo()
+                    alto_cuerpo = max(332, prog.alto_catalogo_necesario() if prog is not None else 0)
+                    if tipo == "transicion":
+                        alto_cuerpo += v.pie.sizeHint().height()
+                    alto_obj = max(f._marco_ventana() + alto_cuerpo, 460)
+                    disp_max = c.w.paginas_es.height() - 2 * estilo.E6
+                    alto_esperado = min(disp_max, alto_obj)
+                    self.assertEqual((v.width(), v.height()), (esperado, alto_esperado))
+                    self.assertLessEqual(v.height(), disp_max)
                     self.doCleanups()
 
     def test_SY3_centrada_y_categorias_enteras_a_pantalla_completa(self):
-        """Una sola fila de categorías completas dentro de su columna con el ancho nuevo."""
+        """La ventana centrada y la banda de categorías entera dentro de su columna con el ancho nuevo (E8: la banda sustituye a las pestañas;
+        cambia el soporte de la comprobación, no lo que se exige)."""
         for ancho, alto in ((1366, 768), (1920, 1080), (2560, 1440)):
             for tipo in ("transicion", "condicionada", "evento"):
                 with self.subTest(tipo=tipo, ancho=ancho):
                     c, p, v = self.contexto(tipo, ancho, alto)
                     self.assertLessEqual((v.geometry().center() - c.w.flot._area().center()).manhattanLength(), 2)
-                    botones = list(p.prog.categorias.values())
-                    self.assertEqual(len({b.y() for b in botones}), 1)
-                    self.assertFalse(p.categorias_una_fila.no_cabe)
-                    for b in botones:
-                        op = QStyleOptionButton()
-                        b.initStyleOption(op)
-                        r = b.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, op, b)
-                        pide = b.fontMetrics().horizontalAdvance(b.text()) + b.iconSize().width() + 9
-                        self.assertGreaterEqual(r.width(), pide)
-                        self.assertTrue(b.parentWidget().rect().contains(b.geometry()))
+                    banda = p.prog.banda
+                    elementos = list(p.prog.categorias.values()) + [b for bs in banda.botones.values() for b in bs]
+                    for w in elementos:
+                        self.assertTrue(w.isVisible(), w.text())
+                        self.assertTrue(banda.rect().contains(QRect(w.mapTo(banda, QPoint()), w.size())), w.text())
+                        self.assertGreaterEqual(w.width(), w.fontMetrics().horizontalAdvance(w.text()), w.text())
                     self.doCleanups()
 
     def test_SY4_etapas_y_macroetapas_conservan_su_ancho_menor(self):
-        """El máximo también rige para las fichas cortas sin estirarlas hasta el tope."""
+        """MP-19: etapas, macroetapas y acciones comparten el mismo ancho unificado (920 px a 1920×1080)."""
         for tipo in ("etapa", "inicial", "macroetapa", "activacion", "desactivacion"):
             c, p, v = self.contexto(tipo, 1920, 1080)
-            self.assertLessEqual(v.width(), 848)
+            self.assertEqual(v.width(), 920)
             self.assertTrue(v.isVisible())
             self.doCleanups()
 
     def test_SY5_cursor_de_flecha_sin_perder_el_arrastre(self):
-        """La cabecera, título y cerrar heredan flecha, y el movimiento conserva el agarre."""
+        """La ventana, cabecera y título heredan flecha; ✕ muestra mano apuntadora, y el movimiento conserva el agarre."""
         c, p, v = self.contexto()
-        for widget in (v, v.cabecera, v.titulo, v.b_cerrar):
+        for widget in (v, v.cabecera, v.titulo):
             self.assertEqual(widget.cursor().shape(), Qt.CursorShape.ArrowCursor)
+        self.assertEqual(v.b_cerrar.cursor().shape(), Qt.CursorShape.PointingHandCursor)
         antes = v.pos()
         inicio = QPoint(90, v.cabecera.height() // 2)
         QTest.mousePress(v.cabecera, Qt.MouseButton.LeftButton, pos=inicio)
@@ -129,14 +131,24 @@ class PropiedadesY(unittest.TestCase):
                 self.doCleanups()
 
     def test_SY7_altos_a_pantalla_completa_se_ajustan_al_area_actual(self):
-        """Las alturas de una tarjeta se conservan. Dos tarjetas aprovechan el área con sus márgenes."""
-        fijos = {"transicion": 664, "activacion_numerica": 553}
-        for ancho, alto in ((1920, 1080), (2560, 1440)):
-            for tipo in (*fijos, "condicionada"):
+        """A pantalla completa, cada editor ajusta su alto al catálogo (sin scroll evitable, E12) y sin estirarse al borde."""
+        for tipo in ("transicion", "activacion_numerica", "condicionada"):
+            alturas = []
+            for ancho, alto in ((1920, 1080), (2560, 1440)):
                 c, p, v = self.contexto(tipo, ancho, alto)
+                f = c.w.flot
+                prog = f._programador_activo()
+                alto_cuerpo = max(332, prog.alto_catalogo_necesario() if prog is not None else 0)
+                if tipo == "transicion":
+                    alto_cuerpo += v.pie.sizeHint().height()
                 disponible = c.w.paginas_es.height() - 2 * estilo.E6
-                self.assertEqual(v.height(), fijos.get(tipo, disponible), (ancho, tipo))
+                self.assertEqual(v.height(), f._marco_ventana() + alto_cuerpo, (ancho, tipo))
+                self.assertLess(v.height(), disponible, (ancho, tipo))
+                if prog is not None:
+                    self.assertEqual(prog._sc_paleta.verticalScrollBar().maximum(), 0, (ancho, tipo))
+                alturas.append(v.height())
                 self.doCleanups()
+            self.assertEqual(alturas[0], alturas[1], tipo)
 
 
 if __name__ == "__main__":

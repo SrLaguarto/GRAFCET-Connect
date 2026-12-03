@@ -3,22 +3,15 @@ from __future__ import annotations
 
 from typing import Any
 
-CLAVE = "actionOrder"
-
-
-def ordenar(elementos: list[dict[str, Any]], orden: list[str]) -> list[dict[str, Any]]:
-    por_id = {a["id"]: a for a in elementos}
-    ids = dict.fromkeys(i for i in orden if isinstance(i, str) and i in por_id)
-    for a in elementos:
-        ids.setdefault(a["id"], None)
-    return [por_id[i] for i in ids]
+from .geometria.acciones import CLAVE, acciones_etapa as acciones_etapa, ordenar as ordenar
 
 
 def ids_etapa(editor: Any, sid: str) -> list[str]:
     etapa = next(s for s in editor.model["steps"] if s["id"] == sid)
-    pendientes = [b for b in editor.draft_actions() if b.get("etapa") == sid and b["tipo"] != "forzado"]
+    fuerzas = [{"id": f["id"]} for f in editor.model["forces"] if f["sourceStepRef"] == sid]
+    pendientes = [b for b in editor.draft_actions() if b.get("etapa") == sid]
     pendientes.sort(key=lambda b: b.get("orden", 10 ** 6))
-    elementos = [{"id": i} for i in etapa["actionRefs"]] + pendientes
+    elementos = [{"id": i} for i in etapa["actionRefs"]] + fuerzas + pendientes
     ordenes = editor.presentation.get(CLAVE, {})
     orden = ordenes.get(sid, []) if isinstance(ordenes, dict) else []
     return [a["id"] for a in ordenar(elementos, orden if isinstance(orden, list) else [])]
@@ -73,12 +66,6 @@ def aplicar_vista(vista: dict[str, Any], editor: Any) -> None:
         ordenes = editor.presentation[CLAVE]
         if isinstance(ordenes, dict):
             vista[CLAVE] = {sid: orden for sid, orden in ordenes.items() if isinstance(orden, list)}
-
-
-def acciones_etapa(vista: dict[str, Any], etapa: dict[str, Any]) -> list[dict[str, Any]]:
-    elementos = etapa["actions"] + [d for d in vista.get("draftActions", []) if d.get("etapa") == etapa["id"]]
-    orden = vista.get(CLAVE, {}).get(etapa["id"], [])
-    return ordenar(elementos, orden) if orden else elementos
 
 
 def agrupar_pegadas(editor: Any, borradores: list[dict[str, Any]]) -> None:

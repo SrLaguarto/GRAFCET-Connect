@@ -52,12 +52,25 @@ class VistaSimulacion(BaseQt):
         self.assertEqual((w.derecho.width(),w.inferior.height(),w.vsplit.sizes()),anterior)
 
     def test_SMOD03_plegado_previo_y_ancho_derecho_manual_se_conservan(self):
-        """REQ-EDT-09: se respetan los paneles plegados previamente y el ancho que el usuario haya dejado con el divisor."""
-        w,d=self.preparar();w.flechas["inferior"].click()
-        self.ejecutar(w,True);w.split.moveSplitter(w.split.width()-350,1);self.procesar();ancho=w.derecho.width()
-        self.ejecutar(w,False);self.assertTrue(w.inferior.isHidden())
-        self.assertEqual(w.derecho.width(),ancho)
-        self.ejecutar(w,True);self.assertEqual(w.derecho.width(),ancho)
+        """REQ-EDT-09, P-IMP-203 (P5): el plegado previo y el ancho manual de edición se conservan; la consola arranca
+        al mínimo útil al simular y admite ensancharla con el divisor."""
+        w, d = self.preparar()
+        w.flechas["inferior"].click()
+        w.split.moveSplitter(w.split.width() - 350, 1)
+        self.procesar()
+        ancho_ed = w.derecho.width()
+        minimo = w._minimo_panel("derecho")
+        self.assertGreater(ancho_ed, minimo)
+        self.ejecutar(w, True)
+        self.assertEqual(w.derecho.width(), minimo)
+        w.split.moveSplitter(w.split.width() - 380, 1)
+        self.procesar()
+        self.assertGreater(w.derecho.width(), minimo)
+        self.ejecutar(w, False)
+        self.assertTrue(w.inferior.isHidden())
+        self.assertEqual(w.derecho.width(), ancho_ed)
+        self.ejecutar(w, True)
+        self.assertEqual(w.derecho.width(), minimo)
 
     def test_SMOD04_zoom_y_puntos_en_pantalla_iguales_al_entrar_y_salir(self):
         """REQ-EDT-09, REQ-SIM-03: la geometría en pantalla se conserva aunque se amplíe el área visible al ocultar paneles."""
@@ -108,14 +121,14 @@ class VistaSimulacion(BaseQt):
         self.assertEqual(w.botones["sensor"].text(),"sensor = 0");self.assertTrue(w.botones["fin"].isChecked())
 
     def test_SMOD08_cabecera_es_solo_verde_o_color_original(self):
-        """REQ-SIM-03: desconexión y fallo restauran el fondo neutro manteniendo sus mensajes."""
+        """REQ-SIM-03: el color se limita a la pastilla de conexión y a la banda de error."""
         w,d=self.preparar();p=w.panel_es;w._mostrar_pagina(True);self.procesar()
         inicial=p.cabecera.palette().color(QPalette.ColorRole.Window)
         p.mostrar_estado("conectado","Conectado");self.procesar()
-        self.assertNotEqual(p.cabecera.palette().color(QPalette.ColorRole.Window),inicial)
+        self.assertEqual(p.cabecera.palette().color(QPalette.ColorRole.Window),inicial)
         for estado in ("error","desconectado","diagnostico"):
             p.mostrar_estado(estado,"Aviso "+estado);self.procesar()
-            self.assertEqual(p.cabecera.property("estadoVisual"),"neutro")
+            self.assertEqual(p.fila_estado.property("fallo"), estado in ("error", "diagnostico"))
             self.assertEqual(p.cabecera.palette().color(QPalette.ColorRole.Window),inicial)
             self.assertEqual(p.estado.text(),"Aviso "+estado)
 

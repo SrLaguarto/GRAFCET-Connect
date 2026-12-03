@@ -1,5 +1,6 @@
 """SM1: ayuda en conexión y Traer E/S, sin usar Documentos reales ni un simulador externo."""
 import os
+os.environ.setdefault("GRAFCONNECT_SIN_SIMULADOR_REAL", "1")  # E6: sin el auto.cfg ni el servidor web del equipo
 from pathlib import Path
 import sys
 import tempfile

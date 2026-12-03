@@ -9,7 +9,7 @@ import tempfile
 
 ARCHIVO = "conexion-factoryio.json"
 CONEXION_INICIAL = ("192.168.1.133", 502, 1)
-CANALES_INICIALES = {a: {"offset": 0, "cantidad": 32 if a in ("discrete", "coil") else 12}
+CANALES_INICIALES = {a: {"offset": 0, "cantidad": 16 if a in ("discrete", "coil") else 4}
                      for a in ("discrete", "coil", "input-register", "holding")}
 ETIQUETA_CANAL = {"discrete": "Entrada", "input-register": "Entrada numérica", "coil": "Salida", "holding": "Salida numérica"}
 _IPV4 = re.compile(r"(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}")
@@ -42,7 +42,7 @@ def aviso_host(texto) -> str:
     if not isinstance(texto, str) or not (texto := texto.strip()) or es_ipv4(texto) or texto.lower() == "localhost" \
             or es_ipv4(normalizar_host(texto)) and normalizar_host(texto) != CONEXION_INICIAL[0]:
         return ""
-    return f"La dirección guardada ({texto}) no es una IP. Escriba la IP del servidor."
+    return f"La dirección guardada ({texto}) no es una IP. Escribe la IP del servidor."
 
 
 @dataclass
@@ -73,10 +73,6 @@ class Configuracion:
     uniones: list = field(default_factory=list)
     filtro_senales: list[dict] = field(default_factory=list)
     recordar_filtro: bool = False
-
-    def fijar_escalas_simulador(self):
-        for s in self.senales:
-            s.escala = "1" if s.formato == "BOOL" else "100"
 
     def validar(self, doc: dict):
         if self.modo == "directo":

@@ -18,12 +18,11 @@ depende de la cuestión y se acepta; si difieren, se bloquea.
 """
 from __future__ import annotations
 
-import itertools
 from dataclasses import dataclass, field, replace
 from typing import Any, Generator, Iterable
 
 from . import expressions as ex
-from . import hierarchy
+from . import hierarchy, independencia
 from .diagnostics import Diagnostic, DiagnosticError
 from .model import Action, CompiledModel, TemporalSpec, constant_value
 from .profile import blocked, normalize_options, profile_ref
@@ -112,7 +111,8 @@ def state_from_dict(cm: CompiledModel, d: dict[str, Any]) -> tuple[State, list[B
     temporal = {k: TState(v["phase"], v["baseValue"], t_or_none(v["intervalStart"]), t_or_none(v["deadline"]))
                 for k, v in d["temporalStates"].items()}
     if set(temporal) != set(cm.temporals) or set(d["values"]) != set(cm.variables) - set(cm.continuous_by_target):
-        raise DiagnosticError(Diagnostic("D-INSTANTANEA-INCOMPATIBLE", "el estado no contiene todos los componentes de Z del modelo"))
+        raise DiagnosticError(Diagnostic("D-INSTANTANEA-INCOMPATIBLE",
+                                         "Al estado guardado le faltan datos que este proyecto necesita."))
     pending = [Batch(b["id"], int(b["timeUs"]), b["ordinalAtTime"],
                      tuple((c["variableRef"], parse_value(cm.variables[c["variableRef"]].type, c["value"])) for c in b["changes"]),
                      b["origin"]) for b in d["pendingBatches"]]
@@ -140,6 +140,7 @@ class _Env:
         self.options = options or normalize_options(None)
         self.before, self.written = before, written
         self._computing: set[str] = set()
+        self.sit: frozenset[str] | None = None  # situación alternativa (flancos sobre actividad)
 
     def var(self, vid: str) -> Value:
         if vid in self.cm.continuous_by_target:  # solo admitido con la lectura 8.2 B o C
@@ -160,23 +161,25 @@ class _Env:
         return self.w.values[vid]
 
     def active(self, sid: str) -> bool:
-        return sid in self.w.situation
+        return sid in (self.w.situation if self.sit is None else self.sit)
 
     def active_partial(self, pid: str) -> bool:
         steps = set(self.cm.partials[pid]["steps"])
+        situation = self.w.situation if self.sit is None else self.sit
         if self.options["8.1"] in ("A", "C"):  # 8.1 A, y en C los hijos admitidos (recinto o expansión) cuentan
             pending = list(self.cm.partials[pid]["children"])
             while pending:
                 child = pending.pop()
                 steps |= self.cm.partials[child]["steps"]
                 pending.extend(self.cm.partials[child]["children"])
-        return bool(steps & self.w.situation)
+        return bool(steps & situation)
 
     def active_macro(self, mid: str) -> bool:
-        return bool(self.cm.hier.macro_steps[mid] & self.w.situation)  # XM: alguna etapa de la expansión
+        return bool(self.cm.hier.macro_steps[mid] & (self.w.situation if self.sit is None else self.sit))  # XM: alguna etapa de la expansión
 
     def elapsed(self, sid: str) -> int:
-        raise DiagnosticError(blocked("temporal.elapsed", "elapsed no ejecutable"))
+        raise DiagnosticError(blocked(
+            "temporal.elapsed", "Este ajuste no permite usar directamente el tiempo transcurrido."))
 
     def event(self, key: str) -> bool:
         return self.events.get(key, False)
@@ -240,8 +243,9 @@ def _base_change(st: TState, spec: TemporalSpec, new: bool, now: int, element: s
     if new:
         if st.phase == "off_pending":
             if rebound == "detener":
-                raise Blocked(blocked("temporal.coincidencias", "rebote: la base vuelve a ser verdadera durante el "
-                                      "retardo de desconexión (cancelar o mantener)", element))
+                raise Blocked(blocked("temporal.coincidencias",
+                                      "La condición vuelve a ser verdadera durante el retardo de desconexión. "
+                                      "Elige si quieres cancelar el retardo o mantenerlo.", element))
             if rebound == "A":  # 4.2 A: sigue verdadera sin interrupción
                 st.phase, st.deadline = "on", None
             return  # 4.2 B: se mantiene el plazo; al vencer, vuelve a contar el retardo de conexión
@@ -300,6 +304,31 @@ def _restart_duration(cm: CompiledModel, w: State, sid: str) -> None:
             w.temporal[key] = st
 
 
+def _sync_general_temporals(cm: CompiledModel, w: State, o: dict[str, str]) -> bool:
+    """Evalúa las bases temporales compuestas al cierre del instante (P-IMP-18 extendida, P-IMP-176)."""
+    generales = sorted(
+        ((k, s) for k, s in cm.temporals.items() if s.base_kind == "general"),
+        key=lambda kv: (kv[1].depth, kv[0]),
+    )
+    if not generales:
+        return False
+    cambio_visible = False
+    for _ in range(len(generales) + 1):
+        cambio_iter = False
+        env = _Env(cm, w, None, o)
+        for key, spec in generales:
+            st = w.temporal[key]
+            antes = st.value
+            nuevo = bool(ex.evaluate(spec.base, env))
+            _base_change(st, spec, nuevo, w.time, spec.expr, o["4.2"])
+            if st.value != antes:
+                cambio_iter = True
+                cambio_visible = True
+        if not cambio_iter:
+            break
+    return cambio_visible
+
+
 def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 ) -> Generator[tuple[str, Any], None, Outcome]:
     """Procesa un estímulo hasta su cierre causal. Produce ("propuesta", E), ("aplicada", registro) y
@@ -325,6 +354,8 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 w.values[vid] = val
             for e in cm.exprs.values():
                 for n in e.support.events:
+                    if ex.es_flanco_de_actividad(n):
+                        continue  # se evalúa por evolución (U-03, decisión del 20-11-2026)
                     b = bool(ex.evaluate(n.kids[0], _InputEnv(cm, before)))
                     a = bool(ex.evaluate(n.kids[0], _InputEnv(cm, w.values)))
                     events[n.key] = (not b and a) if n.op == "rise" else (b and not a)
@@ -359,8 +390,9 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                     cross = cm.exprs[a.value].support.vars & {b.target for b in proposals if b.target != a.target}
                     if cross:
                         raise DiagnosticError(Diagnostic(
-                            "D-DEPENDENCIA-CRUZADA", f"{a.id} lee {sorted(cross)}, que otra acción escribe en la misma "
-                            "evolución", element=a.id, evidence={"contexto": str(w.time)}))
+                            "D-DEPENDENCIA-CRUZADA",
+                            f"Una acción lee {', '.join(sorted(cross))} mientras otra le asigna un valor.",
+                            element=a.id, evidence={"contexto": str(w.time)}))
             results: dict[str, Value] = {}
             for target, acts in by_target.items():
                 values = [ex.evaluate(cm.exprs[a.value].node, env) for a in acts]
@@ -378,13 +410,15 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                         values = [cur]
                     elif not same_constant and (o["2.1"] == "C" or len(set(values)) > 1):
                         raise DiagnosticError(Diagnostic(
-                            "D-ESCRITURA-CONFLICTO", f"varias asignaciones simultáneas sobre {target}", element=target,
+                            "D-ESCRITURA-CONFLICTO", f"Varias acciones asignan valores distintos a {target} a la vez.",
+                            element=target,
                             evidence={"propuestas": "; ".join(f"{a.id}={_fmt(cm, target, v)}" for a, v in zip(acts, values)),
                                       "contexto": str(w.time)}))
                 var = cm.variables[target]
                 val = check_fits(var.type, values[-1])
                 if not in_domain(var.type, var.domain, val):
-                    raise DiagnosticError(Diagnostic("D-NUM", f"{target} fuera de dominio", element=acts[0].id,
+                    raise DiagnosticError(Diagnostic("D-NUM", f"El valor de {target} queda fuera de su rango.",
+                                                     element=acts[0].id,
                                                      evidence={"valor": str(val)}))
                 results[target] = val
             out = []
@@ -394,7 +428,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 if target in written and written[target][0] != val:
                     if o["2.4"] == "B":
                         raise DiagnosticError(Diagnostic(
-                            "D-ESCRITURA-CONFLICTO", f"asignaciones sucesivas distintas sobre {target} en el mismo instante",
+                            "D-ESCRITURA-CONFLICTO", f"{target} recibe valores distintos en el mismo instante.",
                             element=target, evidence={"propuestas": f"{_fmt(cm, target, written[target][0])} y "
                                                                     f"{_fmt(cm, target, val)}", "contexto": str(w.time)}))
                     entry["previous"] = _fmt(cm, target, written[target][0])  # 2.4 A: vale la última del recorrido
@@ -430,18 +464,25 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 w.since[sid] += w.time - max(t0, w.since[sid])
             for key, spec in cm.temporals.items():
                 st = w.temporal[key]
-                if spec.base_kind == "active" and spec.base_step in steps and st.start is not None:
+                en_congelado = bool(spec.base_steps) and (
+                    (spec.base_kind == "active" and spec.base_step in steps)
+                    or (spec.base_kind == "general" and spec.base_steps <= steps)
+                )
+                if en_congelado and st.start is not None:
                     shift = w.time - max(t0, st.start)
                     st.start += shift
                     if st.deadline is not None:
                         st.deadline = st.deadline + shift if st.deadline + shift <= MAX_US else None
+        act_events = [n for e in cm.exprs.values() for n in e.support.events if ex.es_flanco_de_actividad(n)]
+        prev_s = w.situation  # situación de antes de la evolución anterior del recorrido
         k = 0
         while True:
             k += 1
             while k > ctl.budget:
                 yield ("limite", (k - 1, list(records)))
                 if ctl.abort:
-                    return Outcome("fallo", None, records, Diagnostic("D-LIM-EVOL", "contexto abandonado tras el límite"))
+                    return Outcome("fallo", None, records, Diagnostic(
+                        "D-LIM-EVOL", "La evolución se ha detenido sin alcanzar una situación estable."))
             if stim.kind == "inicio" and o["1.2"] == "B":
                 break  # 1.2 B: la situación inicial espera al primer cambio de entradas
             s = w.situation
@@ -449,6 +490,15 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             if hier.active:  # órdenes cuyo origen está activo al empezar la evolución (arranque, o lectura 7.2 B)
                 hierarchy.register(hier, w.forces, s, cm, w.time, w.frozen, o, hstep)
                 hier_events.extend(hstep.events)
+            if act_events:  # flancos sobre actividad: solo en la evolución siguiente a la que cambió el operando
+                events = {key: v for key, v in events.items() if key in present}
+                if prev_s != s:
+                    benv, aenv = _Env(cm, w, None, o), _Env(cm, w, None, o)
+                    benv.sit = prev_s
+                    for n in act_events:
+                        b, a = bool(ex.evaluate(n.kids[0], benv)), bool(ex.evaluate(n.kids[0], aenv))
+                        events[n.key] = (not b and a) if n.op == "rise" else (b and not a)
+            prev_s = s
             env = _Env(cm, w, events, o)
             renv = _Env(cm, w, events, o, old, written)
             renv0 = _Env(cm, w, None, o, old, written)
@@ -464,14 +514,16 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                     if val != without_event:
                         if not t.pre:
                             if o["6.3"] == "detener":
-                                raise Blocked(blocked("transiciones.fuente-repeticion", "transición fuente: ¿se repite "
-                                                      "el mismo evento en evoluciones posteriores del contexto?", t.id))
+                                raise Blocked(blocked("transiciones.fuente-repeticion",
+                                                      "Falta decidir si el evento puede volver a franquear la "
+                                                      "transición fuente en el mismo instante.", t.id))
                             val = without_event  # 6.3 A: una sola vez por flanco
                         else:
                             reading = o["U-03"]
                             if reading == "detener":
-                                raise Blocked(blocked("eventos.recorrido", "transición que sigue validada o se valida "
-                                                      "durante el recorrido causado por el propio evento", t.id))
+                                raise Blocked(blocked("eventos.recorrido",
+                                                      "El evento provoca un recorrido en el que la transición "
+                                                      "se valida o sigue validada.", t.id))
                             if reading == "situacion-anterior":
                                 val = without_event
                             hypotheses.append({"question": "U-03", "reading": reading, "transition": t.id,
@@ -484,8 +536,9 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             if hier.active:
                 fire = hierarchy.prune_fire(hier, cm, s, fire, w.forces, o)
             if stim.kind == "inicio" and o["1.2"] == "C" and fire:
-                raise DiagnosticError(Diagnostic("D-FORMATO", f"situación inicial inestable ({', '.join(fire)} "
-                                                 "franqueables al arrancar): no se admite (lectura 1.2 C)"))
+                raise DiagnosticError(Diagnostic(
+                    "D-FORMATO", "La situación inicial no es estable. "
+                    f"Se pueden franquear estas transiciones al arrancar: {', '.join(fire)}."))
             proposals: list[Action] = []
             if k == 1:
                 for a in cm.event_actions:
@@ -494,6 +547,10 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                             proposals.append(a)
                             done_event_actions.append(a)
             if not fire and not proposals and not (hier.active and hierarchy.forcing_change(hier, s, w.forces, o)):
+                if any(spec.base_kind == "general" for spec in cm.temporals.values()):
+                    compute_outputs(cm, w, o, z.values if o["2.5"] == "B" else None, written)
+                    if _sync_general_temporals(cm, w, o):
+                        continue
                 break
             yield ("propuesta", (k, fire))
             ts = [cm.transitions[t] for t in fire]
@@ -509,8 +566,9 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 acted = sorted({sid for sid in hstep.forced_on if cm.stored_by_step.get((sid, "activation"))}
                                | {sid for sid in hstep.forced_off if cm.stored_by_step.get((sid, "deactivation"))})
                 if acted and o["7.8"] == "detener":
-                    raise Blocked(blocked("jerarquia.forzado-acciones", f"el forzado cambia la actividad de {acted}, que "
-                                          "tienen acciones al activar o desactivar (7.8, H-24)", acted[0]))
+                    raise Blocked(blocked("jerarquia.forzado-acciones",
+                                          f"El forzado cambia la actividad de estas etapas: {', '.join(acted)}. "
+                                          "Las etapas tienen acciones al activar o desactivar.", acted[0]))
                 if o["7.8"] == "B":
                     quiet = frozenset(changed)
             activated, deactivated = new_s - s, s - new_s
@@ -525,19 +583,22 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 timed = [x for x in cm.step_dependents.get(sid, ()) if x.startswith(("condición temporal", "acción limitada"))]
                 if sid in permanent:
                     if (acts_on or acts_off) and o["3.1"] == "detener":
-                        raise Blocked(blocked("permanencia.efectos", "permanencia activa (activada y desactivada a la "
-                                              f"vez) con acciones {sorted(a.id for a in acts_on + acts_off)}", sid))
+                        raise Blocked(blocked("permanencia.efectos",
+                                              "La etapa tiene acciones al activar o desactivar y recibe ambas "
+                                              "órdenes a la vez.", sid))
                     if o["3.1"] == "B":
                         proposals.extend(acts_on + acts_off)
                 elif acts_on:
                     if o["3.3"] == "detener":
-                        raise Blocked(blocked("permanencia.efectos", "activación de una etapa ya activa no incluida en D "
-                                              f"(H-05) con acciones {sorted(a.id for a in acts_on)}", sid))
+                        raise Blocked(blocked("permanencia.efectos",
+                                              "La etapa ya estaba activa y vuelve a recibir una orden de activación. "
+                                              "Tiene acciones al activar.", sid))
                     if o["3.3"] == "B":
                         proposals.extend(acts_on)
                 if timed:
                     if o["3.2"] == "detener":
-                        raise Blocked(blocked("permanencia.efectos", f"permanencia o reactivación con {timed}", sid))
+                        raise Blocked(blocked("permanencia.efectos",
+                                              f"La etapa permanece activa o se reactiva. Afecta a: {timed}.", sid))
                     if o["3.2"] == "B":
                         restart.append(sid)
             # Salida y reentrada en el mismo instante: el recorrido no ocupa tiempo, así que la duración de la etapa no
@@ -546,16 +607,18 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             for a in list(done_event_actions):  # U-03: acción por evento en etapa que sale con ese evento (5.2)
                 if a.step in deactivated:
                     if o["5.2"] == "detener":
-                        raise Blocked(blocked("eventos.recorrido", f"acción por evento {a.id} en etapa desactivada por el "
-                                              "mismo contexto (U-03/U-05)", a.step))
+                        raise Blocked(blocked("eventos.recorrido",
+                                              "Una acción por evento pertenece a una etapa que se desactiva en ese "
+                                              "mismo instante.", a.step))
                     if o["5.2"] == "B" and k == 1 and a in proposals:
                         proposals.remove(a)
                     done_event_actions.remove(a)
             for a in cm.event_actions:  # U-03: acción por evento en etapa que entra con ese evento (5.3)
                 if a.step in activated and any(n.key in present for n in cm.exprs[a.trigger_expr].support.events):
                     if o["5.3"] == "detener":
-                        raise Blocked(blocked("eventos.recorrido", f"acción por evento {a.id} en etapa activada durante "
-                                              "el recorrido de ese evento", a.step))
+                        raise Blocked(blocked("eventos.recorrido",
+                                              "Una acción por evento pertenece a una etapa que se activa durante "
+                                              "el recorrido de ese mismo evento.", a.step))
                     if o["5.3"] == "B" and bool(ex.evaluate(cm.exprs[a.trigger_expr].node, env)):
                         proposals.append(a)
             for sid in sorted((activated | transient) - quiet):
@@ -640,24 +703,61 @@ def run_full(cm: CompiledModel, z: State, stim: Stimulus, budget: int = DEFAULT_
 
 def check_simultaneous_expiries(cm: CompiledModel, z: State, stim: Stimulus, budget: int,
                                 options: dict[str, str] | None = None) -> Diagnostic | None:
-    """Varios vencimientos en el mismo instante: se aceptan solo si el resultado no depende del orden (U-06)."""
-    keys = stim.expiring
-    if len(keys) < 2:
+    """Varios vencimientos en el mismo instante: se aceptan solo si el resultado no depende del orden (U-06, L-04).
+
+    Sin tope de vencimientos. Primero se reparten en grupos que no pueden afectarse entre sí (independencia.py); un
+    grupo de una sola clave no necesita comprobación. Dentro de cada grupo se recorren los subconjuntos de claves
+    nivel a nivel: los estados alcanzables aplicando de uno en uno las claves de cada subconjunto, sin repetir los
+    equivalentes. El conjunto de estados finales de todos los órdenes es el del grupo completo, así que el veredicto es
+    el de probar todas las permutaciones con n·2^(n-1) ejecuciones en vez de n!. Si aplicar el grupo junto no se
+    estabiliza no se opina: la ejecución real da su propio diagnóstico.
+    """
+    if len(stim.expiring) < 2:
         return None
-    if len(keys) > 4:
-        return blocked("temporal.coincidencias", f"{len(keys)} vencimientos simultáneos: demasiados para comparar órdenes")
-    ref = run_full(cm, z, stim, budget, options)
-    for perm in itertools.permutations(keys):
-        cur: State | None = z
-        for key in perm:
-            out = run_full(cm, cur, Stimulus("vencimiento", stim.time, None, (key,)), budget, options)
-            if out.status != "estable":
-                cur = None
-                break
-            cur = out.state
-        if ref.status != "estable" or cur is None or not cur.equivalent(ref.state):
-            return blocked("temporal.coincidencias", "vencimientos simultáneos cuyo resultado depende del orden "
-                           f"({', '.join(perm)})")
+    for grupo in independencia.grupos_de_vencimientos(cm, stim.expiring):
+        if len(grupo) < 2:
+            continue
+        ref = run_full(cm, z, Stimulus("vencimiento", stim.time, None, grupo), budget, options)
+        if ref.status != "estable":
+            return None
+        dg = _orden_del_grupo(cm, z, stim.time, grupo, ref.state, budget, options)
+        if dg is not None:
+            return dg
+    return None
+
+
+def _orden_del_grupo(cm: CompiledModel, z: State, t: int, grupo: tuple[str, ...], ref: State, budget: int,
+                     options: dict[str, str] | None) -> Diagnostic | None:
+    """Comprueba un grupo de 2 o más vencimientos: todos los órdenes deben dar el estado de aplicarlos juntos."""
+    def depende(orden: tuple[str, ...], otro: str) -> Diagnostic:
+        dg = blocked("temporal.coincidencias", "vencimientos simultáneos cuyo resultado depende del orden "
+                     f"({', '.join(orden)}{' frente a ' + otro if otro else ''}; grupo {', '.join(grupo)})")
+        dg.evidence["claves"] = ", ".join(grupo)  # las claves del grupo, para que la pantalla nombre los elementos (no cambia el texto)
+        return dg
+
+    n = len(grupo)
+    # nivel anterior: máscara de subconjunto → [(estado, orden con el que se llegó a él)], sin estados equivalentes
+    nivel: dict[int, list[tuple[State, tuple[str, ...]]]] = {0: [(z, ())]}
+    for _ in range(n):
+        siguiente: dict[int, list[tuple[State, tuple[str, ...]]]] = {}
+        for mask in sorted({m | (1 << i) for m in nivel for i in range(n) if not m & (1 << i)}):
+            alcanzados: list[tuple[State, tuple[str, ...]]] = []
+            for i in range(n):
+                if not mask & (1 << i):
+                    continue
+                for estado, orden in nivel[mask & ~(1 << i)]:
+                    out = run_full(cm, estado, Stimulus("vencimiento", t, None, (grupo[i],)), budget, options)
+                    if out.status != "estable":
+                        return depende(orden + (grupo[i],), "")
+                    if not any(out.state.equivalent(e) for e, _ in alcanzados):
+                        alcanzados.append((out.state, orden + (grupo[i],)))
+            siguiente[mask] = alcanzados
+        nivel = siguiente
+    finales = nivel[(1 << n) - 1]
+    if len(finales) > 1:
+        return depende(finales[0][1], ", ".join(finales[1][1]))
+    if not finales[0][0].equivalent(ref):
+        return depende(finales[0][1], "todos a la vez")
     return None
 
 
@@ -677,9 +777,9 @@ def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str]
     s0 = cm.initial_situation()
     if not s0:
         if o["6.1"] == "detener":
-            return None, [blocked("situacion.inicial.vacia", "no hay etapas iniciales; no se inventa ninguna")]
+            return None, [blocked("situacion.inicial.vacia", "Falta una etapa inicial. Marca al menos una.")]
         if o["6.1"] == "A":
-            return None, [Diagnostic("D-FORMATO", "grafcet sin etapas iniciales: no se admite (lectura 6.1 A)")]
+            return None, [Diagnostic("D-FORMATO", "Falta una etapa inicial. Marca al menos una.")]
     values: dict[str, Value] = {}
     for v in cm.variables.values():
         if v.id in cm.continuous_by_target:
@@ -691,6 +791,9 @@ def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str]
             values[v.id] = v.initial if o["1.5"] == "B" else zero(v.type)
     w = State(s0, values, {}, {}, {}, {sid: 0 for sid in s0}, 0, 0, 0)
     for key, spec in sorted(cm.temporals.items()):
+        if spec.base_kind == "general":
+            w.temporal[key] = TState()
+            continue
         if spec.base_kind == "active":
             true_at_start = spec.base_step in s0
         else:
@@ -703,6 +806,9 @@ def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str]
             st.base = True
             _start_on(st, spec, 0)
         w.temporal[key] = st
+    if any(spec.base_kind == "general" for spec in cm.temporals.values()):
+        compute_outputs(cm, w, o)
+        _sync_general_temporals(cm, w, o)
     return w, []
 
 
@@ -721,13 +827,16 @@ def declared_state(cm: CompiledModel, situation: Iterable[str], values: dict[str
             t0 = w.since[spec.base_step]
             st = TState("on", True, t0, None) if time - t0 >= spec.d1 else TState("on_pending", True, t0, t0 + spec.d1)
         elif spec.base_kind == "inputs" and ex.evaluate(spec.base, _InputEnv(cm, vals)):
-            raise ValueError("estado declarado con base temporal de entrada verdadera: declare su estado temporal")
+            raise ValueError("Indica el estado inicial del temporizador si su condición de entrada ya es verdadera.")
         w.temporal[key] = st
     env = _Env(cm, w, None)
     for t in cm.transitions.values():
         if t.pre <= s and ex.evaluate(cm.exprs[t.cond].node, env):
-            raise ValueError(f"estado declarado inestable: {t.id} es franqueable")
+            raise ValueError(f"La situación declarada no es estable. Ya se puede franquear la transición {t.id}.")
     compute_outputs(cm, w)
+    for key, spec in sorted(cm.temporals.items(), key=lambda kv: (kv[1].depth, kv[0])):
+        if spec.base_kind == "general" and ex.evaluate(spec.base, env):
+            raise ValueError("Indica el estado inicial del temporizador si su condición compuesta ya es verdadera.")
     return w
 
 
@@ -744,6 +853,9 @@ class Session:
         self.options = normalize_options(options)
         self.ctl = Control(budget, options=self.options)
         self.batches = list(batches if batches is not None else scenario.batches)
+        # Los lotes vienen ordenados por (instante, ordinal) sin repetir (`scenario.parse_scenario` lo exige, D-LOTE) y `manual_input` los inserta en su sitio; una
+        # instantánea restaurada trae los suyos sin esa comprobación: si no están ordenados, `manual_input` busca por toda la lista, como siempre.
+        self._lotes_ordenados = all((x.time, x.ordinal) < (y.time, y.ordinal) for x, y in zip(self.batches, self.batches[1:]))
         self.trace = Trace({"runId": run_id, "modelRevision": cm.revision, "scenario": scenario.id,
                             "semanticProfile": profile_ref(self.options), "timeUnit": "us",
                             "limits": {"evolutionBudget": budget}, "parentRun": parent})
@@ -815,7 +927,10 @@ class Session:
         deadlines: dict[int, list[str]] = self._limited_ends()
         for key, st in z.temporal.items():
             spec = self.cm.temporals[key]
-            if spec.base_kind == "active" and self.cm.steps[spec.base_step].partial in z.frozen:
+            congelado = bool(spec.base_steps) and all(
+                self.cm.steps[sid].partial in z.frozen for sid in spec.base_steps
+            )
+            if congelado:
                 continue  # 7.3 B: congelado mientras dura el forzado
             if st.deadline is not None:
                 deadlines.setdefault(st.deadline, []).append(key)
@@ -838,8 +953,21 @@ class Session:
         o, z = self.options, self.z
         after = dict(z.values)
         after.update(dict(nb.changes))
-        touched = [k for k in keys if k in z.temporal and self.cm.temporals[k].base_kind == "inputs"
-                   and bool(ex.evaluate(self.cm.temporals[k].base, _InputEnv(self.cm, after))) != z.temporal[k].base]
+        w_after = z.copy()
+        w_after.values = after
+        touched: list[str] = []
+        for k in keys:
+            if k not in z.temporal:
+                continue
+            spec = self.cm.temporals[k]
+            if spec.base_kind == "inputs":
+                val_after = bool(ex.evaluate(spec.base, _InputEnv(self.cm, after)))
+            elif spec.base_kind == "general":
+                val_after = bool(ex.evaluate(spec.base, _Env(self.cm, w_after, None, o)))
+            else:
+                continue
+            if val_after != z.temporal[k].base:
+                touched.append(k)
         expiry, batch = Stimulus("vencimiento", t, None, keys), Stimulus("lote", t, nb)
         if touched:
             if o["4.1"] == "detener":
@@ -886,7 +1014,7 @@ class Session:
             self._log("estable", timeUs=str(self.z.time), situation=sorted(self.z.situation), reason="maxContexts")
             return False
         if self.trace.remaining() < self.ctl.budget * 2 + 10:
-            self._fail(Diagnostic("D-TRAZA-LIM", "espacio de traza insuficiente para el siguiente contexto"), "pausada-estable")
+            self._fail(Diagnostic("D-TRAZA-LIM", "El registro de la simulación está lleno."), "pausada-estable")
             return False
         nxt = self.next_stimulus()
         if nxt is None:
@@ -921,8 +1049,10 @@ class Session:
                 if kind == "limite":
                     done, partial = data
                     self._flush(partial)
-                    dg = Diagnostic("D-LIM-EVOL", f"presupuesto de {self.ctl.budget} evoluciones agotado; situación no "
-                                    "estabilizada; τ sin cambios", evidence={"tiempoContexto": str(self._stim.time)})
+                    dg = Diagnostic("D-LIM-EVOL",
+                                    f"El grafcet no alcanza una situación estable tras {self.ctl.budget} evoluciones. "
+                                    "El tiempo de simulación se mantiene.",
+                                    evidence={"tiempoContexto": str(self._stim.time)})
                     self.diagnostics.append(dg)
                     self._log("limite", timeUs=str(self._stim.time), evolutions=done, diagnostics=[dg.to_dict()],
                               stabilized=False)
@@ -1019,14 +1149,28 @@ class Session:
         if self.status != "pausada-estable":
             raise RuntimeError("las entradas manuales se admiten en pausa estable")
         at = self.z.time
-        used = [b.ordinal for b in self.batches if b.time == at]
+        if self._lotes_ordenados:  # por la cola: el coste no crece con los lotes ya procesados (la conexión con E/S mete uno por cambio de entrada)
+            used = []
+            for x in reversed(self.batches):
+                if x.time < at:
+                    break
+                if x.time == at:
+                    used.append(x.ordinal)
+        else:
+            used = [b.ordinal for b in self.batches if b.time == at]
         b = Batch(f"manual-{len(self.trace.records) + 1}", at, (max(used) + 1) if used else 0,
                   tuple(sorted(changes.items())), "manual")
         for vid in changes:
             if self.cm.variables[vid].role != "input":
-                raise DiagnosticError(Diagnostic("D-ESCRITURA-ROL", f"{vid} no es entrada", element=vid))
-        idx = next((i for i, x in enumerate(self.batches) if i >= self.z.next_batch and (x.time, x.ordinal) > (b.time, b.ordinal)),
-                   len(self.batches))
+                raise DiagnosticError(Diagnostic("D-ESCRITURA-ROL", f"{vid} no es una entrada. Elige una entrada.",
+                                                 element=vid))
+        if self._lotes_ordenados:
+            idx = len(self.batches)
+            while idx > self.z.next_batch and (self.batches[idx - 1].time, self.batches[idx - 1].ordinal) > (b.time, b.ordinal):
+                idx -= 1
+        else:
+            idx = next((i for i, x in enumerate(self.batches) if i >= self.z.next_batch and (x.time, x.ordinal) > (b.time, b.ordinal)),
+                       len(self.batches))
         self.batches.insert(idx, b)
         self._log("entrada-manual", timeUs=str(at), batch=b.to_dict(self.cm))
         return b
@@ -1037,7 +1181,9 @@ class Session:
             raise RuntimeError("la intervención de depuración exige pausa estable")
         var = self.cm.variables[vid]
         if var.role == "input" or vid in self.cm.continuous_by_target:
-            raise DiagnosticError(Diagnostic("D-ESCRITURA-ROL", "solo se intervienen memorias internas/memorizadas", element=vid))
+                raise DiagnosticError(Diagnostic("D-ESCRITURA-ROL",
+                                                 "En depuración solo puedes cambiar memorias internas o memorizadas.",
+                                                 element=vid))
         branch = Session(self.cm, self.scenario, self.ctl.budget, f"{self.run_id}.b{len(self.trace.records)}",
                          self.pending(), parent=f"{self.run_id}@{len(self.trace.records)}", options=self.options)
         z = self.z.copy()
@@ -1096,8 +1242,8 @@ class Session:
     def snapshot(self, snapshot_id: str) -> dict[str, Any]:
         from .canonical import digest
         if self.status not in ("pausada-estable", "finalizada", "detenida") or self.z is None:
-            raise DiagnosticError(Diagnostic("D-INSTANTANEA-FASE", f"no se exporta un estado en fase «{self.status}»: "
-                                             "el perfil no admite instantáneas exactas dentro de un recorrido"))
+            raise DiagnosticError(Diagnostic("D-INSTANTANEA-FASE", "El estado aún no se puede guardar. "
+                                             "Deja que la simulación alcance una situación estable."))
         body = {"family": "snapshot", "formatVersion": "0.1", "id": snapshot_id, "modelRevision": self.cm.revision,
                 "semanticProfile": profile_ref(self.options), "scenarioId": self.scenario.id,
                 "runId": self.run_id, "state": self.z.to_dict(self.cm, self.pending())}
@@ -1114,12 +1260,13 @@ class Session:
         options = normalize_options(options)
         if (snap.get("family") != "snapshot" or snap.get("modelRevision") != cm.revision
                 or prof != profile_ref(options) or snap.get("scenarioId") != scenario.id):
-            raise DiagnosticError(Diagnostic("D-INSTANTANEA-INCOMPATIBLE", "revisión, perfil (o lecturas elegidas) o escenario distintos; "
-                                             "no se modifica ninguna sesión",
+            raise DiagnosticError(Diagnostic("D-INSTANTANEA-INCOMPATIBLE",
+                                             "El estado se guardó con otra revisión, otros ajustes u otro escenario.",
                                              evidence={"revision": str(snap.get("modelRevision")), "perfil": str(prof)}))
         body = {k: v for k, v in snap.items() if k != "integrity"}
         if snap.get("integrity", {}).get("digest") != digest(body):
-            raise DiagnosticError(Diagnostic("D-INTEGRIDAD", "digest de la instantánea no coincide"))
+            raise DiagnosticError(Diagnostic(
+                "D-INTEGRIDAD", "El estado guardado no supera la comprobación de integridad."))
         z, pending = state_from_dict(cm, snap["state"])
         z.origin = "restaurado"
         z.next_batch = 0  # los lotes pendientes viajan completos en la instantánea

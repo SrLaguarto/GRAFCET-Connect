@@ -11,13 +11,3 @@ build/
 dist/
 
 escritorio/_clave_sello.py
-
-# Material interno de trabajo: no se publica
-CLAUDE.md
-AGENTS.md
-ESTADO_TRABAJO.md
-.claude/
-.codex/
-artifacts/
-propuesta/
-pruebas_manuales/

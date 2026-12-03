@@ -7,13 +7,15 @@ Requisitos: REQ-MOD-01..07, REQ-EXP-01, REQ-ACT-04, REQ-JER-03, REQ-DAT-01, REQ-
 """
 from __future__ import annotations
 
+import copy
+import os
 from dataclasses import dataclass, field
 from typing import Any
 
 from . import expressions as ex
 from .canonical import digest
 from .diagnostics import Diagnostic, DiagnosticError, has_blocking
-from .ids import label_key, valid_id, valid_label
+from .ids import label_key, transition_effective_label, valid_id, valid_label
 from . import hierarchy
 from .profile import blocked, normalize_options, unsupported
 from .timeutil import parse_time_field
@@ -104,8 +106,15 @@ class TemporalSpec:
     d1: int
     d2: int
     base: ex.Node
-    base_kind: str  # inputs | active
+    base_kind: str  # inputs | active | general
     base_step: str | None
+    base_steps: frozenset[str] = frozenset()
+    depth: int = 0
+
+
+def _delay_depth(n: ex.Node) -> int:
+    sub = max((_delay_depth(k) for k in n.kids), default=0)
+    return (1 + sub) if n.op == "delay" else sub
 
 
 @dataclass
@@ -240,17 +249,18 @@ class _V:
 
     def register(self, ident: Any, kind: str) -> bool:
         if not valid_id(ident):
-            self.add("D-ID", f"ID inválido para {kind}: {ident!r} (ASCII 1..128: letras, dígitos, . _ -)")
+            self.add("D-ID", f"La referencia interna del elemento de tipo «{kind}» no es válida.")
             return False
         if ident in self.ids:
-            self.add("D-ID", f"identidad duplicada: {ident} ({self.ids[ident]} y {kind})", ident)
+            self.add("D-ID",
+                     f"Dos elementos comparten la misma referencia interna ({self.ids[ident]} y {kind}).", ident)
             return False
         self.ids[ident] = kind
         return True
 
     def ref_set(self, values: Any, where: str, fld: str) -> list[str]:
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
-            self.add("D-FORMATO", f"{fld} debe ser una lista de IDs", where, fld)
+            self.add("D-FORMATO", "La lista de referencias del elemento tiene un formato no válido.", where, fld)
             return []
         if len(set(values)) != len(values):
             self.add("D-FORMATO", f"{fld} contiene duplicados (un enlace duplicado es error de datos)", where, fld)
@@ -282,16 +292,77 @@ def _cycle(graph: dict[str, set[str]]) -> list[str] | None:
     return None
 
 
+# Documentos que el editor ha «sellado»: los crea `Editor._txn` y nunca los modifica en el sitio (P-IMP-08), así que su revisión y
+# el resultado de validarlos no cambian mientras sigan siendo los mismos objetos. Solo por rendimiento: `validate_model` devuelve lo
+# mismo que sin esta memoria, pero no recalcula la huella canónica ni vuelve a validar un documento que ya validó con las mismas
+# lecturas (el editor valida el mismo documento desde la `Vista` y desde `Editor.validate`). id(doc) -> [doc, revisión, {lecturas: resultado}]
+_SELLADOS: dict[int, list[Any]] = {}
+MAX_SELLADOS = 32
+
+
+def sellar(doc: dict[str, Any], revision: str) -> None:
+    """Registra que `doc` es inmutable y que su revisión es `revision` (la que acaba de calcular quien lo creó)."""
+    _SELLADOS.pop(id(doc), None)
+    _SELLADOS[id(doc)] = [doc, revision, {}]
+    while len(_SELLADOS) > MAX_SELLADOS:
+        del _SELLADOS[next(iter(_SELLADOS))]
+
+
+COMPROBAR_SELLOS = "GRAFCONNECT_COMPROBAR_SELLOS"  # con esta variable a «1», cada acierto de la memoria se comprueba (solo pruebas y antes de publicar)
+
+
+class SelloRoto(RuntimeError):
+    """Un documento sellado (que el editor da por inmutable) ya no coincide con lo que se recordó de él: alguien lo modificó en el sitio."""
+
+
+def _comprobar_sello(doc: dict[str, Any], opt: dict[str, str], sello: list[Any], guardado: "ValidationResult | None") -> None:
+    """Recalcula la revisión y, si había un resultado recordado, los diagnósticos del documento sellado y falla si no coinciden con lo sellado.
+    Solo con `GRAFCONNECT_COMPROBAR_SELLOS=1`; no cambia nada de lo que devuelve `validate_model`."""
+    revision = compute_revision(doc)
+    if revision != sello[1]:
+        raise SelloRoto(f"El documento sellado {doc.get('id')!r} se modificó en el sitio: su revisión sellada es {sello[1]} y ahora es {revision}. "
+                        "Los documentos del editor son inmutables (cada cambio crea otro): quien lo toca debe crear una copia.")
+    if guardado is None:
+        return
+    nuevo = _validar(doc, opt, None)
+    if (nuevo.diagnostics != guardado.diagnostics or nuevo.capabilities != guardado.capabilities
+            or (nuevo.model is None) != (guardado.model is None)
+            or (nuevo.model is not None and nuevo.model.revision != guardado.model.revision)):
+        raise SelloRoto(f"El documento sellado {doc.get('id')!r} da otros diagnósticos que los recordados al validarlo: se modificó en el sitio "
+                        "(o su memoria de validación está desfasada).")
+
+
+def _copiar(r: "ValidationResult") -> "ValidationResult":
+    return ValidationResult([copy.copy(d) for d in r.diagnostics], r.model, set(r.capabilities))
+
+
 def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -> ValidationResult:
     """Valida el documento con las lecturas elegidas (P-IMP-21): una alternativa puede hacer que un caso no
     compile, se permita o siga detenido."""
     opt = normalize_options(options)
+    sello = _SELLADOS.get(id(doc))
+    if sello is None or sello[0] is not doc:
+        return _validar(doc, opt, None)
+    clave = tuple(sorted(opt.items()))
+    comprobar = os.environ.get(COMPROBAR_SELLOS) == "1"
+    if clave in sello[2]:
+        if comprobar:
+            _comprobar_sello(doc, opt, sello, sello[2][clave])
+        return _copiar(sello[2][clave])
+    if comprobar:
+        _comprobar_sello(doc, opt, sello, None)
+    resultado = _validar(doc, opt, sello[1])
+    sello[2][clave] = _copiar(resultado)
+    return resultado
+
+
+def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> ValidationResult:
     v = _V(doc)
     if not v.fields("model", doc, "modelo"):
         return ValidationResult(v.d, None, v.caps)
     model_id = doc["id"]
     if not valid_id(model_id):
-        v.add("D-ID", f"ID de modelo inválido: {model_id!r}")
+        v.add("D-ID", "La referencia interna del proyecto no es válida.")
     for coll in ("partials", "steps", "transitions", "variables", "expressions", "actions", "forces"):
         if not isinstance(doc[coll], list):
             v.add("D-FORMATO", f"{coll} debe ser una lista")
@@ -331,7 +402,7 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
     for a in doc["actions"]:
         kind = "action-stored" if isinstance(a, dict) and a.get("mode") == "stored" else "action-continuous"
         if isinstance(a, dict) and a.get("mode") not in ("stored", "continuous"):
-            v.add("D-FORMATO", f"modo de acción desconocido: {a.get('mode')!r}", a.get("id"))
+            v.add("D-FORMATO", "La acción tiene un tipo desconocido. Elige otro tipo.", a.get("id"))
             continue
         if v.fields(kind, a, "acción") and v.register(a["id"], "acción"):
             raw_actions[a["id"]] = a
@@ -354,7 +425,7 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
             v.add("D-FORMATO", "etiqueta de parcial inválida (Unicode 1..256)", pid, "label")
         if "ownerRef" in p:
             if p["ownerRef"] not in partials:
-                v.add("D-REF", f"ownerRef inexistente: {p['ownerRef']}", pid, "ownerRef")
+                v.add("D-REF", "El grafcet parcial apunta a un parcial propietario que no existe.", pid, "ownerRef")
             else:
                 owner_graph.setdefault(p["ownerRef"], set()).add(pid)
     cyc = _cycle(owner_graph)
@@ -366,12 +437,13 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
         for iid, it in items.items():
             pref = it["partialRef"]
             if pref not in partials:
-                v.add("D-REF", f"partialRef inexistente: {pref}", iid, "partialRef")
+                v.add("D-REF", "Falta el grafcet parcial al que pertenece el elemento.", iid, "partialRef")
         for pid, p in partials.items():
             listed = v.ref_set(p[list_field], pid, list_field)
             for iid in listed:
                 if iid not in items:
-                    v.add("D-REF", f"{list_field} referencia {kind} inexistente: {iid}", pid, list_field)
+                    v.add("D-REF", f"El grafcet parcial incluye una referencia a {kind} que no existe.",
+                          pid, list_field)
                 elif items[iid]["partialRef"] != pid:
                     v.add("D-FORMATO", f"propietario contradictorio: {iid} figura en {pid} pero declara "
                           f"{items[iid]['partialRef']} (las referencias redundantes deben coincidir)", iid)
@@ -393,17 +465,17 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
                       otro=labels_in_partial[k])
             labels_in_partial[k] = sid
         if s["kind"] not in STEP_KINDS:
-            v.add("D-FORMATO", f"kind de etapa desconocido: {s['kind']!r}", sid, "kind")
+            v.add("D-FORMATO", "El tipo de etapa no se reconoce. Elige otro tipo.", sid, "kind")
         if not isinstance(s["initial"], bool):
-            v.add("D-FORMATO", "initial debe ser booleano", sid, "initial")
+            v.add("D-FORMATO", "Indica si la etapa es inicial.", sid, "initial")
         for aref in v.ref_set(s["actionRefs"], sid, "actionRefs"):
             if aref not in raw_actions:
-                v.add("D-REF", f"actionRefs referencia una acción inexistente: {aref}", sid, "actionRefs")
+                v.add("D-REF", "La etapa está unida a una acción que no existe.", sid, "actionRefs")
             elif raw_actions[aref]["stepRef"] != sid:
                 v.add("D-FORMATO", f"propietario contradictorio: la acción {aref} declara otra etapa", aref)
     for aid, a in raw_actions.items():
         if a["stepRef"] in raw_steps and aid not in raw_steps[a["stepRef"]]["actionRefs"]:
-            v.add("D-FORMATO", f"propietario contradictorio: la acción no figura en actionRefs de {a['stepRef']}", aid)
+            v.add("D-FORMATO", "La etapa no incluye la acción que le corresponde. Vuelve a unirla.", aid)
 
     # Variables (REQ-EXP-01; H-07)
     variables: dict[str, Variable] = {}
@@ -420,18 +492,18 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
                       otro=names_in_scope[k])
             names_in_scope[k] = vid
         if x["scopeRef"] != model_id and x["scopeRef"] not in partials:
-            v.add("D-REF", f"scopeRef inexistente: {x['scopeRef']}", vid, "scopeRef")
+            v.add("D-REF", "Falta el grafcet parcial al que pertenece la variable.", vid, "scopeRef")
         if x["role"] not in ROLES:
-            v.add("D-FORMATO", f"rol desconocido: {x['role']!r}", vid, "role")
+            v.add("D-FORMATO", "La variable tiene un papel desconocido. Revisa su configuración.", vid, "role")
             ok = False
         if not isinstance(x["unit"], str) or not isinstance(x["domain"], dict):
-            v.add("D-FORMATO", "unit debe ser texto y domain un objeto", vid)
+            v.add("D-FORMATO", "Revisa el formato de la unidad y el rango de la variable.", vid)
             ok = False
         try:
             t = parse_type(x["type"])
             init = parse_value(t, x["initialValue"])
             if ok and not in_domain(t, x["domain"], init):
-                v.add("D-NUM", "valor inicial fuera de dominio", vid, "initialValue")
+                v.add("D-NUM", "El valor inicial queda fuera del rango de la variable.", vid, "initialValue")
             if ok:
                 variables[vid] = Variable(vid, x["name"], x["scopeRef"], x["role"], t, x["unit"], x["domain"], init)
         except DiagnosticError as exc:
@@ -449,15 +521,15 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
     total_nodes = [0]
     for eid, e in raw_exprs.items():
         if e["mode"] not in ("executable", "descriptive"):
-            v.add("D-FORMATO", f"mode de expresión desconocido: {e['mode']!r}", eid, "mode")
+            v.add("D-FORMATO", "El tipo de expresión no se reconoce.", eid, "mode")
             continue
         if not isinstance(e["text"], str) or not isinstance(e["bindings"], dict):
-            v.add("D-FORMATO", "text debe ser texto y bindings un objeto", eid)
+            v.add("D-FORMATO", "La expresión tiene un texto o unas referencias con formato no válido.", eid)
             continue
         if e["mode"] == "descriptive":
             continue
         if "meaning" not in e:
-            v.add("D-EXP-PENDIENTE", "expresión ejecutable sin significado", eid)
+            v.add("D-EXP-PENDIENTE", "Falta completar la expresión.", eid)
             continue
         try:
             ex.check_meaning_shape(e["meaning"], max_depth=LIMITS["exprDepth"], counter=total_nodes)
@@ -469,13 +541,14 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
         try:
             reparsed = ex.parse(e["text"], ex.bindings_resolver(e["bindings"]))
             if reparsed != e["meaning"]:
-                v.add("D-EXP-DIVERGENTE", "el texto no produce el significado guardado; se conservan ambos", eid,
+                v.add("D-EXP-DIVERGENTE", "El texto de la expresión y la fórmula guardada son distintos.", eid,
                       texto=e["text"])
         except (ex.ParseError, ex.Unresolved) as exc:
-            v.add("D-EXP-DIVERGENTE", f"el texto no se puede analizar con sus vínculos: {exc}", eid, texto=e["text"])
+            v.add("D-EXP-DIVERGENTE", f"No se puede interpretar el texto con sus referencias. {exc}",
+                  eid, texto=e["text"])
         executable[eid] = e
     if total_nodes[0] > LIMITS["exprNodes"]:
-        v.add("D-LIM-DATOS", f"{total_nodes[0]} nodos de expresión superan el límite {LIMITS['exprNodes']}")
+        v.add("D-LIM-DATOS", f"Las expresiones superan el límite de {LIMITS['exprNodes']} elementos.")
 
     ctx = ex.CheckContext(var_type, lambda sid: sid in raw_steps, lambda pid: pid in partials,
                           lambda mid: mid in macro_ids)
@@ -484,30 +557,32 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
     def use_expr(eid: str, user: str, role: str, target: Variable | None = None) -> Expr | None:
         uses.setdefault(eid, []).append(user)
         if eid not in raw_exprs:
-            v.add("D-REF", f"expresión inexistente: {eid}", user)
+            v.add("D-REF", "Falta la expresión. Vuelve a configurarla.", user)
             return None
         if raw_exprs[eid]["mode"] == "descriptive":
-            v.add("D-EXP-PENDIENTE", f"texto sin significado ejecutable: «{raw_exprs[eid]['text']}»", user, expresion=eid)
+            v.add("D-EXP-PENDIENTE", f"Falta completar la expresión «{raw_exprs[eid]['text']}».", user, expresion=eid)
             return None
         if eid not in executable:
             return None
         ctx.element, before = user, len(ctx.diags)
         info = ex.typecheck(executable[eid]["meaning"], ctx)
         if role in ("receptivity", "continuous", "trigger") and info.kind != "bool":
-            ctx.err("D-TIPO", f"la expresión {eid} debe ser booleana")
+            ctx.err("D-TIPO", "La condición debe ser verdadera o falsa.")
         if role in ("continuous", "value") and info.event:
-            ctx.err("D-TIPO-EVENTO", f"un evento no puede usarse como condición continua o valor ({eid})")
+            ctx.err("D-TIPO-EVENTO",
+                    "Se ha usado un evento como condición continua o como valor. Úsalo como disparador.")
         if role == "trigger" and not ex.is_event_positive(executable[eid]["meaning"]):
-            ctx.err("D-TIPO-EVENTO", f"el disparador {eid} debe ser un evento (falso sin eventos)")
+            ctx.err("D-TIPO-EVENTO",
+                    "Elige un evento para el disparador, como un flanco de subida (↑) o de bajada (↓).")
         if role == "value" and target is not None:
             if not ex.assignable(target.type, info):
-                ctx.err("D-TIPO", f"el valor {eid} no es asignable a {target.id} ({target.type.kind})")
+                ctx.err("D-TIPO", f"El valor es de otro tipo y no se puede asignar a «{target.name}».")
             if info.unit and target.unit and info.unit != target.unit:
-                ctx.err("D-UNIDAD", f"unidad {info.unit} asignada a {target.unit}")
+                ctx.err("D-UNIDAD", f"La fórmula usa la unidad «{info.unit}» y la variable usa «{target.unit}».")
         rt = executable[eid].get("resultType")
         if rt is not None and rt != {"bool": "bool", "int": "int", "dec": "decimal", "dur": "duration",
                                       "numlit": "int", "declit": "decimal"}[info.kind]:
-            ctx.err("D-TIPO", f"resultType declarado {rt!r} no coincide con el inferido")
+            ctx.err("D-TIPO", "El tipo declarado para la expresión no coincide con el tipo que resulta al evaluarla.")
         if len(ctx.diags) > before:
             return None
         if eid not in exprs:
@@ -517,31 +592,46 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
 
     # Transiciones (REQ-MOD-02, REQ-MOD-04, REQ-SEM-02)
     transitions: dict[str, Transition] = {}
+    trans_labels_in_partial: dict[tuple[str, str], str] = {}
     for tid, t in raw_trans.items():
+        lbl = transition_effective_label(t)
+        if lbl:
+            tk = (t["partialRef"], label_key(lbl))
+            if tk in trans_labels_in_partial:
+                v.add("D-NOMBRE-COLISION",
+                      f"etiqueta de transición «{lbl}» repetida en el parcial {t['partialRef']}",
+                      tid, otro=trans_labels_in_partial[tk])
+            else:
+                trans_labels_in_partial[tk] = tid
         pre = v.ref_set(t["preRefs"], tid, "preRefs")
         post = v.ref_set(t["postRefs"], tid, "postRefs")
         ok = True
         for ref in pre + post:
             if ref in raw_trans:
-                v.add("D-ALTERNANCIA", f"transición→transición: {tid} enlaza con la transición {ref}", tid)
+                v.add("D-ALTERNANCIA",
+                      f"Las transiciones {tid} y {ref} están unidas. Inserta una etapa entre ellas.", tid)
                 ok = False
             elif ref in macro_ids:
                 v.caps.add("jerarquia.macroetapas")
             elif ref not in raw_steps:
-                v.add("D-REF", f"referencia de enlace inexistente: {ref}", tid)
+                v.add("D-REF", "El enlace apunta a una etapa que ya no existe. Vuelve a unir la transición.", tid)
                 ok = False
         cond = use_expr(t["conditionRef"], tid, "receptivity")
         if not pre and not post:
             if opt["6.4"] == "detener":
-                v.d.append(blocked("transiciones.sin-lados", "transición sin precedentes ni siguientes (se conserva como borrador)", tid))
+                v.d.append(blocked("transiciones.sin-lados",
+                                   "La transición queda en borrador. Únela al menos a una etapa.", tid))
             elif opt["6.4"] == "A":
-                v.add("D-FORMATO", "transición sin etapas antes ni después: no se admite (opción 6.4 A)", tid)
+                v.add("D-FORMATO", "La transición está suelta. Únela al menos a una etapa, antes o después.", tid)
         elif not pre:
             if cond is not None and not ex.is_event_positive(raw_exprs[t["conditionRef"]]["meaning"]):
                 if opt["6.2"] == "detener":
-                    v.d.append(blocked("transiciones.fuente-nivel", "transición fuente con receptividad de nivel", tid))
+                    v.d.append(blocked("transiciones.fuente-nivel",
+                                       "La transición no tiene etapa anterior y su receptividad no usa un flanco.",
+                                       tid))
                 elif opt["6.2"] == "A":
-                    v.add("D-FORMATO", "transición fuente con receptividad de nivel: no se admite (opción 6.2 A)", tid)
+                    v.add("D-FORMATO",
+                          "Una transición sin etapa anterior necesita un flanco (↑ o ↓) en su receptividad.", tid)
             v.caps.add("transiciones.fuente-evento")
         if not post:
             v.caps.add("transiciones.sumidero")
@@ -556,22 +646,22 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
     modes_by_target: dict[str, set[str]] = {}
     for aid, a in raw_actions.items():
         if a["stepRef"] not in raw_steps:
-            v.add("D-REF", f"stepRef inexistente: {a['stepRef']}", aid, "stepRef")
+            v.add("D-REF", "La etapa de esta acción no existe. Vuelve a unir la acción a una etapa.", aid, "stepRef")
             continue
         target = variables.get(a["targetRef"])
         if target is None:
             if a["targetRef"] in raw_steps:
-                v.add("D-ESCRITURA-ROL", "una acción no puede escribir la actividad de una etapa", aid, "targetRef")
+                v.add("D-ESCRITURA-ROL", "Una acción no puede cambiar la actividad de una etapa.", aid, "targetRef")
             else:
-                v.add("D-REF", f"targetRef inexistente: {a['targetRef']}", aid, "targetRef")
+                v.add("D-REF", "La variable de esta acción no existe. Elige otra variable.", aid, "targetRef")
             continue
         if target.role == "input":
-            v.add("D-ESCRITURA-ROL", f"una acción no puede escribir la entrada {target.id}", aid, "targetRef")
+            v.add("D-ESCRITURA-ROL", f"Una acción no puede cambiar la entrada «{target.name}».", aid, "targetRef")
             continue
         modes_by_target.setdefault(target.id, set()).add(a["mode"])
         if a["mode"] == "continuous":
             if target.type.kind != "bool":
-                v.add("D-TIPO", "una acción continua requiere objetivo booleano", aid, "targetRef")
+                v.add("D-TIPO", "Elige una variable Booleana para la acción continua.", aid, "targetRef")
             limit = None
             if "limitUs" in a:
                 try:
@@ -591,18 +681,19 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
         kind = trig["kind"]
         sources = v.ref_set(trig["sourceRefs"], aid, "trigger.sourceRefs")
         if kind not in ("activation", "deactivation", "event"):
-            v.add("D-FORMATO", f"tipo de disparador desconocido: {kind!r}", aid, "trigger.kind")
+            v.add("D-FORMATO", "La acción tiene un tipo de disparador desconocido. Elige otro.", aid, "trigger.kind")
             continue
         if any(s in raw_trans for s in sources):
             v.d.append(blocked("eventos.franqueamiento", "disparador por evento de franqueamiento", aid))
             continue
         if any(s != a["stepRef"] for s in sources):
-            v.add("D-REF", "sourceRefs solo admite la etapa de la acción o una transición", aid, "trigger.sourceRefs")
+            v.add("D-REF", "Usa como origen del evento la etapa de la acción o una transición.",
+                  aid, "trigger.sourceRefs")
             continue
         trig_expr = None
         if kind == "event":
             if "expressionRef" not in trig:
-                v.add("D-TIPO-EVENTO", "disparador de evento sin expresión de evento", aid)
+                v.add("D-TIPO-EVENTO", "Elige el evento que dispara la acción.", aid)
                 continue
             trig_expr = use_expr(trig["expressionRef"], aid, "trigger")
             if trig_expr is None:
@@ -616,17 +707,17 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
                                   trigger_expr=trig_expr.id if trig_expr else None, value=value.id)
     for vid, modes in modes_by_target.items():
         if len(modes) > 1:
-            v.add("D-MODO-SALIDA", f"{vid} recibe acciones continuas y memorizadas", vid)
+            v.add("D-MODO-SALIDA", f"{vid} recibe acciones continuas y memorizadas. Usa un solo tipo de acción.", vid)
     continuous_targets = {vid for vid, m in modes_by_target.items() if "continuous" in m}
     _certain_write_conflicts(v, actions, transitions, exprs, executable, opt)
     if opt["6.1"] == "A" and raw_steps and not any(s.get("initial") is True for s in raw_steps.values()):
-        v.add("D-FORMATO", "grafcet sin etapas iniciales: no se admite (lectura 6.1 A)")
+        v.add("D-FORMATO", "Falta una etapa inicial. Marca al menos una.")
     # Respuesta 1.5 A de la hoja 08: las variables memorizadas empiezan en 0; otro valor inicial se pone con
     # una acción «al activar» en una etapa inicial, que se ejecuta al arrancar (respuesta 1.1 A)
     for var in sorted(variables.values(), key=lambda x: x.id):
         if opt["1.5"] == "A" and var.role != "input" and var.id not in continuous_targets and var.initial != zero(var.type):
-            v.add("D-FORMATO", f"{var.id} declara valor inicial {var.initial!r}, pero las variables memorizadas empiezan "
-                  "en 0; para otro valor use una acción «al activar» en una etapa inicial", var.id, "initialValue")
+            v.add("D-FORMATO", f"El valor inicial de «{var.name}» debe ser 0. Usa una acción «al activar» en una etapa "
+                  "inicial para asignarle otro valor.", var.id, "initialValue")
 
     # Soportes: eventos, tiempo, lecturas no admitidas (U-03, U-06, H-08, H-09, H-10)
     temporals: dict[str, TemporalSpec] = {}
@@ -637,21 +728,30 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
         if sup.vars & continuous_targets:
             if opt["8.2"] == "detener":
                 v.d.append(unsupported("acciones.salidas-continuas-leidas",
-                                       f"lectura de salida continua {sorted(sup.vars & continuous_targets)}", user))
+                                       "La fórmula lee una salida controlada por una acción continua.", user))
             elif opt["8.2"] == "A":
-                v.add("D-FORMATO", f"lectura de salida continua {sorted(sup.vars & continuous_targets)}: no se admite "
-                      "(opción 8.2 A)", user)
+                v.add("D-FORMATO", "La fórmula lee una salida controlada por una acción continua. Usa otra variable.",
+                      user)
         if sup.elapsed:
-            v.d.append(blocked("temporal.elapsed", "elapsed() no ejecutable en este perfil", user))
+            v.d.append(blocked("temporal.elapsed", "Este ajuste no permite usar directamente el tiempo transcurrido.",
+                               user))
         if sup.macros:
             v.caps.add("jerarquia.macroetapas")
         for pid in sup.partials:
             v.caps.add("parciales.actividad")
             if children.get(pid) and opt["8.1"] == "detener":
-                v.d.append(unsupported("parciales.anidados", f"activePartial({pid}) con parciales hijos", user))
+                v.d.append(unsupported("parciales.anidados",
+                                       f"No se puede consultar la actividad de {pid} con parciales anidados.", user))
         for evn in sup.events:
-            v.caps.add("eventos.entradas")
             es = ex.support(evn.kids[0])
+            if ex.es_flanco_de_actividad(evn):  # decisión del responsable, 20-11-2026, U-03: flanco sobre actividad
+                v.caps.add("eventos.actividad")
+                for u in uses[eid]:  # solo en receptividades de transiciones con etapas anteriores
+                    if not (u in raw_trans and raw_trans[u]["preRefs"]):
+                        donde = "una transición fuente" if u in raw_trans else "una acción por evento"
+                        v.d.append(blocked("eventos.internos", f"flanco sobre actividad en {donde}: pendiente de decidir (U-03)", u))
+                continue
+            v.caps.add("eventos.entradas")
             if es.steps or es.partials or es.macros or es.elapsed or es.temporals or (es.vars - inputs):
                 v.d.append(blocked("eventos.internos", "flanco sobre una proposición que no es solo de entradas", user))
         for tn in sup.temporals:
@@ -662,18 +762,25 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
             # 4.4 A (revisada por el responsable): un tiempo de 0 s se quita; 0s/p se ejecuta como p y 0s/p/7s como p/7s
             if d1.value == 0 and opt["4.4"] != "A":
                 if opt["4.4"] == "B" and d2.value == 0:
-                    v.add("D-FORMATO", "retardo cero: 0s/p no se admite; use p (lectura 4.4 B)", user)
+                    v.add("D-FORMATO", "El retardo es de 0 s. Escribe la condición sin el retardo.", user)
                 else:  # la respuesta 4.4 B no cubre 0s/p/d2 con desconexión: sigue abierta
                     v.d.append(blocked("temporal.delay-cero", "delay con retardo de conexión nulo", user))
                 continue
             bs = ex.support(base)
+            if bs.events:
+                continue  # ya diagnosticado en ex.typecheck con D-TIPO-EVENTO
             if base.op == "active":
-                temporals[tn.key] = TemporalSpec(tn.key, eid, d1.value, d2.value, base, "active", base.ref)
-            elif not (bs.steps or bs.partials or bs.macros or bs.elapsed or bs.temporals or bs.events) \
-                    and bs.vars <= inputs:
+                temporals[tn.key] = TemporalSpec(
+                    tn.key, eid, d1.value, d2.value, base, "active", base.ref, frozenset({base.ref}), 0
+                )
+            elif not (bs.steps or bs.partials or bs.macros or bs.elapsed or bs.temporals) and bs.vars <= inputs:
                 temporals[tn.key] = TemporalSpec(tn.key, eid, d1.value, d2.value, base, "inputs", None)
             else:
-                v.d.append(unsupported("temporal.base-compuesta", "base temporal compuesta o no limitada a entradas", user))
+                v.caps.add("temporal.base-compuesta")
+                temporals[tn.key] = TemporalSpec(
+                    tn.key, eid, d1.value, d2.value, base, "general", None,
+                    frozenset(bs.steps), _delay_depth(base),
+                )
 
     # Jerarquía: estructura, propiedad única, ciclos, coherencia inicial (REQ-MOD-07, REQ-JER-03)
     _validate_hierarchy(v, partials, raw_steps, forces, macros, expansions, enclosures)
@@ -685,14 +792,14 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
                        for x in expansions})
         for pid, p in sorted(partials.items()):
             if p.get("ownerRef") in partials and backed.get(pid) != p["ownerRef"]:
-                v.add("D-FORMATO", f"el parcial {pid} está dentro de {p['ownerRef']} sin encapsulante: no se admite; "
-                      "use una etapa encapsulante (respuesta 8.1 C)", pid, "ownerRef")
+                v.add("D-FORMATO", f"El grafcet parcial {pid} está dentro de {p['ownerRef']} sin encapsulante. "
+                      "Usa una etapa encapsulante.", pid, "ownerRef")
     for dl in drafts:
         a, z = dl["fromRef"], dl["toRef"]
         if (a in raw_steps or a in macro_ids) and z in raw_trans and raw_trans[z]["preRefs"]:
             # una etapa que llega a una transición que ya tiene etapa anterior: falta la barra de simultaneidad (P-IMP-118)
-            v.add("D-SIMULTANEIDAD", f"La etapa {a} llega a la transición {z}, que ya tiene otra etapa anterior: "
-                  "use una barra de simultaneidad.", dl["id"])
+            v.add("D-SIMULTANEIDAD", f"La etapa {a} llega a la transición {z}, que ya tiene otra etapa anterior. "
+                  "Usa una barra de simultaneidad.", dl["id"])
             continue
         tipo = lambda x: "etapa" if x in raw_steps or x in macro_ids else "transición" if x in raw_trans else "elemento"
         v.add("D-ALTERNANCIA", f"enlace de borrador {a}→{z} viola la alternancia "
@@ -721,7 +828,7 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
         return ValidationResult(v.d, None, v.caps)
 
     steps = {sid: Step(sid, s["label"], s["partialRef"], s["kind"], s["initial"]) for sid, s in raw_steps.items()}
-    cm = CompiledModel(model_id, compute_revision(doc), steps, transitions, variables, exprs, actions,
+    cm = CompiledModel(model_id, revision if revision is not None else compute_revision(doc), steps, transitions, variables, exprs, actions,
                        {pid: {"label": p["label"], "children": children.get(pid, set()),
                               "steps": {sid for sid, s in raw_steps.items() if s["partialRef"] == pid}}
                         for pid, p in partials.items()}, has_h, inputs)
@@ -746,6 +853,9 @@ def validate_model(doc: dict[str, Any], options: dict[str, str] | None = None) -
     for ts in temporals.values():
         if ts.base_kind == "active":
             cm.step_dependents.setdefault(ts.base_step, set()).add(f"condición temporal {ts.key}")
+        elif ts.base_kind == "general":
+            for sid in ts.base_steps:
+                cm.step_dependents.setdefault(sid, set()).add(f"condición temporal {ts.key}")
     for coll in (cm.continuous_by_target.values(), cm.stored_by_step.values()):
         for lst in coll:
             lst.sort(key=lambda a: a.id)
@@ -806,15 +916,16 @@ def _certain_write_conflicts(v: _V, actions: dict[str, Action], transitions: dic
                 if opt["2.1"] == "B" or (opt["2.1"] == "A" and (ca is None or cb is None)):
                     continue  # 2.1 B se acumulan; 2.1 A con valores no constantes se decide al ejecutar
                 v.d.append(Diagnostic(
-                    "D-ESCRITURA-CONFLICTO", f"conflicto de escritura seguro sobre {a.target}: {a.id} y {b.id} escriben a "
-                    f"la vez en {why}; el programa no puede compilarse", element=a.target, severity="error",
+                    "D-ESCRITURA-CONFLICTO",
+                    f"Dos acciones asignan valores distintos a {a.target} a la vez.",
+                    element=a.target, severity="error",
                     evidence={"autores": f"{a.id}, {b.id}", "valores": f"{text(a)}, {text(b)}", "causa": why}))
                 continue
             for x, y in ((a, b), (b, a)) if opt["2.2"] == "B" else ():
                 if y.target in exprs[x.value].support.vars:
                     v.d.append(Diagnostic(
-                        "D-DEPENDENCIA-CRUZADA", f"{x.id} lee {y.target}, que {y.id} escribe a la vez en {why}; "
-                        "el programa no puede compilarse", element=x.id, severity="error",
+                        "D-DEPENDENCIA-CRUZADA", f"Una acción lee {y.target} mientras otra le asigna un valor.",
+                        element=x.id, severity="error",
                         evidence={"lee": f"{x.id} ({x.target} := {text(x)})", "escribe": f"{y.id} ({y.target} := {text(y)})",
                                   "causa": why}))
                     break
@@ -829,30 +940,33 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
     for f in forces:
         src, dst = f["sourceStepRef"], f["targetPartialRef"]
         if src not in steps:
-            v.add("D-REF", f"sourceStepRef inexistente: {src}", f["id"])
+            v.add("D-REF", "La etapa de origen de la orden de forzado no existe.", f["id"])
             continue
         if dst not in partials:
-            v.add("D-REF", f"targetPartialRef inexistente: {dst}", f["id"])
+            v.add("D-REF", "El grafcet parcial de destino de la orden de forzado no existe.", f["id"])
             continue
         if f["targetKind"] not in ("explicit", "current", "empty", "initial"):
-            v.add("D-FORMATO", f"targetKind desconocido: {f['targetKind']!r}", f["id"])
+            v.add("D-FORMATO", "La forma de la orden de forzado no se reconoce. Elige otra forma de forzado.", f["id"])
             continue
         if (f["targetKind"] == "explicit") != ("targetSteps" in f):
-            v.add("D-FORMATO", "targetSteps es obligatorio solo para targetKind=explicit", f["id"])
+            v.add("D-FORMATO", "Indica el conjunto de etapas solo en una orden de forzado a etapas concretas.", f["id"])
             continue
         for ts in f.get("targetSteps", []):
             if ts not in steps or steps[ts]["partialRef"] != dst:
-                v.add("D-REF", f"targetSteps contiene {ts}, que no es etapa del parcial destino", f["id"])
+                v.add("D-REF", "La orden de forzado contiene una etapa que no pertenece al parcial de destino.",
+                      f["id"])
         fgraph.setdefault(steps[src]["partialRef"], set()).add(dst)
         by_target.setdefault(dst, []).append(f)
     cyc = _cycle(fgraph)
     if cyc:
-        v.add("D-JERARQUIA-CICLO", "ciclo en la relación de forzado superior→inferior", cyc[0], camino=" → ".join(cyc))
+        v.add("D-JERARQUIA-CICLO", "Las órdenes de forzado forman un ciclo entre grafcets parciales.",
+              cyc[0], camino=" → ".join(cyc))
     for dst, fs in by_target.items():
         targets = {(f["targetKind"], tuple(sorted(f.get("targetSteps", [])))) for f in fs}
         if len(targets) > 1:
-            v.d.append(Diagnostic("D-FORZADO-CONFLICTO", "órdenes con igual destino y objetivo distinto: conflicto si "
-                                  "sus orígenes coinciden activos (sin prioridad por ID ni posición)", element=dst,
+            v.d.append(Diagnostic("D-FORZADO-CONFLICTO",
+                                  "Dos órdenes imponen situaciones distintas al mismo grafcet parcial. "
+                                  "Habrá un conflicto si se activan a la vez.", element=dst,
                                   severity="advertencia", evidence={"ordenes": ", ".join(sorted(f["id"] for f in fs))}))
     # Macroetapas: una expansión por macro y propietario único (T-18c)
     exp_by_id = {x["id"]: x for x in expansions}
@@ -861,20 +975,20 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
     hier_partials: dict[str, str] = {}
     for m in macros:
         if m["partialRef"] not in partials:
-            v.add("D-REF", f"partialRef inexistente: {m['partialRef']}", m["id"])
+            v.add("D-REF", "El grafcet parcial de la macroetapa no existe.", m["id"])
         x = exp_by_id.get(m["expansionRef"])
         if x is None:
-            v.add("D-REF", f"expansionRef inexistente: {m['expansionRef']}", m["id"])
+            v.add("D-REF", "Falta la expansión de la macroetapa.", m["id"])
             continue
         if m["expansionRef"] in used:
-            v.add("D-PROPIETARIO", f"la expansión {m['expansionRef']} es compartida por {used[m['expansionRef']]} y {m['id']}", m["id"])
+            v.add("D-PROPIETARIO", "Dos macroetapas comparten la misma expansión.", m["id"])
         used[m["expansionRef"]] = m["id"]
         if x["ownerMacroRef"] != m["id"]:
-            v.add("D-PROPIETARIO", f"ownerMacroRef de {x['id']} no coincide con {m['id']}", x["id"])
+            v.add("D-PROPIETARIO", "La expansión indica una macroetapa propietaria distinta.", x["id"])
         hgraph.setdefault(m["partialRef"], set()).add(x["partialRef"])
     for x in expansions:
         if x["partialRef"] not in partials:
-            v.add("D-REF", f"partialRef inexistente: {x['partialRef']}", x["id"])
+            v.add("D-REF", "Falta el grafcet parcial de la expansión.", x["id"])
             continue
         if x["partialRef"] in hier_partials:
             v.add("D-PROPIETARIO", f"el parcial {x['partialRef']} ya pertenece a {hier_partials[x['partialRef']]}", x["id"])
@@ -882,21 +996,23 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
         for fld, kind in (("entryRef", "entry"), ("exitRef", "exit")):
             st = steps.get(x[fld])
             if st is None or st["partialRef"] != x["partialRef"]:
-                v.add("D-REF", f"{fld} debe ser una etapa de la expansión", x["id"], fld)
+                v.add("D-REF", f"La {'entrada' if kind == 'entry' else 'salida'} debe ser una etapa de la expansión.",
+                      x["id"], fld)
             elif st["kind"] != kind:
-                v.add("D-FORMATO", f"{x[fld]} debe tener kind={kind} (referencias redundantes deben coincidir)", x[fld])
+                v.add("D-FORMATO",
+                      f"Elige una etapa de {'entrada' if kind == 'entry' else 'salida'} para la expansión.", x[fld])
         if x["entryRef"] == x["exitRef"]:
-            v.add("D-FORMATO", "entrada y salida de la expansión deben ser distintas", x["id"])
+            v.add("D-FORMATO", "Elige etapas distintas para la entrada y la salida de la expansión.", x["id"])
     # Encapsulación: un propietario por recinto, coherencia inicial (T-19c)
     for x in enclosures:
         own = steps.get(x["ownerStepRef"])
         if own is None:
-            v.add("D-REF", f"ownerStepRef inexistente: {x['ownerStepRef']}", x["id"])
+            v.add("D-REF", "Falta la etapa encapsulante del recinto.", x["id"])
             continue
         if own["kind"] != "enclosing":
-            v.add("D-FORMATO", f"{x['ownerStepRef']} debe tener kind=enclosing", x["ownerStepRef"])
+            v.add("D-FORMATO", "Usa una etapa encapsulante para el recinto.", x["ownerStepRef"])
         if x["partialRef"] not in partials:
-            v.add("D-REF", f"partialRef inexistente: {x['partialRef']}", x["id"])
+            v.add("D-REF", "Falta el grafcet parcial del recinto.", x["id"])
             continue
         if x["partialRef"] in hier_partials:
             v.add("D-PROPIETARIO", f"el recinto {x['partialRef']} ya pertenece a {hier_partials[x['partialRef']]}", x["id"])
@@ -904,16 +1020,17 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
         hgraph.setdefault(own["partialRef"], set()).add(x["partialRef"])
         for ar in x["activationRefs"]:
             if ar not in steps or steps[ar]["partialRef"] != x["partialRef"]:
-                v.add("D-REF", f"activationRefs contiene {ar}, que no es etapa del recinto", x["id"])
+                v.add("D-REF", "El enlace de activación apunta a una etapa que no pertenece al recinto.", x["id"])
         inner_initial = [sid for sid, s in steps.items() if s["partialRef"] == x["partialRef"] and s["initial"] is True]
         if own["initial"] is not True and inner_initial:
-            v.add("D-JERARQUIA-INICIAL", f"etapas iniciales {inner_initial} dentro de un recinto cuya encapsulante "
-                  "no es inicial; no se completa el padre sin aviso", x["id"])
+            v.add("D-JERARQUIA-INICIAL", "El recinto tiene etapas iniciales y su encapsulante no es inicial.", x["id"])
         if own["initial"] is True and not inner_initial:
-            v.add("D-JERARQUIA-INICIAL", "encapsulante inicial con recinto sin etapa inicial", x["id"])
+            v.add("D-JERARQUIA-INICIAL", "La encapsulante es inicial y su recinto no tiene ninguna etapa inicial.",
+                  x["id"])
     cyc = _cycle(hgraph)
     if cyc:
-        v.add("D-JERARQUIA-CICLO", "recursión de expansión o encapsulación", cyc[0], camino=" → ".join(cyc))
+        v.add("D-JERARQUIA-CICLO", "Las expansiones o los recintos forman un ciclo en la jerarquía.",
+              cyc[0], camino=" → ".join(cyc))
     for sid, s in steps.items():
         if s["kind"] in ("entry", "exit") and not any(sid in (x["entryRef"], x["exitRef"]) for x in expansions):
-            v.add("D-FORMATO", f"etapa kind={s['kind']} sin expansión que la declare", sid)
+            v.add("D-FORMATO", "La etapa está marcada como entrada o salida y no pertenece a ninguna expansión.", sid)

@@ -138,7 +138,7 @@ class TipoDeEtapaEnElNucleo(unittest.TestCase):
         # con una etapa más dentro de la expansión: rechazado
         ed.add_step(info.partial, "Dentro")
         mensaje = self.rechaza(ed, "D-FORMATO", ed.set_step_kind, x, "ordinary")
-        self.assertIn("vacíe la expansión antes", mensaje)
+        self.assertIn("Vacía la expansión antes", mensaje)
         self.rechaza(ed, "D-FORMATO", ed.set_step_kind, x, "enclosing")
         self.assertIsNotNone(despues_de_macro)
 
@@ -165,7 +165,7 @@ class TipoDeEtapaEnElNucleo(unittest.TestCase):
         # una acción del modelo: se detecta antes y se rechaza con un texto claro
         ed.add_continuous_action(v, ed.model["variables"][0]["id"], "true")
         mensaje = self.rechaza(ed, "D-FORMATO", ed.set_step_kind, v, "macro")
-        self.assertIn("tiene acciones u órdenes de forzado: quítelas antes de convertirla en macroetapa", mensaje)
+        self.assertIn("Sepáralas de la etapa o elimínalas antes de convertirla en macroetapa", mensaje)
         self.assertNotRegex(mensaje, r"D-[A-Z]|[a-z]-[0-9a-f]{32}")
 
 
@@ -330,7 +330,7 @@ class SubmenusDeTipo(BaseQt):
         e.pedir_accion = lambda sid, aid: abiertas.append((sid, aid))
         opciones = e.menu(centro_orden(w, fid))
         self.assertEqual([t for t, _ in opciones],
-                         ["Tipo de acción", "-", "Editar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
         sub = self.submenu(opciones, "Tipo de acción")
         self.assertEqual(list(sub), TIPOS_Y_ORDEN)
         self.assertTrue(all(i is not None and not i.isNull() for _, i in sub.values()))
@@ -373,9 +373,9 @@ class SubmenusDeTipo(BaseQt):
     # -- tipo de etapa -----------------------------------------------------------------------------------------
     def test_SMTP20_submenu_tipo_de_etapa_con_iconos_marcas_y_casilla_de_inicial(self):
         """REQ-JER-04, REQ-JER-05, REQ-EDT-09: el botón derecho en una etapa ofrece «Tipo de etapa» con icono por
-        opción (Etapa, Encapsulante, Macroetapa: excluyentes, con la actual marcada, y «Etapa inicial», casilla
-        independiente que usa `set_initial`); ya no hay entradas sueltas «Convertir en…»; la macroetapa lo ofrece
-        sin la casilla de inicial; la entrada y la salida de una expansión no lo ofrecen."""
+        opción (Etapa, Encapsulante, Macroetapa: excluyentes ●, tras un separador la casilla «Inicial» ✓ que usa
+        `set_initial`); ya no hay entradas sueltas «Convertir en…»; la macroetapa lo ofrece sin la casilla de inicial;
+        la entrada y la salida de una expansión no lo ofrecen."""
         w, e = self.vacio()
         e.pedir_accion = lambda *a: None
         s = e.poner_etapa(QPointF(260, 80))
@@ -383,28 +383,33 @@ class SubmenusDeTipo(BaseQt):
         def inicial():
             return next(x for x in e.ed.model["steps"] if x["id"] == s)["initial"]
         opciones = e.menu(centro(e.M, s))
-        self.assertEqual([t for t, _ in opciones][:3], ["Colocación de las acciones", "-", "Tipo de etapa"])
+        self.assertEqual([t for t, _ in opciones][:2], ["Colocación de las acciones", "Tipo de etapa"])
+        self.assertEqual([t for t, _ in opciones][-3:], ["-", "Propiedades…", "Eliminar"])
         self.assertFalse(any(t.startswith("Convertir en") for t, _ in opciones))
         sub = self.submenu(opciones, "Tipo de etapa")
-        self.assertEqual(list(sub), ["Etapa", "Etapa inicial", "Encapsulante", "Macroetapa"])
-        self.assertTrue(all(i is not None and not i.isNull() for _, i in sub.values()))
-        self.assertEqual(e.menu_marcadas & {"Etapa", "Encapsulante", "Macroetapa", "Etapa inicial"}, {"Etapa"})
+        self.assertEqual(list(sub), ["Etapa", "Encapsulante", "Macroetapa", "-", "Inicial"])
+        self.assertTrue(all(i is not None and not i.isNull() for k, (_, i) in sub.items() if k != "-"))
+        self.assertEqual(e.menu_exclusivas & {"Etapa", "Encapsulante", "Macroetapa", "Inicial"},
+                         {"Etapa", "Encapsulante", "Macroetapa"})
+        self.assertEqual(e.menu_marcadas & {"Etapa", "Encapsulante", "Macroetapa", "Inicial"}, {"Etapa"})
         n = len(e.ed.undo_stack)
-        sub["Etapa inicial"][0]()
+        sub["Inicial"][0]()
         self.assertEqual((inicial(), len(e.ed.undo_stack)), (True, n + 1))
         e.menu(centro(e.M, s))
-        self.assertEqual(e.menu_marcadas & {"Etapa", "Encapsulante", "Macroetapa", "Etapa inicial"},
-                         {"Etapa", "Etapa inicial"})
-        self.submenu(e.menu(centro(e.M, s)), "Tipo de etapa")["Etapa inicial"][0]()
+        self.assertEqual(e.menu_marcadas & {"Etapa", "Encapsulante", "Macroetapa", "Inicial"},
+                         {"Etapa", "Inicial"})
+        self.submenu(e.menu(centro(e.M, s)), "Tipo de etapa")["Inicial"][0]()
         self.assertFalse(inicial())
         e.deshacer()
         self.assertTrue(inicial())
         e.deshacer()
-        # la macroetapa: Macroetapa marcada y sin «Etapa inicial»; la entrada y la salida no ofrecen el submenú
+        # la macroetapa: Macroetapa marcada y sin «Inicial»; la entrada y la salida no ofrecen el submenú
         mid = e.poner_macro(QPointF(260, 400))
         x = e.ed.macro_info(mid)
         sub = self.submenu(e.menu(centro(e.M, mid)), "Tipo de etapa")
         self.assertEqual(list(sub), ["Etapa", "Encapsulante", "Macroetapa"])
+        self.assertEqual(e.menu_exclusivas & {"Etapa", "Encapsulante", "Macroetapa"},
+                         {"Etapa", "Encapsulante", "Macroetapa"})
         self.assertEqual(e.menu_marcadas & {"Etapa", "Encapsulante", "Macroetapa"}, {"Macroetapa"})
         for ident in (x.entry, x.exit):
             self.assertNotIn("Tipo de etapa", [t for t, _ in e.menu(centro(e.M, ident))])
@@ -492,8 +497,8 @@ class SubmenusDeTipo(BaseQt):
         rechazado(x.exit, "ordinary", "expansión")
         e.ed.add_step(x.partial, "Dentro")
         e.cambia()
-        rechazado(mid, "ordinary", "vacíe la expansión antes")
-        rechazado(mid, "enclosing", "vacíe la expansión antes")
+        rechazado(mid, "ordinary", "Vacía la expansión antes")
+        rechazado(mid, "enclosing", "Vacía la expansión antes")
         # una etapa con una acción: lo que decide es la validación del modelo (se deshace con su diagnóstico)
         e.nueva_variable("Q00", "output")
         self.assertIsNone(e.poner_accion(h, {"tipo": "continua", "variable": "Q00"}))

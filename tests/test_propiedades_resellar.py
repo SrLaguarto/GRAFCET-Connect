@@ -70,7 +70,8 @@ class Metadatos(unittest.TestCase):
             self.assertEqual(info['autor'], 'Ana')
             self.assertEqual((info['version_creacion'], info['version_guardado']), (APP_VERSION, APP_VERSION))
             self.assertEqual(datetime.fromisoformat(info['creado']).tzinfo is not None, True)
-            self.assertEqual(set(info), {'autor', 'creado', 'modificado', 'version_creacion', 'version_guardado'})
+            self.assertEqual(set(info), {'autor', 'creado', 'modificado', 'version_creacion', 'version_guardado',
+                                         'historial_autores'})
         finally:
             abierto.cerrar()
 
@@ -262,36 +263,41 @@ class DialogoPropiedades(BaseQt):
             self.assertTrue(self.w.guardar_como())
         return destino
 
-    def escribir_autor(self, texto):
-        def exec_(dialogo):
-            dialogo.c_autor.setText(texto)
-        with patch.object(pa.PropiedadesArchivo, 'exec', exec_):
-            pa.abrir(self.w)
-
     def test_SPRP20_proyecto_nuevo_se_sellara_al_guardar_y_toma_el_usuario_como_autor(self):
         """REQ-DAT-02: sin guardar no hay sello ni fechas; el autor por defecto es el usuario del sistema."""
         w, e = self.vacio()
-        with entorno_aislado({'USERNAME': 'maria'}):
+        with entorno_aislado({'USERNAME': 'maria', 'COMPUTERNAME': 'AULA'}):
             d = self.propiedades()
-            self.assertEqual((d.nombre, d.sello, d.autor), ('sin guardar', 'Se firmará al guardar', 'maria'))
-        with entorno_aislado({'USERNAME': ''}), patch.object(pa.getpass, 'getuser', return_value='respaldo'):
+            self.assertEqual((d.nombre, d.sello, d.autor), ('Sin guardar', 'Se firmará al guardar', 'maria · AULA'))
+        with entorno_aislado({'USERNAME': '', 'COMPUTERNAME': ''}), patch.object(
+            pa.getpass, 'getuser', return_value='respaldo'
+        ):
             self.assertEqual(pa.autor_por_defecto(), 'respaldo')
-        with entorno_aislado({'USERNAME': ''}), patch.object(pa.getpass, 'getuser', side_effect=OSError):
+        with entorno_aislado({'USERNAME': '', 'COMPUTERNAME': ''}), patch.object(
+            pa.getpass, 'getuser', side_effect=OSError
+        ):
             self.assertEqual(pa.autor_por_defecto(), '')
+        with entorno_aislado({'USERNAME': '', 'COMPUTERNAME': 'AULA'}), patch.object(
+            pa.getpass, 'getuser', side_effect=OSError
+        ):
+            self.assertEqual(pa.autor_por_defecto(), 'AULA')
 
-    def test_SPRP21_cambiar_el_autor_marca_modificado_lo_guarda_y_lo_recuerda(self):
-        """REQ-DAT-02: el autor cambia en el diálogo, marca el asterisco y viaja en info.json."""
+    def test_SPRP21_autor_local_se_fija_en_el_primer_guardado(self):
+        """REQ-DAT-02: la identidad del primer guardado queda en info.json y se muestra en solo lectura."""
+        from PySide6.QtWidgets import QLabel
+
         w, e = self.vacio()
         e.ed.add_step('g', '1', True)
         e.cambia()
-        destino = self.guardar()
-        self.assertFalse(e.ed.dirty)
-        self.escribir_autor('Luis')
-        self.assertTrue(e.ed.dirty)
-        self.assertIn(' *', w.windowTitle())
-        self.assertTrue(w.guardar_proyecto())
-        self.assertEqual(inspeccionar(destino.read_bytes())[0]['autor'], 'Luis')
-        self.escribir_autor('Luis')
+        with entorno_aislado({'USERNAME': 'Luis', 'COMPUTERNAME': 'AULA'}):
+            destino = self.guardar()
+        self.assertEqual(inspeccionar(destino.read_bytes())[0]['autor'], 'Luis · AULA')
+        cuadros = []
+        with patch.object(pa.PropiedadesArchivo, 'exec', lambda cuadro: cuadros.append(cuadro)):
+            pa.abrir(w)
+        cuadro, = cuadros
+        self.assertIsInstance(cuadro.c_autor, QLabel)
+        self.assertEqual(cuadro.c_autor.text(), 'Luis · AULA')
         self.assertFalse(e.ed.dirty)
 
     def test_SPRP22_proyecto_guardado_muestra_sello_algoritmo_huella_y_programa(self):
@@ -310,7 +316,7 @@ class DialogoPropiedades(BaseQt):
         self.assertIn(f'GRAFCET Connect {VERSION}', d.programa)
         self.assertNotIn(CLAVE.hex(), repr(d))
         if not pa.EMPAQUETADO:
-            self.assertEqual(d.instalado, 'versión de desarrollo, sin instalar')
+            self.assertEqual(d.instalado, 'Sin instalar')
 
     def test_SPRP23_archivo_anterior_muestra_desconocida(self):
         """REQ-DAT-02: un archivo sin info.json abre y el diálogo dice «desconocida (archivo anterior a la 1.0)»."""

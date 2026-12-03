@@ -21,7 +21,7 @@ class PropiedadesEnEjecutable(unittest.TestCase):
 
     def test_SPEX02_sin_ningun_ejecutable_localizable_no_falla(self):
         with patch.object(pa, "EMPAQUETADO", True), patch.object(sys, "executable", "Z:/no/existe/python.exe"),                 patch.object(sys, "argv", ["Z:/no/existe/GRAFCET Connect.exe"]):
-            self.assertEqual(pa.descripcion_programa()[1], "desconocida")
+            self.assertEqual(pa.descripcion_programa()[1], "Desconocida")
 
 
 if __name__ == "__main__":

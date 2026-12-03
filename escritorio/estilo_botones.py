@@ -10,14 +10,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from PySide6.QtCore import QRectF, QRect, Qt
-from PySide6.QtGui import QPainter
+from PySide6.QtCore import QPointF, QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
 from PySide6.QtWidgets import QApplication, QProxyStyle, QStyle, QStyleOptionMenuItem, QToolButton
 
 from . import estilo
 
 SEPARACION = 4  # entre el icono y el texto (lo que deja Qt)
-RELLENO_ICONO = 8  # Qt reserva para el icono su ancho más 8 px (4 a cada lado)
 
 
 def _boton_con_icono_y_texto(pintor: Any) -> QToolButton | None:
@@ -39,7 +38,10 @@ class EstiloBotones(QProxyStyle):
         return super().pixelMetric(metrica, opcion, widget)
 
     def drawPrimitive(self, elemento: Any, opcion: Any, pintor: Any, widget: Any = None) -> None:  # noqa: N802
-        """Una opción excluyente de un menú (grupo de acciones exclusivo) se marca con un punto de radio, no con la marca de verificación."""
+        """Casillas de verificación limpias sin depender del estilo nativo bajo hojas Qt, y radio en menús excluyentes."""
+        if elemento == QStyle.PrimitiveElement.PE_IndicatorCheckBox:
+            self._pintar_casilla(opcion, pintor)
+            return
         if (elemento == QStyle.PrimitiveElement.PE_IndicatorMenuCheckMark and isinstance(opcion, QStyleOptionMenuItem)
                 and opcion.checkType == QStyleOptionMenuItem.CheckType.Exclusive):
             pintor.save()
@@ -51,6 +53,41 @@ class EstiloBotones(QProxyStyle):
             pintor.restore()
             return
         super().drawPrimitive(elemento, opcion, pintor, widget)
+
+    @staticmethod
+    def _pintar_casilla(opcion: Any, pintor: Any) -> None:
+        r = QRectF(opcion.rect).adjusted(1.0, 1.0, -1.0, -1.0)
+        habilitada = bool(opcion.state & QStyle.StateFlag.State_Enabled)
+        marcada = bool(opcion.state & QStyle.StateFlag.State_On)
+        parcial = bool(opcion.state & QStyle.StateFlag.State_NoChange)
+        hover = bool(opcion.state & QStyle.StateFlag.State_MouseOver)
+        pintor.save()
+        pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if marcada or parcial:
+            fondo = estilo.ACENTO if habilitada else estilo.DESHABILITADO
+            borde = estilo.ACENTO_OSCURO if habilitada else estilo.DESHABILITADO
+            pintor.setPen(QPen(QColor(borde), 1.2))
+            pintor.setBrush(QColor(fondo))
+            pintor.drawRoundedRect(r, 3.0, 3.0)
+            pintor.setPen(QPen(QColor("white"), 1.8, Qt.PenStyle.SolidLine,
+                               Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+            if marcada:
+                pintor.drawPolyline([
+                    QPointF(r.left() + r.width() * 0.22, r.top() + r.height() * 0.52),
+                    QPointF(r.left() + r.width() * 0.42, r.top() + r.height() * 0.72),
+                    QPointF(r.left() + r.width() * 0.78, r.top() + r.height() * 0.28),
+                ])
+            else:
+                cy = r.center().y()
+                pintor.drawLine(QPointF(r.left() + r.width() * 0.24, cy),
+                                QPointF(r.right() - r.width() * 0.24, cy))
+        else:
+            fondo = estilo.SUPERFICIE if habilitada else estilo.SUPERFICIE_2
+            borde = estilo.ACENTO if (habilitada and hover) else estilo.BORDE_CONTROL if habilitada else estilo.BORDE
+            pintor.setPen(QPen(QColor(borde), 1.4))
+            pintor.setBrush(QColor(fondo))
+            pintor.drawRoundedRect(r, 3.0, 3.0)
+        pintor.restore()
 
     def drawItemPixmap(self, pintor: Any, rect: QRect, alineacion: int, pixmap: Any) -> None:  # noqa: N802
         boton = _boton_con_icono_y_texto(pintor)
@@ -101,9 +138,57 @@ class EstiloBotones(QProxyStyle):
         return rect.translated((derecho - izquierdo) // 2, 0)
 
 
+def _paleta_clara(estilo_base: QStyle | None) -> QPalette:
+    """Construye una paleta clara fija con los tokens de la aplicación (inmune al modo oscuro del sistema)."""
+    paleta = estilo_base.standardPalette() if estilo_base is not None else QPalette()
+    colores_activos = {
+        QPalette.ColorRole.Window: estilo.FONDO,
+        QPalette.ColorRole.WindowText: estilo.TINTA,
+        QPalette.ColorRole.Base: estilo.SUPERFICIE,
+        QPalette.ColorRole.AlternateBase: estilo.SUPERFICIE_2,
+        QPalette.ColorRole.ToolTipBase: estilo.SUPERFICIE,
+        QPalette.ColorRole.ToolTipText: estilo.TINTA,
+        QPalette.ColorRole.Text: estilo.TINTA,
+        QPalette.ColorRole.Button: estilo.SUPERFICIE,
+        QPalette.ColorRole.ButtonText: estilo.TINTA,
+        QPalette.ColorRole.BrightText: estilo.BLANCO,
+        QPalette.ColorRole.Highlight: estilo.ACENTO,
+        QPalette.ColorRole.HighlightedText: estilo.BLANCO,
+        QPalette.ColorRole.Link: estilo.ACENTO,
+        QPalette.ColorRole.LinkVisited: estilo.ACENTO_OSCURO,
+        QPalette.ColorRole.PlaceholderText: estilo.TINTA_3,
+    }
+    for grupo in (QPalette.ColorGroup.Active, QPalette.ColorGroup.Inactive):
+        for rol, valor in colores_activos.items():
+            paleta.setColor(grupo, rol, QColor(valor))
+    deshab = QColor(estilo.DESHABILITADO)
+    for rol in (QPalette.ColorRole.WindowText, QPalette.ColorRole.Text, QPalette.ColorRole.ButtonText):
+        paleta.setColor(QPalette.ColorGroup.Disabled, rol, deshab)
+    paleta.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Base, QColor(estilo.SUPERFICIE_2))
+    paleta.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Button, QColor(estilo.SUPERFICIE_2))
+    paleta.setColor(QPalette.ColorGroup.Disabled, QPalette.ColorRole.Window, QColor(estilo.FONDO))
+    return paleta
+
+
+def _base_es_fusion(estilo_actual: QStyle | None) -> bool:
+    if not isinstance(estilo_actual, EstiloBotones):
+        return False
+    base = estilo_actual.baseStyle()
+    return base is not None and base.objectName().lower() == "fusion"
+
+
 def instalar(app: QApplication | None = None) -> None:
-    """Pone el estilo sobre el de la aplicación, una sola vez."""
+    """Fija el estilo base `Fusion` con esquema y paleta claros, envuelto en `EstiloBotones`."""
     app = app or QApplication.instance()
-    if app is None or isinstance(app.style(), EstiloBotones):
+    if app is None:
         return
-    app.setStyle(EstiloBotones(app.style().name()))
+    if _base_es_fusion(app.style()) and bool(app.property("_estilo_botones_instalado")):
+        return
+    hints = app.styleHints()
+    if hints is not None and hasattr(hints, "setColorScheme"):
+        hints.setColorScheme(Qt.ColorScheme.Light)
+    if not _base_es_fusion(app.style()):
+        app.setStyle("Fusion")
+        app.setStyle(EstiloBotones("Fusion"))
+    app.setPalette(_paleta_clara(app.style()))
+    app.setProperty("_estilo_botones_instalado", True)

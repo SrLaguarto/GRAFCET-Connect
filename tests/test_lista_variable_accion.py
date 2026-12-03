@@ -1,4 +1,4 @@
-"""SLVA: la lista de variables de la acción en Propiedades, con el tipo en corto y sin recortes (decisión del responsable, 13-nov-2026)."""
+"""SLVA: la lista de variables de la acción en Propiedades, con el tipo del glosario y sin recortes."""
 import sys
 import unittest
 from pathlib import Path
@@ -21,14 +21,24 @@ class ListaVariableAccion(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
-    def test_SLVA01_tipo_en_corto(self):
-        v = {"luz": ("output", "bool"), "nivel": ("output", "int"), "aux": ("internal", "bool"), "cuenta": ("internal", "decimal")}
+    def test_SLVA01_tipo_del_glosario(self):
+        v = {
+            "luz": ("output", "bool"),
+            "nivel": ("output", "int"),
+            "aux": ("internal", "bool"),
+            "cuenta": ("internal", "decimal"),
+        }
         textos = {dato: t.strip() for t, dato, _ in opciones_variable(v, list(v), "") if dato}
-        self.assertEqual(textos, {"luz": "luz  (Bool)", "nivel": "nivel  (Ent)", "aux": "aux  (Bool)", "cuenta": "cuenta  (Dec)"})
+        self.assertEqual(textos, {
+            "luz": "luz  (Booleana)",
+            "nivel": "nivel  (Entera)",
+            "aux": "aux  (Booleana)",
+            "cuenta": "cuenta  (Decimal)",
+        })
 
     def test_SLVA02_la_lista_crece_hasta_la_opcion_mas_larga(self):
         c = _ComboVariable()
-        for texto in ("Elija la variable…", "Salidas", "   una salida de nombre bastante largo", "   y"):
+        for texto in ("Elige la variable…", "Salidas", "   una salida de nombre bastante largo", "   y"):
             c.addItem(texto, texto.strip())
         c.resize(90, 62)
         fm = c.view().fontMetrics()

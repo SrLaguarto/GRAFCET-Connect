@@ -25,6 +25,7 @@ from .diagnostics import Diagnostic, DiagnosticError
 from .editor import _coord, new_presentation
 from .engine import Session, _Env
 from . import expressions as ex
+from .ids import INTERNAL_ID_RE, label_key, transition_effective_label
 from .model import validate_model
 from .timeutil import format_duration
 from .values import format_value, parse_value
@@ -53,7 +54,7 @@ def _dur(us: int) -> str:
     return format_duration(us, "s", "es-ES").replace(" ", "")
 
 
-_INTERNO = re.compile(r"[a-z]-[0-9a-f]{32}")  # el ID que crea grafcet.ids.IdGenerator: no es para mostrar
+_INTERNO = INTERNAL_ID_RE  # el ID que crea grafcet.ids.IdGenerator: no es para mostrar
 
 
 def force_situation(f: dict[str, Any], names: dict[str, str]) -> str:
@@ -87,15 +88,16 @@ def display_names(doc: dict[str, Any]) -> dict[str, str]:
             except KeyError:
                 sit = "{?}"
             out[f["id"]] = f"orden {plabel.get(f['targetPartialRef'], f['targetPartialRef'])}{sit} de "                            f"{out.get(f['sourceStepRef'], f['sourceStepRef'])}"
-    taken = {t["label"] for t in doc["transitions"] if t.get("label")}
-    for n, t in enumerate(doc["transitions"], 1):  # sin etiqueta, una transición del editor se numera: t1, t2…
-        name = t.get("label")
-        if not name and _INTERNO.fullmatch(t["id"]):
-            k = n
-            while f"t{k}" in taken:
-                k += 1
-            name = f"t{k}"
+    taken = {label_key(lbl) for t in doc["transitions"] if (lbl := transition_effective_label(t))}
+    auto = 1
+    for t in doc["transitions"]:  # sin etiqueta, una transición del editor se numera: t1, t2…
+        name = transition_effective_label(t)
+        if not name:
+            while f"t{auto}" in taken:
+                auto += 1
+            name = f"t{auto}"
             taken.add(name)
+            auto += 1
         out[t["id"]] = name or t["id"]
     for a in doc["actions"]:  # una acción del editor se nombra por su etapa (columna «Contribuyen»)
         if _INTERNO.fullmatch(a["id"]) and a["stepRef"] in out:
@@ -124,17 +126,39 @@ def _patron_ids(ids: tuple[str, ...]) -> "re.Pattern[str]":
     return re.compile(r"(?<!\w)(" + "|".join(re.escape(i) for i in ids) + r")(?!\w)")
 
 
+def _base_simple(x: dict[str, Any]) -> bool:
+    """La base de un retardo se escribe sin paréntesis si es un operando simple: una variable, una etapa, un valor, una comparación (ya va entre
+    corchetes), un flanco (que lleva los suyos) o la negación de un operando simple."""
+    op = x["operator"]
+    if op == "not":
+        return _base_simple(x["operands"][0])
+    return op in ("ref", "active", "activePartial", "activeMacro", "lit", "rise", "fall", *_CMP)
+
+
 def norm(m: dict[str, Any], top: bool = True, names: dict[str, str] | None = None,
          key: str | None = None) -> list[dict[str, Any]]:
     """Notación estática; con `key`, añade referencias de lectura para el color de cada subexpresión."""
-    names = names or {}
+    out = _norm(m, top, names or {}, key, [0])
+    if any(g["n"] > 0 for s in out for g in s.get("neg", ())):
+        return out
+    return [{k: v for k, v in s.items() if k != "neg"} for s in out]
+
+
+def _norm(m: dict[str, Any], top: bool, names: dict[str, str],
+          key: str | None, seq: list[int]) -> list[dict[str, Any]]:
     op = m["operator"]
+
     def hijo(i: int) -> list[dict[str, Any]]:
-        return norm(m["operands"][i], False, names, None if key is None else f"{key}.{i}")
+        return _norm(m["operands"][i], False, names, None if key is None else f"{key}.{i}", seq)
+
     def lado(i: int) -> list[dict[str, Any]]:
         x = m["operands"][i]
         segs = hijo(i)
-        return _paren(segs) if _PREC.get(x["operator"], 9) < _PREC[op] else segs
+        pc, pp = _PREC.get(x["operator"], 9), _PREC.get(op, 0)
+        # Con la misma precedencia, el hijo derecho de una operación no asociativa lleva paréntesis (a − (b + c), a / (b · c), a · (b / c)):
+        # sin ellos se leería de izquierda a derecha y cambiaría el valor.
+        derecho = i == 1 and pc == pp and (op in ("sub", "div") or (op == "mul" and x["operator"] == "div"))
+        return _paren(segs) if pc < pp or derecho else segs
     if op == "lit":
         lit = m["literal"]
         if lit["type"] == "bool":
@@ -155,19 +179,35 @@ def norm(m: dict[str, Any], top: bool = True, names: dict[str, str] | None = Non
             cuerpo = _paren(cuerpo)
         out = [_seg("↑" if op == "rise" else "↓")] + cuerpo
         if key is not None:
-            out = [dict(s, eval=[]) for s in out]
+            out = [
+                dict(
+                    s,
+                    eval=[],
+                    **({"neg": [dict(g, eval=[key]) for g in s["neg"]]} if "neg" in s else {}),
+                )
+                for s in out
+            ]
     elif op == "not":
         # La barra representa toda la negación: su color usa ese valor, no el del operando.
-        out = [dict(s, o=True, eval=[key]) if key is not None else dict(s, o=True) for s in hijo(0)]
+        h = hijo(0)
+        nivel = max((max((g["n"] for g in s.get("neg", ())), default=-1) for s in h), default=-1) + 1
+        seq[0] += 1
+        marca = {"id": seq[0], "n": nivel, "eval": [key] if key is not None else []}
+        out = [
+            dict(s, o=True, neg=[*s.get("neg", ()), marca], **({"eval": [key]} if key is not None else {}))
+            for s in h
+        ]
     elif op == "delay":
         d1, base, d2 = m["operands"]
         out = hijo(1)
+        if not _base_simple(base):  # 3s/(a + b), no 3s/a + b
+            out = _paren(out)
         if int(d1["literal"]["value"]):
             out = hijo(0) + [_seg("/")] + out
         if int(d2["literal"]["value"]):
             out += [_seg("/")] + hijo(2)
     elif op == "neg":
-        out = [_seg("−")] + hijo(0)
+        out = [_seg("−")] + (_paren(hijo(0)) if m["operands"][0]["operator"] in _PREC and m["operands"][0]["operator"] not in _CMP else hijo(0))
     elif op in _CMP:
         out = [_seg("[")] + lado(0) + [_seg(f" {_CMP[op]} ")] + lado(1) + [_seg("]")]
     else:
@@ -285,15 +325,17 @@ class Vista:
         from .routing import validar_barras
         res.diagnostics.extend(validar_barras(doc, self.bars))
         self.compile_diags = [d for d in res.diagnostics if d.blocks_start]
-        self.s: Session | None = None
-        self.start_diags: list = []
+        self._s: Session | None = None
+        self._evo: tuple[list[dict[str, Any]], int, dict[str, Any] | None, dict[str, Any] | None] | None = None  # ver _ultima_evolucion
+        self._start_diags: list = []
+        self._arrancada = True  # (nada que arrancar si no hay sesión)
         if res.can_simulate:
             cm = res.model
             # Entradas: su valor inicial del modelo, salvo lo que fije el guion
             start = {v["id"]: v["initialValue"] for v in doc["variables"] if v["role"] == "input"}
             start.update(init or {})
-            self.s = Session(cm, scenario(cm, start, batches, max_contexts=1_000_000), budget=budget, options=options)
-            self.start_diags = self.s.start()
+            self._s = Session(cm, scenario(cm, start, batches, max_contexts=1_000_000), budget=budget, options=options)
+            self._arrancada = False  # `Session.start` es lo que cuesta: se hace al usar la sesión (`s` o `start_diags`), no al construir
         try:
             self.model = self._structure(key, title, help_text, doc, res.can_simulate, layout)
             self.names.update({b["id"]: b["label"] for b in self.model["bars"]})  # «Simultaneidad 1», no el ID de la barra
@@ -309,6 +351,32 @@ class Vista:
             self.texts = {}
             self.model = {"key": key, "names": self.names, "title": title, "help": help_text, "compilable": False, "steps": [],
                           "macros": [], "partials": [], "transitions": [], "inputs": [], "numericInputs": {}}
+
+    # La sesión se crea al construir la vista (mismos errores, mismo momento) pero se arranca al primer uso: quien solo dibuja o valida
+    # (el editor) no paga el arranque, y quien simula lo paga al pedir `s` o `start_diags`, con el mismo resultado de siempre.
+    def _arrancar(self) -> None:
+        if not self._arrancada:
+            self._arrancada = True
+            self._start_diags = self._s.start()
+
+    @property
+    def s(self) -> Session | None:
+        self._arrancar()
+        return self._s
+
+    @s.setter
+    def s(self, sesion: Session | None) -> None:
+        self._s, self._arrancada = sesion, True
+
+    @property
+    def start_diags(self) -> list:
+        self._arrancar()
+        return self._start_diags
+
+    @start_diags.setter
+    def start_diags(self, diagnosticos: list) -> None:
+        self._arrancar()  # (como antes: el arranque ya se había hecho cuando alguien reemplazaba los diagnósticos)
+        self._start_diags = diagnosticos
 
     def _structure(self, key: str, title: str, help_text: str, doc: dict[str, Any], compilable: bool,
                    layout: Layout | None) -> dict[str, Any]:
@@ -461,6 +529,26 @@ class Vista:
             valores[f"@limit:{a['id']}"] = not valores[key]
         return valores
 
+    def _ultima_evolucion(self, registros: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """Último registro `evolucion` de la traza sin recorrerla entera en cada refresco (la traza llega a 10^6): se recuerda
+        hasta dónde se ha mirado y cuál fue la última; solo se examinan los registros añadidos desde entonces. La memoria vale
+        mientras sea la misma lista y su último registro mirado siga en su sitio; con otra sesión, un reinicio o una traza
+        sustituida o acortada se busca de nuevo desde el final, como siempre."""
+        n = len(registros)
+        c = self._evo
+        if c is not None and c[0] is registros and c[1] <= n and (c[1] == 0 or registros[c[1] - 1] is c[2]):
+            desde, ultima = c[1], c[3]
+        else:
+            desde, ultima = 0, None
+        i = n - 1
+        while i >= desde:
+            if registros[i]["kind"] == "evolucion":
+                ultima = registros[i]
+                break
+            i -= 1
+        self._evo = (registros, n, registros[n - 1] if n else None, ultima)
+        return ultima
+
     def state(self) -> dict[str, Any]:
         s = self.s
         out: dict[str, Any] = {"truth": {}}
@@ -473,7 +561,7 @@ class Vista:
         if s.z is None:
             return out
         obs = s.observe()
-        evo = [r for r in s.trace.records if r["kind"] == "evolucion"]
+        ultima_evolucion = self._ultima_evolucion(s.trace.records)
         closed = next((r["kind"] for r in reversed(s.trace.records) if r["kind"] in ("estable", "fallo", "limite")), None)
         last_stable = next((r for r in reversed(s.trace.records) if r["kind"] == "estable" and "reason" not in r), None)
         contexto = next((r for r in reversed(s.trace.records) if r["kind"] == "contexto"), None)
@@ -501,7 +589,7 @@ class Vista:
                                  for k, v in obs["values"].items()},
             "temporal": self._ocurrencias({k: self._temporizador(k, v, obs["timeUs"])
                                            for k, v in obs["temporal"].items()}),
-            "lastCleared": evo[-1]["cleared"] if evo and closed == "estable" else [],  # un contexto fallido no franquea
+            "lastCleared": ultima_evolucion["cleared"] if ultima_evolucion and closed == "estable" else [],  # un contexto fallido no franquea
             "trace": [x for x in (describe(r, self.texts, self.names) for r in s.trace.records[-60:]) if x],
             "nextEvent": self._next(), "nextEventUs": self._next_us(),
             "blocked": self._blocked(closed),
@@ -585,7 +673,7 @@ class Vista:
 
     def act(self, op: str, body: dict[str, Any]) -> None:
         if self.s is None:
-            raise RuntimeError("el programa no puede compilarse; corrija los errores indicados")
+            raise RuntimeError("Revisa los errores para poder simular.")
         if op == "entrada":
             var = body["var"]
             self.s.manual_input({var: not self.s.z.values[var]})
@@ -617,13 +705,14 @@ def input_value(t: Any, text: str) -> Any:
     try:
         f = Fraction(raw)
     except (ValueError, ZeroDivisionError):
-        raise DiagnosticError(Diagnostic("D-TIPO", f"«{text}» no es un número")) from None
+        raise DiagnosticError(Diagnostic("D-TIPO", "Escribe un número.")) from None
     if t.kind == "bool":
-        raise DiagnosticError(Diagnostic("D-TIPO", "la entrada es booleana: se cambia con su botón"))
+        raise DiagnosticError(Diagnostic("D-TIPO", "Cambia esta entrada Booleana con su botón."))
     if t.kind in ("int", "duration") and f.denominator != 1:
-        raise DiagnosticError(Diagnostic("D-TIPO", f"«{text}» no es un entero"))
+        raise DiagnosticError(Diagnostic("D-TIPO", "Escribe un número entero."))
     if t.kind == "decimal" and (f * 10**t.scale).denominator != 1:
-        raise DiagnosticError(Diagnostic("D-TIPO", f"«{text}» tiene más decimales que la escala ({t.scale})"))
+        raise DiagnosticError(Diagnostic(
+            "D-TIPO", f"Escribe un número con un máximo de {t.scale} {'decimal' if t.scale == 1 else 'decimales'}."))
     return parse_value(t, format_value(t, f))  # forma canónica; parse_value comprueba el rango
 
 

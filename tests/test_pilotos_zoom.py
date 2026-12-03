@@ -160,7 +160,7 @@ class PilotosZoom(unittest.TestCase):
         self.assertTrue(w.diagrama.l_zoom.isVisible())
         self.assertEqual(w.favoritos.ocultos, [])
         self.assertEqual(len(w.favoritos._visibles), 15)
-        self.assertEqual(w.favoritos.lado_icono, 30)
+        self.assertEqual(w.favoritos.lado_icono, 24)
         favoritos = w.favoritos.geometry()
         zoom = w.diagrama.barra.geometry()
         self.assertFalse(favoritos.intersects(zoom))
@@ -174,14 +174,17 @@ class PilotosZoom(unittest.TestCase):
             for _ in range(8):
                 self.app.processEvents()
             d = w.diagrama
+            # E16: el porcentaje de zoom es prioritario y no desaparece a media pantalla; «Centrar selección» cede antes.
+            self.assertFalse(d.l_zoom.isHidden(), ancho)
             if w.favoritos.ocultos:
-                self.assertTrue(d.l_zoom.isHidden(), ancho)
+                self.assertTrue(d.b_seleccion.isHidden(), ancho)
+                self.assertEqual(d.b_ajustar.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
             if ancho == 960:
                 self.assertFalse(w.favoritos.ocultos)
+                self.assertFalse(d.b_seleccion.isHidden())
             if ancho >= 1366:
-                self.assertFalse(d.l_zoom.isHidden(), ancho)
-            if d.l_zoom.isHidden():
-                self.assertEqual(d.b_ajustar.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonIconOnly)
+                self.assertFalse(d.b_seleccion.isHidden(), ancho)
+                self.assertEqual(d.b_ajustar.toolButtonStyle(), Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
 
     def test_SL108_ayudas_con_zoom_actual_y_restaura_las_originales(self):
         w, caso = self.ventana()
@@ -190,16 +193,24 @@ class PilotosZoom(unittest.TestCase):
         for _ in range(8):
             self.app.processEvents()
         d = w.diagrama
-        self.assertTrue(d.l_zoom.isHidden())
+        self.assertFalse(d.l_zoom.isHidden())
+        self.assertTrue(d.b_seleccion.isHidden())
         d.zoom(1.5)
+        self.assertEqual(d.l_zoom.text(), "150 %")
+        self.assertNotIn(" · zoom", d.b_menos.toolTip())
+        # Cuando l_zoom sí se oculta, la ayuda emergente hereda el porcentaje y se restaura al volver
+        d.l_zoom.hide()
+        d.porcentaje_zoom.actualizar_ayudas()
         for boton in (d.b_menos, d.b_mas):
             self.assertIn("zoom 150 %", boton.toolTip())
             self.assertTrue(boton.accessibleName())
         w.resize(2000, 1250)
         BaseQt.asentar_escala(caso, w)
+        d.porcentaje_zoom.mostrar(True)
         for _ in range(8):
             self.app.processEvents()
         self.assertFalse(d.l_zoom.isHidden())
+        self.assertFalse(d.b_seleccion.isHidden())
         self.assertNotIn(" · zoom", d.b_menos.toolTip())
         self.assertEqual(d.l_zoom.text(), "150 %")
 

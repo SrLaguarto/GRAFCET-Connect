@@ -44,7 +44,7 @@ class CabecerasYAvisos(BaseQt):
         from grafcet.notation import x_etapa
         etapas = [x_etapa("0fsd"), x_etapa("a b"), "X1", x_etapa("Inicio")]
         prog = Programador(lambda: ({}, etapas))
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         visibles = [prog.paleta.motor.elementos(n)[0][2] for n in prog.paleta.bloques()]
         self.assertEqual(sorted(visibles), sorted(["X0fsd", "Xa b", "X1", "XInicio"]))
         self.assertEqual([t for t, _ in prog.opciones("etapa")], ["X0fsd", "Xa b", "X1", "XInicio"])
@@ -54,41 +54,36 @@ class CabecerasYAvisos(BaseQt):
         self.assertEqual(arbol_a_texto(nodo), "3s/active(`0fsd`)", "lo que se guarda no cambia")
 
     def test_SRED29_los_avisos_de_diagnostico_van_plegados_con_un_resumen(self):
-        """REQ-EDT-09: arriba a la derecha, el triángulo y, a su lado, un resumen plegado («2 errores»); un clic despliega la lista y otro la
-        pliega; sigue desplegada si cambian los avisos y se oculta todo cuando no queda ninguno; se maneja con Espacio."""
-        from PySide6.QtTest import QTest
+        """REQ-EDT-09: el panel de errores abajo a la izquierda muestra el resumen («N errores») y la lista; sigue
+        abierto si cambian los avisos y se cierra con ✕ o `actualizar_diagnosticos(False)`."""
         w, e = self.vacio()
         self.cadena(e)
         w.resize(1366, 768)
         w.show()
         e.ed.add_transition("g", "", label="t9", at=(100, 500))
         e.cambia()
-        w.b_errores.setChecked(True)  # (el aviso no sale por sí solo al editar: lo pide «Mostrar errores»)
+        w.a_ver_errores.setChecked(True)  # (el panel no sale por sí solo al editar: lo abre el usuario o Play)
         for _ in range(4):
             QApplication.processEvents()
         d = w.diagrama
-        b = d.resumen_diagnosticos
-        self.assertTrue(d.indicador_diagnosticos.isVisible() and b.isVisible())
-        self.assertRegex(b.text(), r"[0-9]+ errores?")
-        self.assertTrue(d.lista_diagnosticos.isVisible(), "al marcar el botón, desplegada")
-        self.assertLess(d.indicador_diagnosticos.geometry().right(), b.x())
-        b.click()  # (la pliega)
-        self.assertFalse(d.lista_diagnosticos.isVisible())
-        b.click()
-        self.assertTrue(d.lista_diagnosticos.isVisible() and d.lista_diagnosticos.count() >= 1)
+        panel = d.tarjeta_diagnosticos
+        self.assertTrue(panel.isVisible() and d.lista_diagnosticos.isVisible())
+        self.assertRegex(panel.titulo.text(), r"[0-9]+ errores?")
         e.ed.add_transition("g", "", label="t10", at=(100, 600))
         e.cambia()
         for _ in range(4):
             QApplication.processEvents()
-        self.assertTrue(d.lista_diagnosticos.isVisible(), "desplegada, sigue desplegada con un aviso nuevo")
-        b.click()
-        self.assertFalse(d.lista_diagnosticos.isVisible())
-        QTest.keyClick(b, Qt.Key.Key_Space)
-        self.assertTrue(d.lista_diagnosticos.isVisible(), "Espacio la despliega")
-        self.assertEqual(b.focusPolicy(), Qt.FocusPolicy.StrongFocus)
+        self.assertTrue(d.lista_diagnosticos.isVisible(), "abierto, sigue abierto con un aviso nuevo")
+        panel.b_cerrar.click()
+        self.assertFalse(panel.isVisible())
+        self.assertFalse(d.diagnosticos_abiertos)
+        w.a_ver_errores.setChecked(True)
+        for _ in range(4):
+            QApplication.processEvents()
+        self.assertTrue(panel.isVisible())
         d.actualizar_diagnosticos(False)
-        self.assertFalse(any(x.isVisible() for x in (b, d.indicador_diagnosticos, d.lista_diagnosticos)))
-        self.assertFalse(d.diagnosticos_abiertos, "sin avisos, vuelve a plegada")
+        self.assertFalse(any(x.isVisible() for x in (panel, d.lista_diagnosticos)))
+        self.assertFalse(d.diagnosticos_abiertos)
 
     def test_SRED30_hueco_entre_la_franja_de_modo_y_la_cabecera(self):
         """REQ-EDT-09: entre la franja de modo y el borde superior del recuadro del zoom (y del chip y el título) quedan al menos 4 px."""

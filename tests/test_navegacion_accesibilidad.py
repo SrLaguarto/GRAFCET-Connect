@@ -87,15 +87,15 @@ class NavegacionTeclado(BaseQt):
         QTest.mouseClick(n.anterior,Qt.MouseButton.LeftButton); self.assertEqual(e.sel,primero)
         n.buscar.setFocus(); self.tecla(n.buscar,Qt.Key.Key_Return); self.assertEqual(n.contador.text(),'2/2')
         self.tecla(n.buscar,Qt.Key.Key_Return,Qt.KeyboardModifier.ShiftModifier); self.assertEqual(e.sel,primero)
-        n.buscar.selectAll(); QTest.keyClicks(n.buscar,'No existe'); self.assertEqual(n.contador.text(),'0/0'); self.assertFalse(n.siguiente.isEnabled())
+        n.buscar.selectAll(); QTest.keyClicks(n.buscar,'No existe'); self.assertEqual(n.contador.text(),'Sin resultados'); self.assertFalse(n.siguiente.isEnabled())
         self.assertEqual(e.ed.model,antes)
 
     def test_SNAV07_textos_de_atajos_y_menu_sin_seleccionar(self):
-        """REQ-EDT-13: el menú muestra Ctrl+Enter y Supr y omite Seleccionar, sin perder los atajos reales."""
+        """REQ-EDT-13: el menú muestra Ctrl+Intro y Supr y omite Seleccionar, sin perder los atajos reales."""
         from PySide6.QtWidgets import QMenu,QStyleOptionMenuItem
         w,e=self.preparar(); menu=next(a.menu() for a in w.menuBar().actions() if a.text()=='&Edición')
         self.assertFalse(any(a in menu.actions() for a in w.a_herr.values()))
-        for accion,rotulo in ((w.a_borrar,'Supr'),(w.a_debajo,'Ctrl+Enter')):
+        for accion,rotulo in ((w.a_borrar,'Supr'),(w.a_debajo,'Ctrl+Intro')):
             opcion=QStyleOptionMenuItem(); menu.initStyleOption(opcion,accion); self.assertEqual(opcion.text.split('\t')[-1],rotulo)
 
     def test_SNAV05_filtro_y_busqueda_con_simulacion_real(self):
@@ -143,13 +143,15 @@ class NavegacionTeclado(BaseQt):
         w.props.s_etiqueta.setText('2')
         self.tecla(w.props.s_etiqueta, Qt.Key.Key_Return)
         self.assertFalse(w.flot.hay_ventanas())
-        v.setFocus(); e.confirmar_borrado=lambda plan: True; self.tecla(v,Qt.Key.Key_Delete)
+        v.setFocus()
+        self.tecla(v, Qt.Key.Key_Delete)
         self.assertFalse(any(s['id']=='2' for s in e.M['steps']))
         self.tecla(v,Qt.Key.Key_Z,Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(any(s['id']=='2' for s in e.M['steps']))
 
     def test_SACC04_lista_textual_estados_relaciones_y_foco(self):
         """REQ-EDT-13: estados y relaciones se leen sin depender del color; botones y paneles tienen nombre."""
+        from escritorio import estilo
         w,e=self.preparar(); n=w.navegacion
         w.diagrama.mostrar(e.M,{'situation':['1'],'virtual':['2'],'forces':[{'target':'g'}]})
         n.abrir_opciones(); QApplication.processEvents(); QTest.mouseClick(n.b_lista,Qt.MouseButton.LeftButton)
@@ -159,7 +161,26 @@ class NavegacionTeclado(BaseQt):
         for b in (n.anterior,n.siguiente,n.b_lista):
             self.assertTrue(b.accessibleName()); self.assertTrue(b.accessibleDescription())
         for panel in w._plegables.values(): self.assertTrue(panel.accessibleName())
-        self.assertIn('dashed',w.styleSheet()); self.assertTrue(n.lista.accessibleName())
+        hoja = w.styleSheet()
+        self.assertIn(f'QListWidget[tecl="true"]:focus, QTableWidget[tecl="true"]:focus, QTreeWidget[tecl="true"]:focus, QTextEdit:focus, QPlainTextEdit:focus {{ border:2px solid {estilo.FOCO}; outline:0;', hoja)
+        self.assertNotIn('dashed', hoja)
+        self.assertNotIn('QListWidget:focus {', hoja)
+        n.opciones.activateWindow()
+        QTest.mouseClick(n.lista.viewport(), Qt.MouseButton.LeftButton)
+        n.lista.setFocus(Qt.FocusReason.MouseFocusReason)
+        QApplication.processEvents()
+        self.assertFalse(bool(n.lista.property('tecl')))
+        img_raton = n.lista.grab().toImage()
+        borde_raton = {img_raton.pixelColor(x, n.lista.height() // 2).name() for x in range(4)}
+        self.assertNotIn(estilo.FOCO, borde_raton)
+        self.tecla(n.lista, Qt.Key.Key_Down)
+        self.assertTrue(bool(n.lista.property('tecl')))
+        img_tecl = n.lista.grab().toImage()
+        borde_tecl = {img_tecl.pixelColor(x, n.lista.height() // 2).name() for x in range(4)}
+        self.assertIn(estilo.FOCO, borde_tecl)
+        self.assertNotEqual(img_raton, img_tecl)
+        self.assertTrue(n.lista.accessibleName())
+        n.opciones.close()
 
     def test_SACC05_crear_editar_simular_y_guardar_sin_raton(self):
         """REQ-EDT-13, T-26a: creación enlazada, propiedades, validación al Play, Stop y guardar mediante teclado."""

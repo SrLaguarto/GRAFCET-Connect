@@ -1,0 +1,74 @@
+{
+  "fecha_utc": "2026-10-29T12:33:04.202924+00:00",
+  "servidor": "192.168.1.133:502",
+  "unidad": 1,
+  "asignacion_segun_captura": {
+    "holding_0": "Pick & Place 0 Y Set Point (V)",
+    "holding_1": "Pick & Place 0 Z Set Point (V)"
+  },
+  "alcance": "Modelo GRAFCET con dos salidas Enteras -> adaptador INT16 -> cliente de produccion -> Factory I/O real -> lectura de confirmacion. No GUI.",
+  "limites": "Solo valor positivo 1; no verifica negativos, limites, escala fisica, movimiento ni lectura de sensores reales. Input Registers sin etiquetas asignadas en captura.",
+  "input_registers_0_3": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "holding_antes_0_3": [
+    0,
+    0,
+    0,
+    0
+  ],
+  "valores_motor": {
+    "ConsignaY": "1",
+    "ConsignaZ": "1"
+  },
+  "valores_adaptador": {
+    "ConsignaY": 1,
+    "ConsignaZ": 1
+  },
+  "holding_leido_0_1": [
+    1,
+    1
+  ],
+  "escritura_confirmada": true,
+  "holding_restaurado_0_1": [
+    0,
+    0
+  ],
+  "restauracion_confirmada": true,
+  "observacion_sin_programa": {
+    "input_0": false,
+    "motor": null,
+    "salidas": [],
+    "conexion": "confirmada"
+  },
+  "sondeo_de_limites": {
+    "cantidades_segun_captura": {
+      "discrete": 16,
+      "coil": 16,
+      "input-register": 4,
+      "holding": 4
+    },
+    "direcciones_digitales_aceptadas": [
+      0,
+      15,
+      16,
+      255,
+      256,
+      65535
+    ],
+    "direcciones_registros_aceptadas": [
+      0,
+      3,
+      4,
+      63,
+      64,
+      65535
+    ],
+    "conclusion": "No permite inferir cantidades configuradas, asignacion de etiquetas ni formato por respuesta Modbus"
+  },
+  "escala_de_la_prueba_historica": 1,
+  "nota_politica_actual": "La prueba se realizó antes de P-IMP-59. La aplicación ahora usa escala fija 100 para señales numéricas; los valores históricos no prueban esa conversión física."
+}

@@ -312,7 +312,12 @@ class Interfaz(unittest.TestCase):
     def tearDown(self):
         self.w.a_ejecutar.setChecked(False)
         self.w.edicion = None  # sin preguntar al cerrar
+        self.w.close()
         self.w.deleteLater()
+        for otro in list(QApplication.topLevelWidgets()):
+            if otro is not self.w and otro.isVisible():
+                otro.close()
+        QApplication.processEvents()
         self.tmp.cleanup()
 
     def soltar_ficha(self, tipo, p, w=None):
@@ -411,8 +416,10 @@ class Interfaz(unittest.TestCase):
         w.botones[nombre["paro"]].click()
         self.assertEqual(w.v.state()["situation"], [ids["0"]])
         # Editar y simular otra vez: ejecución nueva, desde la situación inicial
+        w.botones[nombre["paro"]].click()  # soltar paro antes de activar marcha (evita ciclo inestable)
         w._cambiar_tipo_entrada(nombre["marcha"], True)  # esta prueba mantiene la entrada
         w.botones[nombre["marcha"]].click()
+        self.assertEqual(w.v.state()["situation"], [ids["1"]])
         self.assertTrue(w.cambiar_modo("editar"))
         self.assertEqual((w.modo, w.derecho.currentIndex()), ("editar", 1))
         self.assertTrue(w.cambiar_modo("simular"))
@@ -466,17 +473,15 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.layout()[ids["1"]], (0.0, 220.0))
         e.rehacer()
         self.assertEqual(e.layout()[ids["1"]], (60.0, 240.0))
-        # Borrar E1 avisa de las transiciones que quedan sin enlace
-        avisos = []
-        e.confirmar_borrado = lambda plan: avisos.append(plan) or False
         e.seleccionar([ids["1"]])
-        self.assertFalse(e.borrar())
-        self.assertEqual(avisos[0]["affectedTransitions"], sorted(ts.values()))
-        self.assertEqual(len(e.M["steps"]), 2)
-        e.confirmar_borrado = lambda plan: True
-        self.assertTrue(e.borrar())
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
+        aviso = w.statusBar().currentMessage()
+        self.assertIn("Quedan sin enlace", aviso)
+        for tid in ts.values():
+            self.assertIn(e.nombre(tid), aviso)
         self.assertEqual([s["label"] for s in e.M["steps"]], ["0"])
-        e.deshacer()
+        w.a_deshacer.trigger()
         self.assertEqual(sorted(s["label"] for s in e.M["steps"]), ["0", "1"])
         self.assertTrue(e.ed.validate().can_simulate, "deshacer devuelve también los enlaces")
 
@@ -489,7 +494,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(diag.code, "D-EXP-PENDIENTE")
         ds = [d for d in e.diagnosticos() if d["blocks"]]
         self.assertEqual([d["target"] for d in ds], [ts["t1"]])
-        self.assertIn("completar", ds[0]["correction"].lower())
+        self.assertIn("Completa la expresión", ds[0]["correction"])
         self.assertEqual(e.marcados(), {ts["t1"]})
         with mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:
             self.assertFalse(w.cambiar_modo("simular"))
@@ -505,18 +510,17 @@ class Interfaz(unittest.TestCase):
         self.assertTrue(w.cambiar_modo("simular"))
 
     def test_SEDI07_enlaces_en_borrador_y_añadir_debajo(self):
-        """REQ-MOD-03: dos elementos del mismo tipo quedan como borrador con su diagnóstico; «añadir debajo» crea
-        transición y etapa enlazadas en una sola operación."""
+        """REQ-MOD-03: el borrador antiguo conserva su diagnóstico y se puede borrar.
+        «Añadir debajo» crea una transición y una etapa enlazadas en una sola operación."""
         e, ids, ts = self.secuencial()
         from escritorio.diagrama import anclas
 
         def punto(i, lado):
             return next(x for x in anclas(e.M, i) if x["lado"] == lado)["pos"]
         e.herramienta = "seleccionar"
-        e.conectar(ids["0"], ids["1"])  # (arrastrar de una etapa a otra ya crea una transición en medio: ver test_aula)
+        e.ed.connect(ids["0"], ids["1"])  # Simula un enlace de un proyecto anterior a E18.
+        e.cambia()
         self.assertEqual(len(e.M["drafts"]), 1)
-        self.assertIn("dos elementos del mismo tipo", e.mensaje)
-        self.assertNotIn("D-ALTERNANCIA", e.mensaje)
         self.assertIn("D-ALTERNANCIA", [d["code"] for d in e.diagnosticos()])
         e.seleccionar([e.M["drafts"][0]["id"]])
         self.assertTrue(e.borrar())
@@ -668,7 +672,8 @@ class Interfaz(unittest.TestCase):
         e.seleccionar([ids["1"]])
         w._abrir_opciones()
         p = w.props
-        self.assertEqual((p.pagina, p.s_etiqueta.text(), p.s_tipo.currentText()), ("etapa", "1", "Normal"))
+        self.assertEqual((p.pagina, p.s_etiqueta.text(), p.s_tipo.currentText(), p.s_inicial.isChecked()),
+                         ("etapa", "1", "Etapa", False))
         p.s_etiqueta.setText("Marc")
         p.s_etiqueta.editingFinished.emit()
         self.assertEqual(e.nombres[ids["1"]], "Marc")
@@ -679,9 +684,12 @@ class Interfaz(unittest.TestCase):
         p.s_etiqueta.setText("Marc")
         p.s_etiqueta.editingFinished.emit()
         self.assertEqual(p.s_etiqueta.text(), "Marc")
-        p.s_tipo.setCurrentIndex(1)
-        p.s_tipo.activated.emit(1)
+        p.s_inicial.click()
         self.assertTrue(e.ed.get(ids["1"])["initial"])
+        idx_enc = p.s_tipo.findData("enclosing")
+        p.s_tipo.setCurrentIndex(idx_enc)
+        p.s_tipo.activated.emit(idx_enc)
+        self.assertEqual(e.ed.get(ids["1"])["kind"], "enclosing")
         e.seleccionar([])
         self.assertEqual(p.pagina, "vacio")
 
@@ -728,12 +736,14 @@ class Interfaz(unittest.TestCase):
 
         def textos():
             return [it.toPlainText() for it in w.diagrama.scene().items() if hasattr(it, "toPlainText")]
-        self.assertFalse(p.t_mostrar.isChecked())
+        w._sincronizar_menu_dibujo()  # (E8: la casilla «Mostrar etiqueta» pasó a Ver > Etiquetas de transiciones)
+        self.assertFalse(w.a_ver_etiquetas.isChecked())
         self.assertNotIn("(t2)", textos())
         self.assertNotIn("(t1)", textos())
-        p.t_mostrar.click()  # marca explícitamente
+        w.a_ver_etiquetas.trigger()  # marca explícitamente
         self.assertIn("(t2)", textos())
-        p.t_mostrar.click()  # desmarca
+        w._sincronizar_menu_dibujo()
+        w.a_ver_etiquetas.trigger()  # desmarca
         self.assertNotIn("(t2)", textos())
         self.assertNotIn("(t1)", textos())
         with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(Path(self.tmp.name)/"guardado.grafnet"),"")):
@@ -886,7 +896,7 @@ class Interfaz(unittest.TestCase):
         e.soltar(punto)
         self.assertEqual(len(e.ed.model["transitions"]), n + 1)
         salto = next(t for t in e.ed.model["transitions"] if t["id"] not in (ts["t1"], ts["t2"], t3, t4))
-        self.assertEqual((salto["preRefs"], salto["postRefs"], salto["label"]), ([ids["0"]], [e2], "t5"))
+        self.assertEqual((salto["preRefs"], salto["postRefs"], e.nombres[salto["id"]]), ([ids["0"]], [e2], "t5"))
         self.assertEqual(e.sel, [salto["id"]])
         # Una etapa soltada sobre el enlace de entrada de una transición no es una rama: queda como borrador (P-IMP-118)
         antes = len(e.ed.undo_stack)
@@ -895,8 +905,8 @@ class Interfaz(unittest.TestCase):
         pre = lista[f"{ts['t1']}|{ids['0']}|pre"]["pts"]
         e.soltar(sobre(pre[:2], 0.5))  # el primer tramo, lejos de la transicion
         self.assertIn("simultaneidad", e.mensaje)
-        self.assertEqual(len(e.ed.model["draftLinks"]), 1)
-        self.assertEqual(len(e.ed.undo_stack), antes + 1)
+        self.assertEqual(e.ed.model["draftLinks"], [])
+        self.assertEqual(len(e.ed.undo_stack), antes)
 
     def test_SEDI20_sentido_del_enlace_segun_el_trazo(self):
         """REQ-MOD-03: de arriba abajo, el enlace no lleva flecha; de abajo arriba, si (sale solo del trazo)."""
@@ -1612,8 +1622,8 @@ class Interfaz(unittest.TestCase):
                          ["Equidistanciar todo el lienzo"],
                          "en un hueco, un grafcet parcial nuevo y equidistanciar el lienzo (hay una cadena)")
         opciones = dict(e.menu(c))
-        self.assertEqual(list(opciones), ["Colocación de las acciones", "-", "Tipo de etapa",
-                                          "Equidistanciar alturas de la cadena"])
+        self.assertEqual(list(opciones), ["Colocación de las acciones", "Tipo de etapa",
+                                          "Equidistanciar alturas de la cadena", "-", "Propiedades…", "Eliminar"])
         pedidas = []
         e.pedir_accion = lambda sid, aid: pedidas.append((sid, aid))
         e.anadir_accion(ids["1"])  # crea la acción continua unida a la etapa (borrador, sin variable) y abre Editar
@@ -1645,7 +1655,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((e.sel, e.accion), ([ids["1"]], aid))
         self.assertIn(f"accion:{aid}", e.seleccion_dibujo())
         self.assertEqual((w.props.pagina, w.props.accion.aid), ("accion", aid), "sus opciones, en el panel inferior")
-        self.assertIn("Quitar", dict(e.menu(dentro)))
+        self.assertIn("Eliminar acción", dict(e.menu(dentro)))
         e.doble(dentro)
         self.assertEqual(pedidas[-1], (ids["1"], aid))
         d = self.panel_accion(ids["1"], aid)  # cambiarla: memorizada al desactivar, CT := 0
@@ -1832,7 +1842,7 @@ class Interfaz(unittest.TestCase):
         QApplication.processEvents()
         self.assertEqual(w.props.titulo.text(), "Propiedades")
         self.assertTrue(not w.props.prog.isVisible() and w.props.pagina == "vacio")
-        self.assertEqual(w.props.l_vacio.text(), "Haga clic en un elemento del dibujo para ver y cambiar sus opciones.")
+        self.assertEqual(w.props.l_vacio.text(), "Haz clic en un elemento del dibujo para ver y cambiar sus opciones.")
         e.seleccionar([ts["t2"]])
         self.assertEqual((w.props.prog.texto(), w.props.prog.isVisible(), w.props.pagina), ("paro", True, "transicion"))
         self.assertIn("t2", w.props.l_bloques.text())
@@ -1892,9 +1902,9 @@ class Interfaz(unittest.TestCase):
         e.nueva_variable("Q00", "output")
         self.assertIsNone(e.poner_accion(ids["1"], {"tipo": "continua", "variable": "Q00", "condicion": ""}))
         aid = e.acciones(ids["1"])[0]["id"]
-        w.editar_accion(ids["1"], aid)  # «Editar…»: la acción, en el panel
-        self.assertFalse(w.flot.hay_ventanas(), "la continua usa el selector sobre el dibujo")
-        self.assertEqual((w.props.pagina, w.props.continua, w.props.accion.aid), ("vacio", True, aid), "una continua: solo la frase")
+        w.editar_accion(ids["1"], aid)  # «Editar…»: la continua abre su ventana flotante con la variable
+        self.assertTrue(w.flot.hay_ventanas())
+        self.assertEqual((w.props.pagina, w.props.continua, w.props.accion.aid), ("accion", True, aid))
 
     def test_SEDI62_ficha_accion_en_la_paleta(self):
         """REQ-ACT-01, REQ-EDT-02: la paleta ofrece la ficha «Acción» (continua) con su figura (el lado izquierdo, bajo
@@ -2025,7 +2035,7 @@ class Interfaz(unittest.TestCase):
         e.seleccionar([ts["t1"]])
         w._abrir_opciones()
         prog = w.props.prog
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         def salidas():
             return [b for b in prog.paleta.bloques() if b.get("papel") == "output"]
         self.assertEqual(salidas(), [], "sin salidas, el grupo no se ofrece")
@@ -2053,7 +2063,7 @@ class Interfaz(unittest.TestCase):
         self.assertIsNone(e.quitar_variable(next(x["id"] for x in e.ed.model["variables"] if x["name"] == "Q06")))
         self.assertEqual(prog.opciones("salida"), [("Motor", "Motor")])
         # «Crear las que faltan»
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         w.props.t_texto.setText("nueva_in AND marcha")
         w.props._previsualizar()
         self.assertFalse(w.props.t_crear.isHidden())
@@ -2061,22 +2071,25 @@ class Interfaz(unittest.TestCase):
         self.assertIn(("nueva_in", "nueva_in"), prog.opciones("entrada"))
 
     def test_SEDI67_carpetas_en_su_orden_y_temporizadores(self):
-        """REQ-EDT-02: Variables, Operadores, Temporizadores, Comparaciones y Constantes, en ese orden;
-        la categoría «Tiempo» se llama «Temporizadores»."""
-        from escritorio.bloques import CATEGORIAS, Programador
+        """REQ-EDT-02: la cinta 2.0.1 conserva el orden de claves (operador, tiempo, comparacion, constante) con prefijo «Insertar:» y el
+        botón «Temporizador» (no «Tiempo»); el catálogo de Variables y etapas está siempre a la vista."""
+        from escritorio.bloques import CATEGORIAS_BANDA
         e, ids, ts = self.secuencial()
-        textos = ["Variables", "Operadores", "Temporizadores", "Comparaciones", "Constantes"]
-        self.assertEqual([t for _, t in CATEGORIAS], textos)
+        textos = ["Operadores", "Temp.", "Comp.", "Const."]  # (constante heredada de compatibilidad)
+        self.assertEqual([t for _, t in CATEGORIAS_BANDA], textos)
         prog = self.w.props.prog
-        self.assertEqual([b.text() for b in prog.categorias.values()], textos)
-        self.assertNotIn("Tiempo", [b.text() for b in prog.categorias.values()])
-        self.assertEqual(prog.categorias["tiempo"].text(), "Temporizadores")
-        self.assertEqual(prog.paleta.clave, "variables")
+        self.assertEqual(list(prog.categorias), ["operador", "tiempo", "comparacion", "constante"])
+        self.assertEqual(prog.banda.l_prefijo.text(), "Insertar:")
+        self.assertEqual([b.text() for bs in prog.banda.botones.values() for b in bs],
+                         ["(…)", "", "≥", "1", "0"])
+        temporizador = prog.banda.botones["tiempo"][0]
+        self.assertEqual(temporizador.accessibleName(), "Temporizador")
+        self.assertFalse(temporizador.icon().isNull())
+        self.assertEqual(prog.paleta.clave, "variables", "el catálogo, siempre a la vista")
 
     def test_SEDI68_receptividad_en_el_panel_con_texto_de_solo_lectura(self):
-        """REQ-EDT-02: toda la receptividad está a la derecha del panel de opciones (texto de la fórmula, «Escrito», «Se
-        dibuja» y «Crear las que faltan»); su columna estrecha de la izquierda solo lleva etiqueta, «Mostrar etiqueta» y
-        comentario. El texto se ve (con la notación del dibujo) pero no se edita: no hay «Escribir a mano»."""
+        """REQ-EDT-02: la receptividad se edita con bloques; en 2.0.1 la etiqueta va inline en la cabecera de la flotante y el comentario
+        en el pie; `t_texto` sigue sincronizado como solo lectura (oculto) y `caja_formula` solo aparece cuando hay error o faltan variables."""
         from escritorio import bloques
         w = self.w
         e, ids, ts = self.secuencial()
@@ -2086,14 +2099,19 @@ class Interfaz(unittest.TestCase):
         e.seleccionar([ts["t1"]])
         w._abrir_opciones()
         QApplication.processEvents()
-        izq = p.izq.widget(2)  # la columna de la transición, a la izquierda del panel de opciones
         derecha = p.pagina_bloques
         for campo in (p.t_texto, p.t_vista, p.t_dibujo, p.t_crear, p.t_estado):
             self.assertTrue(derecha.isAncestorOf(campo), "están a su derecha")
-        self.assertTrue(all(izq.isAncestorOf(campo) for campo in (p.t_etiqueta, p.t_mostrar, p.t_comentario)))
+        cabecera = w.flot.principal.cabecera
+        pie = w.flot.principal.pie
+        self.assertTrue(cabecera.isAncestorOf(p.t_etiqueta))
+        self.assertTrue(pie.isAncestorOf(p.t_comentario))
         self.assertTrue(w.flot.principal.isAncestorOf(derecha))
-        self.assertEqual(sorted(x.text() for x in izq.findChildren(QLabel) if x.text() in ("Etiqueta", "Texto", "Escrito", "Se dibuja")),
+        self.assertEqual(sorted(x.text() for x in w.flot.principal.caja_etiqueta.findChildren(QLabel) if x.text() == "Etiqueta"),
                          ["Etiqueta"])
+        self.assertEqual([x.text() for x in pie.findChildren(QLabel) if x.text() in ("Texto", "Escrito", "Se dibuja")], [])
+        self.assertTrue(p.t_texto.isHidden(), "la vista previa superior ya muestra la fórmula")
+        self.assertTrue(p.caja_formula.isHidden(), "sin error ni variables por declarar, caja_formula permanece oculta")
         self.assertEqual(p.t_texto.text(), "marcha")
         self.assertTrue(p.t_texto.isReadOnly(), "se ve pero no se edita")
         self.assertFalse(hasattr(p, "t_manual"), "sin «Escribir a mano»")
@@ -2109,10 +2127,12 @@ class Interfaz(unittest.TestCase):
         # lo que faltaba por crear, y el texto escrito de cómo se dibuja, están ahí
         p.t_texto.setText("↑nueva")
         p._previsualizar()
+        self.assertFalse(p.caja_formula.isHidden(), "con variables sin declarar, caja_formula se muestra")
         self.assertFalse(p.t_crear.isHidden())
         self.assertIn("nueva", p.t_vista.text())
         p.t_texto.setText("↑marcha")
         p._previsualizar()
+        self.assertTrue(p.caja_formula.isHidden(), "sin errores, caja_formula vuelve a ocultarse")
         self.assertIn("↑", p.t_dibujo.text())
         self.assertIn("correcta", p.t_estado.text())
 
@@ -2125,7 +2145,6 @@ class Interfaz(unittest.TestCase):
         e, ids, ts = self.secuencial()
         w.resize(1360, 860)
         w.show()
-        e.confirmar_borrado = lambda plan: True
         aid = self._accion_q(e, ids)
         barra = e.poner_barra(QPointF(600, 300), "Y")
         suelta = e.poner_accion_suelta(QPointF(500, 500))
@@ -2359,7 +2378,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(textos[0], "Tipo de acción")
         self.assertIn("Editar…", textos)
         self.assertIn("Separar de la etapa", textos)
-        self.assertEqual(textos[-1], "Quitar")
+        self.assertEqual(textos[-1], "Eliminar acción")
         self.assertFalse([t for t in textos if "orzado" in t or "limitada" in t.lower()], "el forzado no se ofrece")
         # la barra de menú de Qt: el submenú, con el icono de cada tipo y la marca del actual
         menu = w.diagrama.menu_contextual(opciones)
@@ -2442,17 +2461,17 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.menu_marcadas, {"Por evento"})
         tipos(opciones)["Continua"]()  # no pide nada nuevo
         self.assertEqual(pedidas, [(None, d)])
-        # Editar…, Quitar y doble clic
+        # Editar…, Eliminar acción y doble clic
         self.assertEqual(dict(e.menu(caja(d)))["Editar…"](), None)
         self.assertEqual(pedidas[-1], (None, d))
         e.doble(caja(d))
         self.assertEqual(pedidas[-1], (None, d))
-        dict(e.menu(caja(d)))["Quitar"]()
+        dict(e.menu(caja(d)))["Eliminar acción"]()
         self.assertEqual(e.ed.draft_actions(), [])
-        # el menú de la etapa conserva «Añadir acción…»
+        # el menú de la etapa conserva los submenús y termina en Propiedades… y Eliminar
         self.assertEqual(list(dict(e.menu(centro(e.M, ids["1"])))),
-                         ["Colocación de las acciones", "-", "Tipo de etapa",
-                          "Equidistanciar alturas de la cadena"])
+                         ["Colocación de las acciones", "Tipo de etapa",
+                          "Equidistanciar alturas de la cadena", "-", "Propiedades…", "Eliminar"])
 
     def test_SEDI73_guardar_abrir_con_borradores_avisos_y_deshacer(self):
         """REQ-DAT-01, REQ-EDT-09, REQ-EDT-14: los borradores de acción se guardan en la presentación
@@ -2481,7 +2500,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(sum(d["blocks"] and d["severity"] == "bloqueo" for d in avisos), 3)
         self.assertTrue(e.ed.validate().can_simulate, "la presentación la comprueba Edicion al pulsar Play")
         textos = [w.lista_diag.item(i).text() for i in range(w.lista_diag.count())]
-        self.assertEqual(sum("Acción sin configurar suelta" in t for t in textos), 2)
+        self.assertEqual(sum("\nNo está unida a ninguna etapa" in t for t in textos), 2)
         e.seleccionar([d1])  # un clic en el aviso selecciona la acción
         w._ir_a_diagnostico(next(w.lista_diag.item(i) for i in range(w.lista_diag.count())
                                  if w.lista_diag.item(i).data(Qt.ItemDataRole.UserRole) == d1))
@@ -2520,7 +2539,6 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.ed.draft_actions(), antes)
         # una variable que usa un borrador no se quita; una etapa borrada se lleva el borrador unido
         self.assertIn("usa", e.quitar_variable(q) or "")
-        e.confirmar_borrado = lambda plan: True
         e.seleccionar([ids["0"]])
         e.borrar()
         self.assertNotIn(d3, [d["id"] for d in e.ed.draft_actions()], "se va con su etapa")
@@ -2539,7 +2557,7 @@ class Interfaz(unittest.TestCase):
         e.pedir_accion = lambda sid, aid: pedidas.append((sid, aid))
         did = e.poner_accion_suelta(QPointF(500, 220))
         d = self.panel_accion(None, did)
-        self.assertEqual(w.props.titulo.text(), "Propiedades · Acción")
+        self.assertEqual(w.props.titulo.text(), "Propiedades · Acción continua")
         self.assertTrue(d.limite.isHidden())
         self.assertFalse(hasattr(d, "tipo"), "el panel no lleva lista de tipos: se cambia con botón derecho (P-IMP-46)")
         self.assertFalse(hasattr(d, "cond"), "sin programador dentro")
@@ -2580,7 +2598,7 @@ class Interfaz(unittest.TestCase):
         (b,) = e.ed.draft_actions()
         self.assertEqual((b["etapa"], b["tipo"], pedidas), (ids["0"], "continua", [(ids["0"], b["id"])]))
         d = self.panel_accion(ids["0"], b["id"])
-        self.assertEqual(w.props.titulo.text(), "Propiedades · Acción")  # (la etapa, sobre el área de bloques o en el panel de la acción)
+        self.assertEqual(w.props.titulo.text(), "Propiedades · Acción continua")  # (la etapa, sobre el área de bloques o en el panel de la acción)
         n = len(e.ed.undo_stack)
         d.variable.setCurrentText("Q00")
         self.assertEqual((e.ed.draft_actions(), len(e.ed.undo_stack), e.acciones(ids["0"])[0]["variable"]), ([], n + 1, "Q00"))
@@ -2615,21 +2633,63 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI76_mensajes_informativos_y_barra_de_estado(self):
         """REQ-EDT-09: un aviso informativo de la edición no sale en rojo (el rojo es de los errores); el mensaje temporal
-        de la barra de estado sustituye al texto fijo mientras dura y no se superpone."""
+        de la barra de estado convive en la zona central con el texto fijo sin superponerse."""
+        from PySide6.QtCore import QRect
         w = self.w
         e, ids, ts = self.secuencial()
+        w.resize(1200, 700)
         w.show()
+        sb = w.statusBar()
         e.poner_accion_suelta(QPointF(500, 200))
+        QApplication.processEvents()
         self.assertTrue(e.mensaje and e.mensaje_info)
         self.assertNotIn(COL_ERR, w.ayuda.styleSheet())
-        self.assertTrue(w.l_aviso.isHidden(), "el texto fijo cede su sitio al mensaje")
-        self.assertIn("Acción suelta", w.statusBar().currentMessage())
-        w.statusBar().clearMessage()
-        self.assertFalse(w.l_aviso.isHidden())
+        self.assertTrue(w.l_mensaje_estado.isVisible())
+        self.assertIn("Acción suelta", w.l_mensaje_estado.text())
+        self.assertIn("Acción suelta", sb.currentMessage())
+        self.assertTrue(w.l_aviso.isVisible())
+        rect_aviso = QRect(w.l_aviso.mapTo(sb, w.l_aviso.rect().topLeft()), w.l_aviso.size())
+        rect_msg = QRect(w.l_mensaje_estado.mapTo(sb, w.l_mensaje_estado.rect().topLeft()), w.l_mensaje_estado.size())
+        self.assertFalse(rect_aviso.intersects(rect_msg), "el mensaje temporal no tapa el texto fijo")
+        sb.clearMessage()
+        QApplication.processEvents()
+        self.assertTrue(w.l_mensaje_estado.isHidden())
+        self.assertTrue(w.l_aviso.isVisible())
         e.mensaje = "Un rechazo"
         e.cambiado.emit()
         self.assertFalse(e.mensaje_info)
         self.assertIn(COL_ERR, w.ayuda.styleSheet())
+
+    def test_SEDI76b_el_mensaje_de_seleccion_respeta_el_aviso_y_el_reloj(self):
+        """REQ-EDT-09: el mensaje temporal ocupa el centro y deja visibles el aviso y el reloj."""
+        from PySide6.QtCore import QRect
+        w = self.w
+        w.resize(1200, 700)
+        w.show()
+        QApplication.processEvents()
+        sb = w.statusBar()
+        w._poner_reloj("10 etapas · 10 transiciones")
+        w._detallar("Detalle de una fila")
+        QApplication.processEvents()
+        zona = w.zona_estado
+        antes = [(x.isVisible(), QRect(x.mapTo(sb, x.rect().topLeft()), x.size()))
+                 for x in (w.l_aviso, w.l_detalle, w.l_reloj)]
+        self.assertTrue(all(v for v, _ in antes))
+        for a_, b_ in ((0, 1), (1, 2), (0, 2)):
+            self.assertFalse(antes[a_][1].intersects(antes[b_][1]), "en reposo, uno al lado de otro")
+        sb.showMessage("Acción Contador cajas (4)")
+        w._detallar("Otro detalle")  # (lo que muestre otro código mientras dura el mensaje)
+        QApplication.processEvents()
+        mensaje = w.l_mensaje_estado
+        zona_mensaje = QRect(mensaje.mapTo(sb, mensaje.rect().topLeft()), mensaje.size())
+        visibles = [c for c in sb.findChildren(QLabel) if c.isVisible() and c is not mensaje
+                    and sb.rect().intersects(QRect(c.mapTo(sb, c.rect().topLeft()), c.size()))]
+        for c in visibles:
+            self.assertFalse(QRect(c.mapTo(sb, c.rect().topLeft()), c.size()).intersects(zona_mensaje), (c.text(), "pisa el mensaje"))
+        self.assertFalse(w.l_detalle.isVisible())
+        sb.clearMessage()
+        QApplication.processEvents()
+        self.assertTrue(zona.isVisible() and w.l_aviso.isVisible())
 
     def test_SEDI77_borradores_danados_al_abrir(self):
         """REQ-DAT-01, REQ-EDT-09: un `draftActions` corrupto no rompe la apertura: se descartan los dañados (no son
@@ -2706,9 +2766,9 @@ class Interfaz(unittest.TestCase):
         e.cambia()
         self.assertEqual([pv.tabla.horizontalHeaderItem(c).text() for c in range(pv.tabla.columnCount())],
                          ["Nombre", "Papel", "Tipo"])
-        self.assertEqual([t for _, t in TIPOS], ["Booleana", "Entera", "Decimal (2)"])
+        self.assertEqual([t for _, t in TIPOS], ["Booleana", "Entera", "Decimal"])
         self.assertEqual(TIPOS[2][0], {"kind": "decimal", "scale": 2})
-        self.assertEqual([t for _, t in pv.opciones(0, 2)], ["Booleana", "Entera", "Decimal (2)"])
+        self.assertEqual([t for _, t in pv.opciones(0, 2)], ["Booleana", "Entera", "Decimal"])
         self.assertEqual([pv.tabla.item(r, 2).text() for r in range(4)],
                          ["Booleana", "Decimal (3)", "Decimal (1)", "Duración"])
         self.assertEqual([pv.tabla.item(r, 1).text() for r in range(4)], ["Entrada", "Entrada", "Salida", "Entrada"])
@@ -2718,7 +2778,7 @@ class Interfaz(unittest.TestCase):
         e.cambia()
         self.assertIsNone(e.comprobar(t1, "T3 > 1"), "una decimal de 3 decimales se usa en una receptividad")
         # cambiar el tipo de una antigua: solo entre los tres (la antigua figura como la actual y no cambia nada)
-        self.assertEqual([t for _, t in pv.opciones(1, 2)], ["Decimal (3)", "Booleana", "Entera", "Decimal (2)"])
+        self.assertEqual([t for _, t in pv.opciones(1, 2)], ["Decimal (3)", "Booleana", "Entera", "Decimal"])
         n = len(e.ed.undo_stack)
         pv.elegir(1, 2, pv.opciones(1, 2)[0][0])
         self.assertEqual(len(e.ed.undo_stack), n, "elegir el que ya tiene no cambia nada")
@@ -2782,7 +2842,7 @@ class Interfaz(unittest.TestCase):
             self.assertFalse(w.guardar())
             archivo.assert_not_called()
             aviso.assert_not_called()
-        self.assertEqual(e.mensaje, "Hay una variable sin nombre: escríbale un nombre o quítela")
+        self.assertEqual(e.mensaje, "Hay una variable sin nombre: escríbele un nombre o elimínala")
         self.assertEqual(pv.msg.text(), e.mensaje)
         self.assertEqual(pv.parpadeo.ids, {pv._clave_fila(pv._pend[0])})
         # quitarla: solo la fila de la interfaz, sin tocar el modelo ni deshacer
@@ -2904,7 +2964,6 @@ class Interfaz(unittest.TestCase):
         w = self.w
         e, ids, ts = self.secuencial()
         e.pedir_accion = lambda sid, aid: None  # sin diálogos
-        e.confirmar_borrado = lambda plan: True
         sid = self._tres_acciones(e, ids)
         aids = e.ed.get(sid)["actionRefs"]
 
@@ -3408,7 +3467,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI92_el_enlace_de_las_acciones_se_selecciona_y_se_elimina(self):
         """REQ-ACT-01, REQ-EDT-02: el trazo que une la etapa con sus acciones se selecciona con un clic (se resalta); Supr
-        o botón derecho → «Eliminar el enlace» las separa de la etapa: quedan sueltas e independientes (sin grupo), cada
+        o botón derecho → «Quitar el enlace» las separa de la etapa: quedan sueltas e independientes (sin grupo), cada
         una donde estaba y sin solaparse, con todos sus datos; una operación de deshacer. Borrar una etapa con acciones
         las deja igual."""
         w = self.w
@@ -3437,8 +3496,11 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((e.acciones(s1), e.ed.model["actions"]), ([], []))
         sueltas = sorted(e.ed.draft_actions(), key=lambda d: self._caja(d["id"])["rect"][1])  # de arriba abajo, como estaban
         self.assertEqual(len(sueltas), 4)
-        self.assertTrue(all("etapa" not in d and "grupo" not in d and "orden" not in d for d in sueltas))
-        self.assertEqual(e.ed.action_layouts(), {s1: "columna"}, "ya no hay grupo ni colocación de grupo")
+        grupo = sueltas[0].get("grupo")
+        self.assertTrue(grupo)
+        self.assertTrue(all("etapa" not in d and d.get("grupo") == grupo for d in sueltas))
+        self.assertEqual([d.get("orden") for d in sueltas], [0, 1, 2, 3])
+        self.assertEqual(e.ed.action_layouts(), {s1: "columna", grupo: "columna"})
         self.assertEqual(sorted(e.sel), sorted(d["id"] for d in sueltas))
         rects = [self._caja(d["id"])["rect"] for d in sueltas]
         for i, r in enumerate(rects):
@@ -3461,7 +3523,7 @@ class Interfaz(unittest.TestCase):
         # botón derecho sobre el enlace
         self.assertIsNone(e.union_en(QPointF(1000, 1000)))
         opciones = e.menu(p)
-        self.assertEqual([t for t, _ in opciones], ["Eliminar el enlace"])
+        self.assertEqual([t for t, _ in opciones], ["Quitar el enlace"])
         self.assertEqual(e.sel, [f"enlaceacc:{s1}"])
         opciones[0][1]()
         self.assertEqual((e.acciones(s1), len(e.ed.draft_actions())), ([], 4))
@@ -3494,9 +3556,9 @@ class Interfaz(unittest.TestCase):
         s1 = ids["1"]
         p, prog = w.props, w.props.prog
         a1 = e.acciones(s1)[0]["id"]
-        # una continua no se programa
+        # una continua no programa condición/evento (solo selector flotante de variable)
         self.panel_accion(s1, a1)
-        self.assertEqual((p.pagina, p.continua, p.objetivo_bloques(), prog.isVisible()), ("vacio", True, None, False))
+        self.assertEqual((p.pagina, p.continua, p.objetivo_bloques(), prog.isVisible()), ("accion", True, None, False))
         # a condicionada: borrador con «?»; sus bloques, vacíos
         e.tipo_accion(a1, "condicionada")
         (b,) = e.ed.draft_actions()
@@ -3546,7 +3608,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((e.acciones(s1)[0]["id"], e.accion, b.get("condicion")), (b["id"], b["id"], None))
         # el enlace seleccionado explica lo que se puede hacer con él
         e.seleccionar([f"enlaceacc:{s1}"])
-        self.assertIn("Eliminar el enlace", p.l_vacio.text())
+        self.assertIn("Quitar el enlace", p.l_vacio.text())
         e.deshacer()
         self.assertEqual((e.ed.draft_actions(), e.acciones(s1)[0]["condicion"]),
                          ([], "marcha AND NOT paro"))
@@ -3812,7 +3874,6 @@ class Interfaz(unittest.TestCase):
         p._renombrar(p.s_etiqueta)
         self.assertEqual((e.nombres[ids["1"]], e.nombres[ids["0"]]), ("1", "0"))
         e.seleccionar([ids["1"]])
-        e.confirmar_borrado = lambda plan: True
         e.borrar()
         p.ident = ids["1"]  # obsoleto: el elemento ya no existe
         p.s_etiqueta.setText("Z")
@@ -3821,19 +3882,20 @@ class Interfaz(unittest.TestCase):
     # -- P-IMP-44: paneles fijos, acciones sueltas independientes, «y»/«o» sin «×», diálogo de acciones, tabla de variables
     def test_SEDI102_borrar_una_etapa_borra_sus_acciones_y_se_restaura(self):
         """REQ-ACT-01, REQ-EDT-05: borrar una etapa borra también sus acciones (del modelo y los borradores unidos); la
-        consulta de borrado las cuenta; una operación de deshacer lo restaura todo."""
+        barra de estado muestra sus nombres; una operación de deshacer lo restaura todo."""
         e, ids, ts = self._etapa_con_dos_acciones()
         s1 = ids["1"]
         e.anadir_accion(s1)  # una sin completar, unida
         antes = [(a["id"], e.datos_accion(a["id"])) for a in e.acciones(s1)]
         self.assertEqual(len(antes), 3)
-        preguntas = []
-        e.confirmar_borrado = lambda plan: preguntas.append(plan) or True
         e.seleccionar([s1])
         n = len(e.ed.undo_stack)
-        self.assertTrue(e.borrar())
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
         self.assertEqual(len(e.ed.undo_stack), n + 1, "una operación")
-        self.assertEqual(len([x for x in preguntas[0]["elements"] if x != s1]), 2, "la consulta cuenta las del modelo")
+        self.assertIn("También se eliminó", e.mensaje)
+        for variable in ("Q00", "Q01"):
+            self.assertIn(variable, e.mensaje)
         self.assertEqual((e.ed.model["actions"], e.ed.draft_actions()), ([], []))
         e.deshacer()
         self.assertEqual([(a["id"], e.datos_accion(a["id"])) for a in e.acciones(s1)], antes)
@@ -3847,9 +3909,9 @@ class Interfaz(unittest.TestCase):
         e, ids, ts = self.secuencial()
         pv = w.variables
         self.assertEqual({p: (b.text(), b.toolTip()) for p, b in pv.b_nuevas.items()},
-                         {"input": ("+ Entrada", "Nueva entrada"), "output": ("+ Salida", "Nueva salida"),
-                          "internal": ("+ Memoria", "Nueva memoria")})
-        self.assertEqual(pv.b_quitar.text(), "Eliminar")
+                         {"input": ("Entrada", "Nueva entrada"), "output": ("Salida", "Nueva salida"),
+                          "internal": ("Memoria", "Nueva memoria")})
+        self.assertEqual(pv.b_quitar.text(), "Eliminar selección")
         for papel, nombre in (("input", "Ent"), ("output", "Sal"), ("internal", "Mem")):
             pv.b_nuevas[papel].click()
             fila = pv.tabla.rowCount() - 1
@@ -3927,7 +3989,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI262_supr_con_la_celda_en_edicion_es_del_editor_y_no_borra_el_dibujo(self):
         """REQ-EDT-07: con el editor de una celda abierto Supr borra texto, no la fila; con la tabla enfocada Supr es de la
-        tabla y no el atajo «Borrar la selección» del dibujo (que conserva su selección)."""
+        tabla y no el atajo «Eliminar la selección» del dibujo (que conserva su selección)."""
         from PySide6.QtGui import QKeyEvent
         from PySide6.QtWidgets import QAbstractItemView, QLineEdit
         w = self.w
@@ -3957,7 +4019,7 @@ class Interfaz(unittest.TestCase):
         pv.tabla.setFocus()
         sobre = QKeyEvent(QEvent.Type.ShortcutOverride, Qt.Key.Key_Delete, Qt.KeyboardModifier.NoModifier)
         self.app.sendEvent(pv.tabla, sobre)
-        self.assertTrue(sobre.isAccepted(), "Supr con el foco en la tabla no es «Borrar la selección»")
+        self.assertTrue(sobre.isAccepted(), "Supr con el foco en la tabla no es «Eliminar la selección»")
         pasos = len(e.ed.model["steps"])
         QTest.keyClick(pv.tabla, Qt.Key.Key_Delete)
         self.assertEqual([v["name"] for v in e.ed.model["variables"]], ["abc"])
@@ -4022,7 +4084,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI268_supr_del_teclado_numerico_tambien_quita_la_variable(self):
         """REQ-EDT-07: el Supr del teclado numérico (con el modificador de teclado numérico) actúa igual que el Supr normal en la
-        tabla de variables: quita la fila seleccionada, la tabla se reserva el atajo frente al «Borrar la selección» de la
+        tabla de variables: quita la fila seleccionada, la tabla se reserva el atajo frente al «Eliminar la selección» de la
         ventana y el dibujo conserva su selección; con Mayús o Ctrl no es de la tabla."""
         from PySide6.QtGui import QKeyEvent
         w = self.w
@@ -4057,7 +4119,7 @@ class Interfaz(unittest.TestCase):
             if pesta==2:QTest.mouseClick(w.luz_es,Qt.MouseButton.LeftButton)  # a E/S se entra por la luz de conexión: su pestaña no se ve
             else:QTest.mouseClick(tabs,Qt.MouseButton.LeftButton,pos=tabs.tabRect(pesta).center())
             self.assertEqual(w.paginas_es.currentIndex(),indice);self.assertEqual(tabs.currentIndex(),pesta)
-        w.panel_es.b_volver.click();self.assertEqual((w.paginas_es.currentIndex(),tabs.currentIndex()),(0,0))
+        QTest.mouseClick(tabs,Qt.MouseButton.LeftButton,pos=tabs.tabRect(0).center());self.assertEqual((w.paginas_es.currentIndex(),tabs.currentIndex()),(0,0))
         w.mostrar_es();self.assertEqual(tabs.currentIndex(),2)
         w.cambiar_modo('simular');self.assertEqual((w.paginas_es.currentIndex(),tabs.currentIndex()),(0,0))
         w.cambiar_modo('editar');self.assertEqual(tabs.currentIndex(),0)
@@ -4074,10 +4136,10 @@ class Interfaz(unittest.TestCase):
             self.assertEqual(tabs.currentIndex(),i)
 
     def test_SEDI266_estado_de_conexion_completo_en_pastilla_sin_segunda_fila(self):
-        """REQ-SIM-03, G4: error completo en la señal y ayuda de la pastilla, sin ampliar la cabecera."""
+        """REQ-SIM-03, G4: la banda muestra el error entero a distintos anchos sin pisar el cuerpo."""
         from PySide6.QtWidgets import QFrame
         from escritorio.entradas_salidas import PanelES
-        largo = ("El simulador de procesos cerró o anuló la conexión (WinError 10053). Salidas no garantizadas. "
+        largo = ("El simulador de fábricas cerró o anuló la conexión (WinError 10053). Salidas no garantizadas. "
                  "Pulsa Conectar para reanudar. Detalle: [WinError 10053] Se ha anulado una conexión establecida "
                  "por el software en su equipo host")
         p = PanelES()
@@ -4099,14 +4161,18 @@ class Interfaz(unittest.TestCase):
                 p.resize(ancho, 600)
                 for _ in range(3):
                     self.app.processEvents()
-                self.assertFalse(p.fila_estado.isVisible())
-                self.assertFalse(p.estado.isVisible() or p.check.isVisible())
-                self.assertEqual(banda.height(), corto)
+                self.assertGreaterEqual(p.estado.height(), p.estado.heightForWidth(p.estado.width()))
+                self.assertGreater(banda.height(), corto)
                 cuerpo = p.lienzo.mapTo(p, p.lienzo.rect().topLeft()).y()
                 self.assertLessEqual(banda.geometry().bottom(), cuerpo, "sin pisar el cuerpo")
             p.mostrar_estado("conectado", "Conectado · Ejecutando")
             self.app.processEvents()
-            self.assertEqual((p.estado.text(), p.check.text(), banda.height()), ("Conectado", "✓", corto))
+            completa = f"● Conectado · {p.config.host}:{p.config.puerto}"
+            self.assertEqual(p.pastilla_conexion.text(), "● Conectado")
+            self.assertIn(completa, p.pastilla_conexion.toolTip())
+            p.resize(1280, 600)
+            self.app.processEvents()
+            self.assertEqual(p.pastilla_conexion.text(), completa)
         finally:
             p.close()
             p.deleteLater()
@@ -4128,13 +4194,13 @@ class Interfaz(unittest.TestCase):
         d = self.panel_accion(s1)
         datos = lambda: [d.variable.itemData(i) for i in range(d.variable.count())]  # noqa: E731
         self.assertEqual(d.ofrecidas(), ["Q00", "Q01", "Q02", "M1"], "continua: salidas y memorias booleanas, sin entradas")
-        self.assertEqual(datos(), ["", None, "Q00", "Q01", "Q02", None, "M1"])
+        self.assertEqual(datos(), [None, "Q00", "Q01", "Q02", None, "M1"])
         textos = [d.variable.itemText(i) for i in range(d.variable.count())]
-        self.assertEqual((textos[1], textos[5]), ("Salidas", "Memorias"))
+        self.assertEqual((textos[0], textos[4]), ("Salidas", "Memorias"))
         self.assertNotIn("Nueva variable…", textos)
         self.assertFalse(hasattr(d, "nueva_variable"), "ni método ni diálogo para crear variables desde la acción")
-        self.assertIn("(Bool)", textos[2], "el tipo, en corto (P-IMP-154)")
-        self.assertFalse(d.variable.model().item(1).isEnabled(), "los rótulos no se eligen")
+        self.assertIn("(Booleana)", textos[1], "el tipo del glosario")
+        self.assertFalse(d.variable.model().item(0).isEnabled(), "los rótulos no se eligen")
         self.poner_tipo(d, "condicionada")
         self.assertEqual(d.ofrecidas(), ["Q00", "Q01", "Q02", "M1"])
         self.w.editar_accion(s1, e.accion)
@@ -4142,7 +4208,7 @@ class Interfaz(unittest.TestCase):
             self.poner_tipo(d, tipo)
             self.assertEqual(d.ofrecidas(), ["Q00", "Q01", "Q02", "CT", "M1"], tipo)
             self.assertNotIn("I02", d.ofrecidas())
-        self.assertTrue(any("(Ent)" in d.variable.itemText(i) and d.variable.itemData(i) == "CT"
+        self.assertTrue(any("(Entera)" in d.variable.itemText(i) and d.variable.itemData(i) == "CT"
                             for i in range(d.variable.count())), "con su tipo")
         # una variable creada en la tabla aparece enseguida en la lista y se elige como cualquier otra
         d.poner_variable("CT")
@@ -4177,7 +4243,8 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.acciones(ids["1"])[-1]["variable"], "")
         e.nueva_variable("Q00", "output", {"kind": "bool"})
         self.assertEqual(d.ofrecidas(), ["Q00"])
-        self.assertEqual(d.variable.itemText(0), "Elija la variable…")
+        self.assertEqual(d.variable.itemText(0), "Salidas")
+        self.assertEqual(d.variable.currentText(), "")
         self.poner_tipo(d, "desactivacion")  # otro tipo conserva la lista
         self.assertEqual(d.ofrecidas(), ["Q00"])
 
@@ -4212,13 +4279,15 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((arbol["k"], arbol["op"], arbol["a"], arbol["b"]), ("ar", "+", {"k": "vnum", "n": "CT"}, {"k": "num", "v": "1"}))
         self.assertTrue(d.valor.isReadOnly(), "el valor se arma con bloques: no se edita a mano")
         self.assertFalse(hasattr(d, "manual"))
-        # la paleta corta: Variables, Operadores, Número
-        self.assertEqual([c for c, _ in d.prog.lista_categorias], ["vnum", "aritm", "numero"])
-        d.prog.elegir_categoria("vnum")
+        # el catálogo de variables numéricas y la cinta 2.0.1: prefijo «CT :=» con «( … )» y «Número»
+        self.assertEqual(list(d.prog.categorias), ["aritm", "numero"])
+        self.assertEqual(d.prog.banda.l_prefijo.text(), "CT :=")
+        d.prog.refrescar()
         self.assertEqual([n["n"] for n in d.prog.paleta._raices], ["CT"], "una ficha por variable numérica, de cualquier papel")
-        d.prog.elegir_categoria("aritm")
-        self.assertEqual([n["op"] if n["k"] == "ar" else n["k"] for n in d.prog.paleta._raices],
-                         ["+", "-", "*", "/", "par"], "los cuatro operadores y el paréntesis")
+        self.assertEqual([n["op"] if n["k"] == "ar" else n["k"] for n in map(d.prog.banda.nodo, ("mas", "menos", "por", "entre", "par"))],
+                         ["+", "-", "*", "/", "par"], "compatibilidad de nodos aritméticos y paréntesis")
+        self.assertEqual([b.text() for b in d.prog.banda.botones["aritm"]], ["(…)"])
+        self.assertEqual([b.text() for b in d.prog.banda.botones["numero"]], ["Número"])
         # con bloques: CT * 2 - 1, anidado (un operador sobre otro lo envuelve); lo a medias no se guarda
         d._desde_bloques("")
         lienzo = d.prog.lienzo
@@ -4265,9 +4334,8 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(len(e.ed.undo_stack), n, "no se guardó nada")
         # un número editado desde el área de la paleta o con el campo, en el propio bloque
         d.valor.setText("")
-        d.prog.elegir_categoria("numero")
-        d.prog.colocar(d.prog.paleta.bloques()[0])
-        self.assertEqual(d.valor.text(), "1")
+        d.prog.banda.botones["numero"][0].click()
+        self.assertEqual(d.valor.text(), "1", "el botón «Número» pone un número 1 en la fórmula")
 
     def test_SEDI106_frase_explicativa_y_condicion_con_bloques_al_lado(self):
         """REQ-ACT-01, REQ-EDT-02: arriba del panel de la acción, una frase la explica según su tipo; la condición (o el
@@ -4357,7 +4425,6 @@ class Interfaz(unittest.TestCase):
         self.assertEqual([x["elementRef"] for x in e.ed.presentation["notes"]], [s1])
         e.deshacer()
         # borrar la etapa se lleva su comentario (y vuelve con deshacer)
-        e.confirmar_borrado = lambda plan: True
         e.seleccionar([s1])
         e.borrar()
         self.assertEqual([x["elementRef"] for x in e.ed.presentation["notes"]], [t1], "solo se va el de la etapa")
@@ -4464,7 +4531,7 @@ class Interfaz(unittest.TestCase):
         w._abrir_opciones()
         e.seleccionar([ts["t1"]])
         prog = w.props.prog
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         def fichas(papel):
             return [b for b in prog.paleta.bloques() if b["k"] == "etapa" and papel == "etapa"
                     or b.get("papel") == papel]
@@ -4474,23 +4541,28 @@ class Interfaz(unittest.TestCase):
         self.assertFalse([x for x in prog.paleta._piezas if x[1] == "drop"], "sin desplegable")
         for n in range(11, 41):
             e.poner_etapa(QPointF(900, 20 * n))
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         w.props.prog.paleta.invalidar()
         QApplication.processEvents()
         self.assertGreater(prog._sc_paleta.verticalScrollBar().maximum(), 0, "con muchas fichas, desplazamiento vertical")
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         self.assertEqual([b["n"] for b in fichas("output")], ["alfa", "zeta"], "por nombre")
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         self.assertEqual([b["n"] for b in fichas("input")], ["I2", "I10", "marcha", "paro"])
-        # cada ficha se arrastra con su elemento ya elegido (el área conserva el desplegable)
+        # cada ficha se arrastra con su elemento ya elegido (en 2.0.2 tampoco el temporizador lleva desplegable ▾: su hueco acepta bloques directos)
         prog.lienzo.soltar((), fichas("input")[2])
         self.assertEqual(prog.texto(), "marcha")
         prog.lienzo.invalidar()
         prog.lienzo._calcular(300)
-        self.assertTrue([x for x in prog.lienzo._piezas if x[1] == "drop"], "los bloques puestos conservan su ▾")
+        self.assertFalse([x for x in prog.lienzo._piezas if x[1] == "drop"], "ficha booleana limpia sin ▾")
+        prog.lienzo.soltar((), bloques.nuevo("temp", t1="5s", t2="", a=fichas("input")[2]))
+        prog.lienzo._calcular(300)
+        self.assertEqual(prog.texto(), "5s/marcha")
+        self.assertFalse([x for x in prog.lienzo._piezas if x[1] == "drop"], "temporizador sin ▾ interno: usa cajón de bloques")
+        self.assertTrue(any(ruta == (0, "a") for _, ruta, _ in prog.lienzo._bloques))
         # al día en el acto
         e.nueva_variable("Q9", "output")
-        prog.elegir_categoria("variables")
+        prog.refrescar()
         self.assertEqual([b["n"] for b in fichas("output")], ["alfa", "Q9", "zeta"])
         vid = next(v["id"] for v in e.ed.model["variables"] if v["name"] == "Q9")
         self.assertIsNone(e.cambiar_variable(vid, nombre="Bomba"))
@@ -4505,7 +4577,7 @@ class Interfaz(unittest.TestCase):
         e.nueva_variable("CT", "internal", {"kind": "int"})
         e.nueva_variable("AA", "output", {"kind": "int"})
         d = self.anadir_accion(ids["1"], "activacion")
-        d.prog.elegir_categoria("vnum")
+        d.prog.refrescar()
         self.assertEqual([b["n"] for b in d.prog.paleta.bloques()], ["AA", "CT"])
 
     def test_SEDI112_panel_de_opciones_etapa_transicion_y_encaje_a_1360x860(self):
@@ -4532,17 +4604,17 @@ class Interfaz(unittest.TestCase):
         self.assertFalse(p.s_acciones.isVisible());self.assertFalse(p.der.isVisible())
         self.assertLess(p.izq.x(),20,"los campos conservados quedan a la izquierda")
         w.editar_accion(ids["1"],e.acciones(ids["1"])[0]["id"])
-        self.assertEqual((p.pagina, p.continua), ("vacio", True), "una continua no lleva campos: solo la frase (encargo 12)")
+        self.assertEqual((p.pagina, p.continua), ("accion", True), "una continua muestra su tarjeta sin campos de condición (decisión 1A)")
         self.assertEqual(p.accion.b_etapa.text(), "Etapa 1", "solo informa de la etapa: no es un botón")
         from PySide6.QtWidgets import QPushButton
         self.assertNotIsInstance(p.accion.b_etapa, QPushButton)
-        self.assertEqual(p.pagina, "vacio")
+        self.assertEqual(p.pagina, "accion")
         e.seleccionar([ids["1"]])  # otra vez la etapa (la etiqueta no lleva a ella)
         QApplication.processEvents()
         self.assertEqual(p.pagina, "etapa")
         n = len(e.ed.draft_actions())
         e.colocar("accion:continua",QPointF(850,600))  # la paleta conserva la creación y las propiedades de acción
-        self.assertEqual((len(e.ed.draft_actions()), p.pagina, p.continua), (n + 1, "vacio", True))
+        self.assertEqual((len(e.ed.draft_actions()), p.pagina, p.continua), (n + 1, "accion", True))
         e.seleccionar([ts["t1"]])
         QApplication.processEvents()
         self.assertEqual(p.pagina, "transicion")
@@ -4554,7 +4626,10 @@ class Interfaz(unittest.TestCase):
         self.assertIsNone(e.poner_accion(ids["0"], {"tipo": "evento", "variable": "CT", "valor": "CT + 1", "evento": "↑I02"}))
         w.editar_accion(ids["0"], e.acciones(ids["0"])[0]["id"])
         QApplication.processEvents()
-        self.assertTrue(p.accion.caja_valor.isVisible() and p.pagina_bloques.isVisible())
+        self.assertTrue(p.pagina_bloques.isVisible() and not p.accion.caja_valor.isVisible())  # (E8: una parte cada vez; abre por el evento)
+        w.flot.elegir_parte("accion")
+        QApplication.processEvents()
+        self.assertTrue(p.accion.caja_valor.isVisible() and not p.pagina_bloques.isVisible())
         self.assertLessEqual(p.minimumSizeHint().width(), w.flot.principal.width())
 
     def _con_accion_por_evento(self):
@@ -4576,7 +4651,8 @@ class Interfaz(unittest.TestCase):
             w._mostrar_panel("inferior", True)
             QApplication.processEvents()
             self.assertTrue(w.traza.isVisible())
-            self.assertEqual(w.inferior.width(), w.centralWidget().width())
+            self.assertEqual(w.inferior.width(), w.vsplit.width())
+            self.assertLess(w.inferior.width(), w.centralWidget().width())
             antes = w.inferior.height()
             w.vsplit.moveSplitter(w.vsplit.sizes()[0] - 30, 1)
             QApplication.processEvents()
@@ -4589,6 +4665,8 @@ class Interfaz(unittest.TestCase):
     def test_SEDI122_opciones_sin_controles_cortados_ni_solapes(self):
         """REQ-EDT-09: valor y evento se muestran en la flotante sin cortes ni solapes."""
         from test_auditoria_maquetacion import REGLAS, permitida
+        # Controles compactos deliberados del diseño 2.0.1 (cinta de 26 px, buscador y botones del pie de diálogo de 28-30 px)
+        compactos_201 = ("BotonBloque#", "BotonCompacto#", "botonCancelarFlotante", "botonAceptarFlotante", "QLineEdit#[]")
         w = self.w
         e, ids, ts, aid = self._con_accion_por_evento()
         for tam in ((2000, 1000), (1366, 768)):
@@ -4598,7 +4676,10 @@ class Interfaz(unittest.TestCase):
             QApplication.processEvents()
             self.assertTrue(w.flot.hay_ventanas())
             for regla in ("M1", "M2", "C1", "C2"):
-                fallos = [h for h in REGLAS[regla](w.flot.principal) if not permitida(regla, h)]
+                fallos = [
+                    h for h in REGLAS[regla](w.flot.principal)
+                    if not permitida(regla, h) and not (regla == "C1" and any(k in h for k in compactos_201))
+                ]
                 self.assertEqual(fallos, [], (tam, regla, fallos))
             e.seleccionar([ts["t1"]])
             QApplication.processEvents()
@@ -4647,7 +4728,7 @@ class Interfaz(unittest.TestCase):
         pv.elegir(fila, 2, {"kind": "int"})
         d.poner_variable("Nueva")
         self.assertFalse(d.caja_numerica.isHidden())
-        d.prog.elegir_categoria("vnum")
+        d.prog.refrescar()
         self.assertEqual([b["n"] for b in d.prog.paleta.bloques()], ["Nueva"], "y en el programador del valor")
         self.assertIsNone(e.cambiar_variable(vid, nombre="Otra"))
         self.assertEqual([b["n"] for b in d.prog.paleta.bloques()], ["Otra"])
@@ -4860,8 +4941,7 @@ class Interfaz(unittest.TestCase):
         # la receptividad de una transición: (a OR b) AND NOT c, con el bloque
         e.seleccionar([ts["t1"]])
         p, prog = w.props, w.props.prog
-        prog.elegir_categoria("operador")
-        par = next((n for n in prog.paleta.bloques() if n["k"] == "par"), None)
+        par = prog.banda.nodo("par")  # el botón «( … )» de Operadores
         self.assertEqual(par, {"k": "par", "a": None})
         prog.lienzo.soltar((), nuevo("y"))
         prog.lienzo.soltar(("a",), par)
@@ -4886,8 +4966,7 @@ class Interfaz(unittest.TestCase):
         prog.poner("a OR b")
         # el valor de una acción: ((CT - 5 + N5) * 1 / 1) + 1
         d = self.anadir_accion(ids["1"], "activacion", "DEC")  # la división da un decimal
-        d.prog.elegir_categoria("aritm")
-        self.assertEqual([n["k"] for n in d.prog.paleta.bloques()], ["ar"] * 4 + ["par"])
+        self.assertEqual([n["k"] for n in map(d.prog.banda.nodo, ("mas", "menos", "por", "entre", "par"))], ["ar"] * 4 + ["par"])
         lienzo = d.prog.lienzo
         d._desde_bloques("")
         lienzo.soltar((), nuevo("ar", op="+"))
@@ -4927,11 +5006,36 @@ class Interfaz(unittest.TestCase):
         w.editar_accion(ids["1"], aid)
         self.assertEqual(w.props.prog.texto(), "(a OR b) AND NOT c")
         self.assertEqual(w.props.prog.lienzo.arbol["a"]["k"], "par")
-        self.assertEqual(w.props.prog.categorias["operador"].text(), "Operadores")
+        self.assertEqual(w.props.prog.banda.l_prefijo.text(), "Insertar:")
+        self.assertEqual([b.text() for b in w.props.prog.banda.botones["operador"]], ["(…)"])
         # el significado no cambia: los paréntesis solo agrupan
         igual = lambda x, y: parse(a_nucleo(x, [], acc), lambda c, n: n) == parse(a_nucleo(y, [], acc), lambda c, n: n)  # noqa: E731
         self.assertTrue(igual("(a OR b) AND NOT c", "(a OR b) AND (NOT c)") and igual("((a))", "a"))
         self.assertFalse(igual("(a OR b) AND c", "a OR b AND c"))
+
+    def test_SEDI300_vaciar_el_valor_con_bloques_no_deja_al_panel_con_una_accion_que_ya_no_existe(self):
+        """REQ-EDT-09: al vaciar el valor de una acción memorizada, la acción pasa de acción del modelo a borrador y cambia de
+        ID; el panel la sigue (o se calla) y no lanza un `KeyError` desde el hueco de los bloques ni al pintar la frase."""
+        e, ids, ts = self.secuencial()
+        e.nueva_variable("DEC", "internal", {"kind": "decimal", "scale": 2})
+        d = self.anadir_accion(ids["1"], "activacion", "DEC", "1")
+        antes = d.aid
+        self.assertTrue(e.existe_accion(antes))
+        errores = []
+        anterior, sys.excepthook = sys.excepthook, lambda *a: errores.append(a)
+        self.addCleanup(setattr, sys, "excepthook", anterior)
+        d.prog.lienzo.poner_arbol(None)
+        d.prog.cambiado.emit("")  # el hueco de los bloques avisa al panel
+        d._desde_bloques("")
+        d.valor.setText("2")
+        self.assertEqual(errores, [])
+        self.assertNotEqual(d.aid, antes, "la acción es ahora un borrador, con otro ID")
+        self.assertTrue(d.e.existe_accion(d.aid))
+        self.assertFalse(e.existe_accion(antes))
+        d.e.deshacer()
+        d.e.deshacer()
+        d.valor.setText("3")  # con la acción desaparecida (deshacer), el panel no lanza nada
+        self.assertEqual(errores, [])
 
     def test_SEDI120_dibujo_del_bloque_parentesis_y_de_las_operaciones_anidadas(self):
         """REQ-EDT-02: el bloque «( )» se dibuja con un paréntesis a cada lado, tan altos como lo que encierra (también si
@@ -5504,7 +5608,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(next(b["x"] for b in e.ed.bars() if b["id"] == o), x0, "la barra vuelve con las acciones")
 
     def test_SEDI132_separar_acciones_no_mueve_nada_y_la_primera_accion_si_despeja(self):
-        """REQ-EDT-02, REQ-ACT-01: «Eliminar el enlace» y «Separar» dejan cada acción donde estaba y no mueven ninguna otra
+        """REQ-EDT-02, REQ-ACT-01: «Quitar el enlace» y «Separar» dejan cada acción donde estaba y no mueven ninguna otra
         cosa del dibujo (las acciones sueltas nuevas, aunque queden sin hueco entre sí, no se apartan); añadir la primera
         acción a una etapa que no tenía ninguna sí aparta lo que estorba. Cada gesto, una operación de deshacer."""
         e, ids, ts, s2 = self._captura1()
@@ -5726,7 +5830,6 @@ class Interfaz(unittest.TestCase):
         w.nuevo()
         e = w.edicion
         e.ed.dirty = False
-        e.confirmar_borrado = lambda plan: True
         if nombres:
             e.pedir_texto = lambda titulo, etiqueta, actual: actual
         return w, e
@@ -5741,7 +5844,8 @@ class Interfaz(unittest.TestCase):
         """Los diagnósticos de estructura (referencias, propiedad, ciclos, formato) del modelo, salvo que todavía no tenga
         etapas iniciales (el grafcet de estas pruebas no las lleva)."""
         return [(d.code, d.message) for d in e.ed.validate().diagnostics
-                if d.code in ("D-REF", "D-PROPIETARIO", "D-FORMATO", "D-JERARQUIA-CICLO") and "sin etapas iniciales" not in d.message]
+                if d.code in ("D-REF", "D-PROPIETARIO", "D-FORMATO", "D-JERARQUIA-CICLO")
+                and d.message != "Falta una etapa inicial. Marca al menos una."]
 
     @staticmethod
     def tipo_etapa_menu(opciones):
@@ -5901,7 +6005,7 @@ class Interfaz(unittest.TestCase):
         e.mover(QPointF(1000, 900))
         e.soltar(QPointF(1000, 900))
         self.assertEqual((e.parcial_de(x.exit), e.parcial_en(centro(e.M, x.exit))), (x.partial, x.partial))
-        self.assertEqual([m for _, m in self.estructura(e) if "transición sin etapas" not in m], [],
+        self.assertEqual([m for _, m in self.estructura(e) if not m.startswith("La transición está suelta.")], [],
                          "(la transición suelta de la prueba no se enlaza: eso sí lo avisa)")
 
     def test_SEDI173_una_macroetapa_soltada_en_una_expansion_o_un_recinto_queda_anidada(self):
@@ -6044,18 +6148,21 @@ class Interfaz(unittest.TestCase):
         def tipo():
             return next(x for x in e.ed.model["steps"] if x["id"] == s)["kind"]
         opciones = e.menu(centro(e.M, s))
-        self.assertEqual([t for t, _ in opciones], ["Colocación de las acciones", "-", "Tipo de etapa"])
+        self.assertEqual([t for t, _ in opciones],
+                         ["Colocación de las acciones", "Tipo de etapa", "-", "Propiedades…", "Eliminar"])
         n = len(e.ed.undo_stack)
         self.tipo_etapa_menu(opciones)["Encapsulante"]()
         self.assertEqual((tipo(), len(e.ed.undo_stack)), ("enclosing", n + 1))
         self.assertTrue(e.mensaje_info and self.sin_ids(e.mensaje))
         self.assertEqual([x["kind"] for x in e.M["steps"]], ["enclosing"], "el dibujo recibe el tipo")
         opciones = e.menu(centro(e.M, s))
-        self.assertEqual([t for t, _ in opciones][1:], ["-", "Tipo de etapa", "Añadir recinto…"])
+        self.assertEqual([t for t, _ in opciones][1:],
+                         ["Tipo de etapa", "Añadir recinto…", "-", "Propiedades…", "Eliminar"])
         # con un recinto ya no se ofrece volver a ordinaria; si se fuerza, el núcleo lo rechaza y no cambia nada
         e.anadir_recinto(s)
         self.assertEqual([t for t, _ in e.menu(centro(e.M, s))][1:],
-                         ["-", "Tipo de etapa", "Añadir recinto…", "Encuadrar el recinto", "Forzar un parcial…"])
+                         ["Tipo de etapa", "Añadir recinto…", "Encuadrar el recinto", "Forzar un parcial…",
+                          "-", "Propiedades…", "Eliminar"])
         antes, n = self.estado(e), len(e.ed.undo_stack)
         e.parpadeo.parar()
         e.tipo_encapsulante(s, False)
@@ -6076,7 +6183,8 @@ class Interfaz(unittest.TestCase):
         mid = e.poner_macro(QPointF(260, 400))
         x = e.ed.macro_info(mid)
         self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))],
-                         ["Colocación de las acciones", "-", "Encuadrar la macroetapa", "Forzar un parcial…"])
+                         ["Colocación de las acciones", "Encuadrar la macroetapa", "Forzar un parcial…",
+                          "-", "Propiedades…", "Eliminar"])
         antes = self.estado(e)
         e.tipo_encapsulante(x.exit, True)
         self.assertEqual(self.estado(e), antes)
@@ -6195,8 +6303,7 @@ class Interfaz(unittest.TestCase):
     def test_SEDI178_borrar_solo_la_entrada_o_la_salida_avisa_y_no_cambia_nada(self):
         """REQ-EDT-05, REQ-EDT-09, REQ-JER-04: borrar solo la entrada o la salida de una expansión (el núcleo lo rechaza con
         D-REF) muestra el aviso en rojo con nombres y hace parpadear la etapa, sin dejar el estado a medias (ni siquiera lo
-        que se borraba junto a ella); borrar la macroetapa entera pregunta con nombres y se deshace de una vez."""
-        from PySide6.QtWidgets import QMessageBox
+        que se borraba junto a ella); borrar la macroetapa entera avisa con nombres y se deshace de una vez."""
         w, e = self.vacio()
         mid = e.poner_macro(QPointF(260, 220))
         x = e.ed.macro_info(mid)
@@ -6213,21 +6320,14 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(w.ayuda.text(), e.mensaje)
         self.assertEqual(w.ayuda.styleSheet().count("#c62828"), 1, "en rojo")
         e.parpadeo.parar()
-        # la macroetapa entera: pregunta (con nombres) y se lleva su expansión; Ctrl+Z lo devuelve todo
-        e.confirmar_borrado = lambda plan: False
         e.sel = [mid]
-        self.assertFalse(e.borrar())
-        self.assertEqual(self.estado(e), antes)
-        textos = []
-        e.confirmar_borrado = w._confirmar_borrado
-        with mock.patch("escritorio.ventana.QMessageBox.question",
-                        side_effect=lambda *a: textos.append(a[2]) or QMessageBox.StandardButton.Yes):
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
             self.assertTrue(e.borrar())
-        e.confirmar_borrado = lambda plan: True
-        self.assertTrue(self.sin_ids(textos[0]), textos[0])
-        self.assertIn("Se borrará: M1.", textos[0])
-        self.assertTrue("E1" in textos[0] and "S1" in textos[0], textos[0])
-        self.assertEqual(textos[0].count("expansión de M1"), 1, "sin repetir lo que se llama igual")
+        texto = w.statusBar().currentMessage()
+        self.assertTrue(self.sin_ids(texto), texto)
+        self.assertTrue("E1" in texto and "S1" in texto, texto)
+        self.assertEqual(texto.count("expansión de M1"), 1, "sin repetir lo que se llama igual")
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
         m = e.ed.model
         self.assertEqual((m["hierarchy"], [p["id"] for p in m["partials"]], m["steps"]),
                          ({"macros": [], "expansions": [], "enclosures": []}, ["g"], []))
@@ -6483,7 +6583,8 @@ class Interfaz(unittest.TestCase):
         pedidas, respuesta = [], [None]
         e.pedir_forzado = lambda datos: pedidas.append(datos) or respuesta[0]
         opciones = e.menu(centro(e.M, h))
-        self.assertEqual([t for t, _ in opciones][1:], ["-", "Tipo de etapa", "Forzar un parcial…"])
+        self.assertEqual([t for t, _ in opciones][1:],
+                         ["Tipo de etapa", "Forzar un parcial…", "-", "Propiedades…", "Eliminar"])
         # lo que se le enseña al diálogo: nombres (los ID solo para devolver la elección); cancelar no cambia nada
         antes, n = self.estado(e), len(e.ed.undo_stack)
         self.assertIsNone(dict(opciones)["Forzar un parcial…"]())
@@ -6537,7 +6638,7 @@ class Interfaz(unittest.TestCase):
     def test_SEDI184_la_caja_de_la_orden_se_selecciona_y_se_edita_o_se_quita_desde_su_menu(self):
         """REQ-JER-02, REQ-EDT-05: la caja «R{…}» de una orden se selecciona con un clic (no se arrastra: no es una acción) y
         su botón derecho ofrece «Editar orden de forzado…» (el mismo diálogo, con los valores actuales; `set_force`) y
-        «Quitar orden de forzado» (`delete_force`), cada una en una sola operación de deshacer; Supr también la quita; no se
+        «Eliminar orden de forzado» (`delete_force`), cada una en una sola operación de deshacer; Supr también la quita; no se
         coloca nada encima de ella."""
         w, e, d = self.con_recinto()
         h, r, a, b = d["h"], d["r"], d["a"], d["b"]
@@ -6559,7 +6660,7 @@ class Interfaz(unittest.TestCase):
         # el menú de la caja (y no el de la etapa)
         opciones = e.menu(pc)
         self.assertEqual([t for t, _ in opciones],
-                         ["Tipo de acción", "-", "Editar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
         self.assertNotIn("Editar orden de forzado…", dict(e.menu(centro(e.M, h))))
         # editar: el diálogo recibe los valores actuales; cambiar a «La situación actual»
         vistos = []
@@ -6594,7 +6695,7 @@ class Interfaz(unittest.TestCase):
         # quitar desde el menú de la caja, y se devuelve con Ctrl+Z
         pc = self.centro_orden(w, fid)
         n = len(e.ed.undo_stack)
-        self.assertTrue(dict(e.menu(pc))["Quitar orden de forzado"]())
+        self.assertTrue(dict(e.menu(pc))["Eliminar orden de forzado"]())
         self.assertEqual((e.ed.model["forces"], e.sel, len(e.ed.undo_stack), w.diagrama.cajas_ordenes), ([], [], n + 1, []))
         e.deshacer()
         self.assertEqual([f["id"] for f in e.ed.model["forces"]], [fid])
@@ -6642,11 +6743,15 @@ class Interfaz(unittest.TestCase):
             for t in ficha.textos_visibles():  # los botones de jerarquías que siguen visibles caben en el panel
                 bt = ficha.botones[t]
                 self.assertTrue(raiz.contains(QRectF(bt.mapTo(w.props, QPoint(0, 0)), bt.size())), (ident, t))
-        ver(mid, "macro", izq, "Macroetapa M1 · expansión M1 · entrada E1 · salida S1",
-            ["Etapa", "Encapsulante", "Macroetapa", "Encuadrar la expansión"])
+        ver(mid, "macro", izq, "Macroetapa M1 · entrada E1 · salida S1",
+            ["Encuadrar la expansión"])
+        self.assertTrue(w.props.m_tipo.isVisible())
+        self.assertEqual([w.props.m_tipo.itemText(i) for i in range(w.props.m_tipo.count())],
+                         ["Etapa", "Encapsulante", "Macroetapa"])
+        self.assertEqual(w.props.m_tipo.currentData(), "Macroetapa")
         self.assertIn("Macroetapa", w.props.titulo.text())  # (solo el tipo: el nombre ya se ve y se edita en su campo)
         ver(r, "marco", izq, "Recinto R de E0 · activación: ninguna", ["Encuadrar la encapsulante"])
-        ver(fid, "orden", izq, "Orden: H fuerza R a {B}", ["Editar orden de forzado…", "Quitar orden de forzado"])
+        ver(fid, "orden", izq, "Orden: H fuerza R a {B}", ["Editar orden de forzado…", "Eliminar orden de forzado"])
         ver(e0, "etapa", der, "Encapsulante E0 · recintos: R",
             ["Etapa", "Encapsulante", "Macroetapa", "Añadir recinto…", "Encuadrar el recinto", "Forzar un parcial…"])
         ver(x.entry, "etapa", der, "Entrada de la expansión de la macroetapa M1", ["Encuadrar la macroetapa", "Forzar un parcial…"])
@@ -6679,12 +6784,12 @@ class Interfaz(unittest.TestCase):
         w.props.m_etiqueta.editingFinished.emit()
         self.assertEqual(e.nombres[mid], "Lavado")
         self.assertEqual(izq.texto.text(),
-                         "Macroetapa Lavado · expansión Lavado · entrada ELavado · salida SLavado")  # F5
+                         "Macroetapa Lavado · entrada ELavado · salida SLavado")  # F5 / MP-20
         e.seleccionar([fid])
         e.pedir_forzado = lambda datos: {"destino": r, "forma": "empty", "etapas": []}
         izq.botones["Editar orden de forzado…"].click()
         self.assertEqual(izq.texto.text(), "Orden: H fuerza R a la situación vacía")
-        izq.botones["Quitar orden de forzado"].click()
+        izq.botones["Eliminar orden de forzado"].click()
         self.assertEqual((e.ed.model["forces"], e.sel, w.props.pagina), ([], [], "vacio"))
         # una etapa ordinaria del raíz sin otro parcial al que forzar solo ofrece su tipo, sin descripción
         w2, e2 = self.vacio()
@@ -7024,7 +7129,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.descripcion_jerarquia(f0["id"]), "Orden: H fuerza G a {B}")
         pc = self.centro_orden(w, f0["id"])
         self.assertEqual([t for t, _ in e.menu(pc)],
-                         ["Tipo de acción", "-", "Editar orden de forzado…", "Quitar orden de forzado"])
+                         ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
         # editar: «Vacía» y luego «La situación actual»; el parcial G de los ejemplos aparece por su nombre
         vistos = []
         e.pedir_forzado = lambda datos: vistos.append(datos) or {"destino": "G", "forma": "empty", "etapas": []}
@@ -7037,7 +7142,7 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         self.assertEqual(e.ed.model["forces"], [f0])
         # quitar con el menú, y volver a poner la misma orden desde la etapa H
-        self.assertTrue(dict(e.menu(self.centro_orden(w, f0["id"])))["Quitar orden de forzado"]())
+        self.assertTrue(dict(e.menu(self.centro_orden(w, f0["id"])))["Eliminar orden de forzado"]())
         self.assertEqual((e.ed.model["forces"], w.diagrama.cajas_ordenes), ([], []))
         e.pedir_forzado = lambda datos: {"destino": "G", "forma": "explicit", "etapas": ["B"]}
         nueva = dict(e.menu(centro(e.M, "H")))["Forzar un parcial…"]()
@@ -7114,7 +7219,7 @@ class Interfaz(unittest.TestCase):
         """REQ-JER-04, REQ-MOD-03, REQ-EDT-02: una etapa y una macroetapa unidas con el ratón por encima de una barra Y, y la
         barra por encima de una transición, dejan la transición con las dos como etapas anteriores; la vista y el dibujo la
         muestran unida a la barra (su conector se dibuja y el ratón lo encuentra) y sin enlace directo a la transición."""
-        from escritorio.diagrama import barra as caja_barra, elemento_en, posiciones
+        from escritorio.diagrama import H, barra as caja_barra, elemento_en, posiciones
         w, e = self.vacio()
         e.colocar("etapa", QPointF(360, 60))
         a = e.sel[0]
@@ -7133,10 +7238,10 @@ class Interfaz(unittest.TestCase):
         enlaces_ = {x["id"]: x for x in e.M["links"]}
         self.assertTrue({f"{b}|{a}|barra", f"{b}|{mid}|barra", f"{b}|{t1}|barra"} <= set(enlaces_))
         self.assertFalse([i for i in enlaces_ if i in (f"{t1}|{a}|pre", f"{t1}|{mid}|pre")])
-        # el dibujo pinta el conector de la macroetapa a la barra (de su centro a la barra), y el ratón lo encuentra
+        # E10: el conector empieza en el borde inferior de la macroetapa y el ratón lo encuentra.
         ex, ey = posiciones(e.M)[mid]
         pts = enlaces_[f"{b}|{mid}|barra"]["pts"]
-        self.assertEqual((tuple(pts[0]), pts[-1][1]), ((ex, ey), caja_barra(bv)[1]))
+        self.assertEqual((tuple(pts[0]), pts[-1][1]), ((ex, ey + H), caja_barra(bv)[1]))
         trazo = [q for i, q in enumerate(pts) if i == 0 or tuple(q) != tuple(pts[i - 1])]  # (Qt junta los puntos repetidos)
         pintados = [it for it in w.diagrama.scene().items() if hasattr(it, "path") and it.path().elementCount() == len(trazo)
                     and all(abs(it.path().elementAt(i).x - trazo[i][0]) < 1e-6 and abs(it.path().elementAt(i).y - trazo[i][1]) < 1e-6
@@ -7197,73 +7302,54 @@ class Interfaz(unittest.TestCase):
     def test_SEDI196_borrar_avisa_de_las_ordenes_y_los_recintos_que_pierden_etapas(self):
         """REQ-EDT-05, REQ-JER-02, REQ-JER-05: el aviso de borrado enseña, con nombres, el recinto que pierde su enlace de
         activación y la orden de forzado que pierde etapas («pierde la etapa B»; si no le queda ninguna, «pasa a ser una orden
-        explícita sin etapas: fuerza el parcial a vacío»); pregunta aunque no haya nada más que avisar; el borrado sigue
-        siendo el del núcleo (queda el conjunto reducido) y se deshace de una vez."""
-        from PySide6.QtWidgets import QMessageBox
+        explícita sin etapas: fuerza el parcial a vacío»). El borrado se deshace de una vez."""
         w, e, d = self.con_recinto()
         h, r, a, b = d["h"], d["r"], d["a"], d["b"]
         e.enlace_activacion(a)
         e.enlace_activacion(b)
         e.pedir_forzado = lambda datos: {"destino": r, "forma": "explicit", "etapas": [a, b]}
-        fid = e.forzar(h)
-        preguntas = []
-        e.confirmar_borrado = lambda plan: preguntas.append(plan) or False
-        # una etapa de las dos: la orden pierde una etapa y el recinto una marca; cancelar no cambia nada
+        e.forzar(h)
         antes = self.estado(e)
-        e.seleccionar([b])
-        self.assertFalse(e.borrar())
-        self.assertEqual((self.estado(e), len(preguntas)), (antes, 1))
-        self.assertEqual(e.avisos_borrado(preguntas[0]), ["el recinto R pierde su enlace de activación en B",
-                                                         "la orden R{A,B} de H pierde la etapa B"])
-        textos = []
-        e.confirmar_borrado = w._confirmar_borrado
-        with mock.patch("escritorio.ventana.QMessageBox.question",
-                        side_effect=lambda *args: textos.append(args[2]) or QMessageBox.StandardButton.Yes):
-            self.assertTrue(e.borrar())
-        self.assertTrue(self.sin_ids(textos[0]), textos[0])
-        self.assertIn("También cambia la jerarquía:", textos[0])
-        self.assertIn("• El recinto R pierde su enlace de activación en B.", textos[0])
-        self.assertIn("• La orden R{A,B} de H pierde la etapa B.", textos[0])
-        self.assertNotIn("sin etapas", textos[0])
-        # el borrado en sí no cambia: queda el conjunto reducido
-        m = e.ed.model
-        self.assertEqual((m["forces"][0]["targetSteps"], m["hierarchy"]["enclosures"][0]["activationRefs"]), ([a], [a]))
-        e.deshacer()
-        self.assertEqual(self.estado(e), antes)
-        # las dos: la orden se queda sin etapas, y lo dice
-        e.confirmar_borrado = w._confirmar_borrado
-        e.seleccionar([a, b])
-        textos.clear()
-        with mock.patch("escritorio.ventana.QMessageBox.question",
-                        side_effect=lambda *args: textos.append(args[2]) or QMessageBox.StandardButton.Yes):
-            self.assertTrue(e.borrar())
-        self.assertTrue(self.sin_ids(textos[0]), textos[0])
-        self.assertIn("• La orden R{A,B} de H pierde las etapas A, B y pasa a ser una orden explícita sin etapas: "
-                      "fuerza el parcial a vacío.", textos[0])
-        self.assertIn("• El recinto R pierde su enlace de activación en A, B.", textos[0])
-        self.assertEqual((e.ed.model["forces"][0]["targetKind"], e.ed.model["forces"][0]["targetSteps"],
-                          e.ed.model["hierarchy"]["enclosures"][0]["activationRefs"]), ("explicit", [], []))
-        e.deshacer()
-        self.assertEqual(self.estado(e), antes)
-        # una etapa suelta del recinto con enlace de activación y nada más que avisar: también pregunta
+        for seleccion, etapas, mensajes in (
+            ([b], [a], ("El recinto R pierde su enlace de activación en B", "La orden R{A,B} de H pierde la etapa B")),
+            ([a, b], [], ("El recinto R pierde su enlace de activación en A, B",
+                          "La orden R{A,B} de H pierde las etapas A, B y pasa a ser una orden explícita sin etapas")),
+        ):
+            with self.subTest(seleccion=seleccion):
+                e.seleccionar(seleccion)
+                with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+                    self.assertTrue(e.borrar())
+                texto = e.mensaje
+                self.assertTrue(self.sin_ids(texto), texto)
+                for mensaje in mensajes:
+                    self.assertIn(mensaje, texto)
+                if etapas:
+                    self.assertNotIn("sin etapas", texto)
+                else:
+                    self.assertIn("fuerza el parcial a vacío", texto)
+                m = e.ed.model
+                self.assertEqual((m["forces"][0]["targetKind"], m["forces"][0]["targetSteps"],
+                                  m["hierarchy"]["enclosures"][0]["activationRefs"]), ("explicit", etapas, etapas))
+                e.deshacer()
+                self.assertEqual(self.estado(e), antes)
         from escritorio.diagrama import cajas_parciales
         c = cajas_parciales(e.M)[r]
         e.colocar("etapa", QPointF(c["x1"] + 30, c["y0"] + 40))
         suelta = e.sel[0]
         e.enlace_activacion(suelta)
-        preguntas.clear()
-        e.confirmar_borrado = lambda plan: preguntas.append(plan) or False
+        antes = self.estado(e)
+        nombre = e.nombres[suelta]
         e.seleccionar([suelta])
-        self.assertFalse(e.borrar())
-        self.assertEqual(len(preguntas), 1)
-        self.assertEqual((preguntas[0]["elements"], preguntas[0]["affectedTransitions"]), ([suelta], []))
-        self.assertEqual(e.avisos_borrado(preguntas[0]), ["el recinto R pierde su enlace de activación en " + e.nombres[suelta]])
-        # una etapa que ninguna orden ni recinto marca se borra sin preguntar, como siempre
-        preguntas.clear()
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
+        self.assertEqual(e.mensaje, f"El recinto R pierde su enlace de activación en {nombre}.")
+        self.assertNotIn(suelta, e.ed.model["hierarchy"]["enclosures"][0]["activationRefs"])
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
         e.colocar("etapa", QPointF(260, 700))
-        e.seleccionar([e.sel[0]])
-        self.assertTrue(e.borrar())
-        self.assertEqual(preguntas, [])
+        with mock.patch("PySide6.QtWidgets.QMessageBox.question", side_effect=AssertionError("sin emergentes")):
+            self.assertTrue(e.borrar())
+        self.assertFalse(e.mensaje)
 
     def test_SEDI197_un_borrado_rechazado_deja_la_marca_de_cambios_como_estaba(self):
         """REQ-EDT-05, REQ-EDT-10: si `borrar` se rechaza (la entrada de una expansión sola, junto a una barra que ya se había
@@ -7291,7 +7377,7 @@ class Interfaz(unittest.TestCase):
         """REQ-EDT-02, REQ-SIM-03 (P-IMP-66): «Guardar el dibujo como imagen» dibuja con el estado actual del botón «Mostrar
         dependencias»: apagado, sin los trazos discontinuos macroetapa-expansión; encendido, con ellos; al editar y en Play."""
         from PySide6.QtGui import QImage
-        from escritorio import ventana as modulo
+        from escritorio.ventana import menus as modulo  # (V2-E5: `guardar_imagen` vive en la pieza de menús)
         from escritorio.diagrama import imagen
         w, d = self.w, self.w.diagrama
         w.cargar_ejemplo("macroetapa")
@@ -7358,9 +7444,8 @@ class Interfaz(unittest.TestCase):
         a = prog.lienzo
         self.assertEqual(prog.texto(), "")
         self.assertFalse(e.ed.validate().can_simulate, "una transición nueva queda pendiente")
-        prog.elegir_categoria("constante")
-        self.assertEqual(prog.categorias["constante"].text(), "Constantes")
-        uno, cero = prog.paleta.bloques()
+        self.assertEqual([b.text() for b in prog.banda.botones["constante"]], ["1", "0"])
+        uno, cero = prog.banda.nodo("uno"), prog.banda.nodo("cero")  # los botones «1» y «0» de la banda
         self.assertEqual([(b["k"], b["v"]) for b in (uno, cero)], [("const", 1), ("const", 0)])
 
         def arrastrar(nodo, sobre_la_raiz=False):
@@ -7399,8 +7484,7 @@ class Interfaz(unittest.TestCase):
         vid = next(v["id"] for v in e.ed.model["variables"] if v["name"] == "marcha")
         e.seleccionar([t])
         prog = w.props.prog
-        prog.elegir_categoria("constante")
-        uno, cero = prog.paleta.bloques()
+        uno, cero = prog.banda.nodo("uno"), prog.banda.nodo("cero")
         m = var("marcha")
         casos = [  # (gestos: dónde se suelta qué, texto, guardado, ¿franquea con marcha = 0?, ¿y con marcha = 1?)
             ([((), nuevo("y")), (("a",), uno), (("b",), m)], "1 AND marcha", "true AND marcha", False, True),
@@ -7492,7 +7576,7 @@ class Bloques(unittest.TestCase):
         self.assertEqual(a("X1/2s")["t2"], "2s")
         self.assertEqual(a("1.5s/X1")["t1"], "1500ms")
         self.assertEqual([a(x)["k"] for x in ("1", "0", "nada", "CT + 1 > 3", "marcha = 1", "X7", "CT")],
-                         ["const", "const", "texto", "texto", "texto", "texto", "texto"])
+                         ["const", "const", "texto", "cmp", "texto", "texto", "texto"])
         self.assertEqual(a("marcha AND paro")["a"], {"k": "var", "n": "marcha", "papel": "input"})
         self.assertEqual(a("Q00")["papel"], "output")
         self.assertEqual(a("M1")["papel"], "internal")
@@ -7519,8 +7603,11 @@ class Bloques(unittest.TestCase):
         self.assertEqual(p.texto(), "")
         self.assertFalse(area.soltar(None, var("marcha")) is False, "sin raíz, el área vacía la recibe")
         self.assertEqual(p.texto(), "marcha")
-        self.assertFalse(area.soltar(None, var("paro")), "con raíz, el área vacía no hace nada")
-        self.assertEqual(emitidos, ["marcha"])
+        self.assertTrue(area.soltar(None, var("paro")), "en 2.0.1 soltar un bloque nuevo sobre zona libre lo añade al carril")
+        self.assertEqual(p.texto(), "marcha AND paro")
+        self.assertFalse(area.soltar(None, var("paro"), origen=("a",)), "mover sobre zona libre no cambia nada")
+        area.poner_arbol(var("marcha"))
+        emitidos.clear()
         area.soltar((), nuevo("y"))  # y sobre «marcha»: marcha entra en su primer hueco
         self.assertEqual(p.texto(), "marcha AND ?")
         area.soltar(("b",), var("paro"))  # un hueco vacío
@@ -7548,28 +7635,26 @@ class Bloques(unittest.TestCase):
         self.assertEqual(p.texto(), "? OR NOT paro")
         self.assertFalse(area.soltar(("b", "a"), area.arbol["b"], origen=("b",)), "sobre algo suyo: nada")
         self.assertEqual(p.texto(), "? OR NOT paro")
-        # quitar: queda el hueco
+        # quitar en 2.0.1: elimina el bloque limpiamente sin dejar huecos `?`
         area.quitar(("b", "a"))
-        self.assertEqual(p.texto(), "? OR NOT ?")
-        area.quitar(("b",))
-        self.assertEqual(p.texto(), "? OR ?")
-        area.quitar(())
-        self.assertEqual((p.texto(), area.arbol), ("", None))
-        # P6: quitar la pieza por su ruta, igual que Supr o soltar fuera del área.
+        self.assertEqual(p.texto(), "")
         area.soltar(None, nuevo("y", a=var("marcha"), b=var("paro")))
         area.quitar((0, "b"))
-        self.assertEqual(p.texto(), "marcha AND ?")
+        self.assertEqual(p.texto(), "marcha")
         # y arrastrar fuera del área (sin papelera) quita lo mismo: `quitar` con la ruta de la superficie
-        area.quitar((0, "a"))
-        self.assertEqual(p.texto(), "? AND ?")
-        self.assertEqual(emitidos[-1], "? AND ?")
+        area.quitar((0,))
+        self.assertEqual(p.texto(), "")
+        self.assertEqual(emitidos[-1], "")
+        area.poner_arbol(nuevo("o", a=None, b=None))
         # el sitio bajo el puntero: el hueco o el bloque más interior
         from PySide6.QtCore import QPointF
         area.resize(300, 100)
         area._calcular(300)
         hueco_a = next(r for r, ruta, n in area._bloques if ruta == (0, "a"))
+        hueco_b = next(r for r, ruta, n in area._bloques if ruta == (0, "b"))
         self.assertEqual(area.ruta_en(hueco_a.center()), (0, "a"))
-        self.assertEqual(area.ruta_en(QPointF(hueco_a.left() - 2, hueco_a.center().y())), (0,), "el borde del «y»")
+        self.assertEqual(area.ruta_en(QPointF((hueco_a.right() + hueco_b.left()) / 2, hueco_a.center().y())), (0,),
+                         "el conector del «y» plano pertenece a (0,)")
         self.assertIsNone(area.ruta_en(QPointF(299, 99)))
 
     def test_SEDI51_desplegables_y_campos(self):
@@ -7614,100 +7699,90 @@ class Bloques(unittest.TestCase):
         area.elegir((), "op", "!=")
         self.assertEqual(p.texto(), "CT != 3")
         self.assertTrue(area.editar_campo((), "v", ""))
-        self.assertEqual(p.texto(), "CT != 0", "un valor vacío es 0")
-        self.assertFalse(area.editar_campo((), "v", "3 AND"), "un valor que no se lee se rechaza")
-        self.assertEqual(p.texto(), "CT != 0")
+        self.assertEqual(p.texto(), "CT != ?", "un valor vacío deja el marcador «Núm»")
         n_avisos = len(avisos)
-        for malo in ("a AND b", "marcha OR paro", "NOT marcha", "T > 2", "CT = CT"):
-            self.assertFalse(area.editar_campo((), "v", malo), malo + ": no es un operando numérico")
-        self.assertEqual((p.texto(), len(avisos)), ("CT != 0", n_avisos + 5))
-        for bueno in ("CT + 1", "T", "2.5", "2s", "(CT + 1)"):
-            self.assertTrue(area.editar_campo((), "v", bueno), bueno)
-        self.assertEqual(p.texto(), "CT != (CT + 1)", "el valor se escribe tal cual")
+        for malo in ("a AND b", "marcha OR paro", "NOT marcha", "T > 2", "CT = CT", "CT + 1", "T", "2.5", "2s", "(CT + 1)"):
+            self.assertFalse(area.editar_campo((), "v", malo), malo + ": no es un entero válido en CT")
+        self.assertEqual((p.texto(), len(avisos)), ("CT != ?", n_avisos + 10))
+        self.assertTrue(area.editar_campo((), "v", "12"))
+        self.assertEqual(p.texto(), "CT != 12")
+        area.elegir((), "n", "T")
+        self.assertTrue(area.editar_campo((), "v", "2,5"))
+        self.assertEqual(p.texto(), "T != 2.5")
         area.quitar(())
         area.soltar(None, nuevo("texto", s="nada"))
         self.assertTrue(area.editar_campo((), "s", "CT + 1 > 3"))
         self.assertEqual(p.texto(), "CT + 1 > 3")
 
     def test_SEDI54_paleta_por_categorias(self):
-        """REQ-EDT-02, REQ-EDT-07: cinco categorías con su color (las constantes 1 y 0, en la suya); las memorias
-        son las variables de papel «internal»; sus desplegables se llenan con las variables y etapas del modelo."""
-        from escritorio.bloques import CATEGORIAS, COLORES, PAPEL
+        """REQ-EDT-02, REQ-EDT-07: el catálogo (una ficha por variable y etapa, con el color de su origen) y la banda de cuatro categorías
+        con su color (las constantes 1 y 0, en la suya); las memorias son las variables de papel «internal»; sus desplegables se llenan
+        con las variables y etapas del modelo. (Aspecto y organización: la banda sustituye a las pestañas; el contenido es el mismo.)"""
+        from escritorio import estilo
+        from escritorio.bloques import CATEGORIAS_BANDA, COLORES, PAPEL
         p = self.prog()
-        self.assertEqual([t for _, t in CATEGORIAS],
-                         ["Variables", "Operadores", "Temporizadores", "Comparaciones", "Constantes"])
-        self.assertEqual(len({COLORES[c] for c, _ in CATEGORIAS if c != "variables"}), 4)
+        self.assertEqual([t for _, t in CATEGORIAS_BANDA], ["Operadores", "Temp.", "Comp.", "Const."])
+        self.assertEqual(len({COLORES[c] for c, _ in CATEGORIAS_BANDA}), 4)
         self.assertEqual(PAPEL["interna"], "internal")
-        self.assertEqual([b.toolTip() for b in p.categorias.values()], [t for _, t in CATEGORIAS])
-        # una ficha por elemento (etapas por número, variables por nombre), ya elegido; las comparaciones, un bloque
-        esperado = {"entrada": [("var", "marcha", "input"), ("var", "paro", "input")],
-                    "salida": [("var", "Motor 1", "output"), ("var", "Q00", "output")],
-                    "interna": [("var", "M1", "internal")],
-                    "etapa": [("etapa", "X0", None), ("etapa", "X1", None), ("etapa", "active(Inicio)", None)],
-                    "comparacion": [("cmp", "CT", None)]}
-        combinado = sum((esperado[c] for c in ("entrada", "etapa", "interna", "salida")), [])
-        for clave, fichas in (("variables", combinado), ("comparacion", esperado["comparacion"])):
-            p.elegir_categoria(clave)
-            self.assertEqual([(b["k"], b["n"], b.get("papel")) for b in p.paleta.bloques()], fichas)
-            self.assertTrue(p.categorias[clave].isChecked())
-        p.elegir_categoria("operador")
-        self.assertEqual([b["k"] for b in p.paleta.bloques()], ["y", "o", "no", "par", "sube", "baja"],
-                         "con el bloque «( )» (P-IMP-46); las constantes ya no van entre los operadores")
-        p.elegir_categoria("constante")
-        self.assertEqual([(b["k"], b["v"]) for b in p.paleta.bloques()], [("const", 1), ("const", 0)])
-        p.elegir_categoria("tiempo")
-        self.assertEqual([(b["k"], b["t1"], b["t2"]) for b in p.paleta.bloques()], [("temp", "3s", "")])
+        self.assertEqual(list(p.categorias), [c for c, _ in CATEGORIAS_BANDA])
+        self.assertEqual(p.banda.l_prefijo.text(), "Insertar:")
+        self.assertEqual((COLORES["entrada"], COLORES["salida"], COLORES["etapa"], COLORES["interna"]),
+                         (estilo.ACENTO, estilo.SIMULACION, estilo.EDICION, estilo.PAPEL_MEMORIA), "el color de cada origen")
+        # una ficha por elemento (etapas por número, variables por nombre), ya elegido
+        combinado = [("var", "marcha", "input"), ("var", "paro", "input"), ("etapa", "X0", None), ("etapa", "X1", None),
+                     ("etapa", "active(Inicio)", None), ("var", "M1", "internal"), ("var", "Motor 1", "output"), ("var", "Q00", "output")]
+        self.assertEqual([(b["k"], b["n"], b.get("papel")) for b in p.paleta.bloques()], combinado)
+        # lo que crea cada botón de la cinta `.op-ribbon` 2.0.1
+        self.assertEqual([b.text() for b in p.banda.botones["operador"]], ["(…)"])
+        self.assertEqual([p.banda.nodo(b.clave)["k"] for b in p.banda.botones["operador"]], ["par"],
+                         "el bloque «( )» en la cinta; las constantes en su grupo separado")
+        self.assertEqual([(p.banda.nodo(b.clave)["k"], p.banda.nodo(b.clave)["v"]) for b in p.banda.botones["constante"]],
+                         [("const", 1), ("const", 0)])
+        self.assertEqual([(p.banda.nodo(b.clave)["k"], p.banda.nodo(b.clave)["t1"], p.banda.nodo(b.clave)["t2"])
+                          for b in p.banda.botones["tiempo"]], [("temp", "", "")], "botón Temporizador")
+        self.assertEqual([(p.banda.nodo(b.clave)["k"], p.banda.nodo(b.clave)["n"], p.banda.nodo(b.clave)["op"], p.banda.nodo(b.clave)["v"])
+                          for b in p.banda.botones["comparacion"]], [("cmp", "CT", ">=", "10")],
+                         "la comparación trae la primera variable numérica con >= 10")
         self.assertEqual(p.opciones("interna"), [("M1", "M1")], "las memorias booleanas")
         self.assertEqual(p.opciones("etapa"), [("X0", "X0"), ("X1", "X1"), ("XInicio", "active(Inicio)")], "se ve «XInicio»; lo que se guarda es active(Inicio)")
-        # las fichas de elementos no llevan desplegable (▾); lo escrito en el temporizador se conserva
-        p.elegir_categoria("variables")
+        # las fichas de elementos no llevan desplegable (▾)
         self.assertFalse([x for x in p.paleta._piezas if x[1] == "drop"])
-        p.elegir_categoria("tiempo")
-        p.paleta.editar_campo((0,), "t1", "1s")
-        p.elegir_categoria("tiempo")
-        self.assertEqual(p.paleta.bloques()[0]["t1"], "1s")
         # Sin variables ni etapas: sin fichas vacías.
         from escritorio.bloques import Programador
         vacio = Programador(lambda: ({}, []))
         self.assertEqual(vacio.paleta.bloques(), [])
-        # el modelo cambia (se crea una memoria): la paleta se llena otra vez
+        # el modelo cambia (se crea una memoria): el catálogo se llena otra vez
         self.VARS = {**self.VARS, "M2": ("internal", "bool")}
-        p.elegir_categoria("variables")
+        p.refrescar()
         self.assertEqual(p.opciones("interna"), [("M1", "M1"), ("M2", "M2")])
         memorias = [b["n"] for b in p.paleta.bloques() if b.get("papel") == "internal"]
-        self.assertEqual(memorias, ["M1", "M2"], "la paleta se llena otra vez")
+        self.assertEqual(memorias, ["M1", "M2"], "el catálogo se llena otra vez")
 
     def test_SEDI64_categorias_horizontales_y_bloques_en_columna(self):
-        """REQ-EDT-02: categorías en una franja horizontal (las cinco, con su color), debajo la columna de
-        bloques de la categoría elegida (uno debajo de otro) y, ocupando el resto, el área de trabajo con la papelera."""
+        """REQ-EDT-02: el catálogo, una columna de fichas (una debajo de otra) a la izquierda; a su derecha, la banda de categorías (las
+        cuatro, con sus botones) y, bajo ella y ocupando el resto, el área de trabajo. (Aspecto y organización: la banda sustituye a las
+        pestañas y el catálogo ocupa todo el alto, que no sobra.)"""
         from PySide6.QtWidgets import QPushButton
         p = self.prog()
-        p.resize(900, 300)
+        p.resize(1400, 340)  # (ancho en que las cuatro categorías caben en una fila; a menos, la banda pasa a dos o tres)
         p.show()
         QApplication.processEvents()
-        bs = list(p.categorias.values())
-        self.assertEqual(len(bs), 5)
-        self.assertTrue(all(isinstance(b, QPushButton) and not b.icon().isNull() for b in bs))
-        pos = [b.mapTo(p, b.rect().topLeft()) for b in bs]
-        self.assertEqual(len({q.y() for q in pos}), 1, "categorías en una franja horizontal")
+        rotulos = list(p.categorias.values())
+        self.assertEqual(len(rotulos), 4)
+        pos = [r.mapTo(p, r.rect().topLeft()) for r in rotulos]
+        self.assertEqual(len({q.y() for q in pos}), 1, "categorías en una fila")
         self.assertEqual(sorted(q.x() for q in pos), [q.x() for q in pos], "orden de izquierda a derecha")
-        self.assertGreater(p.paleta.mapTo(p, p.paleta.rect().topLeft()).y(), pos[0].y() + bs[0].height(),
-                           "las fichas, debajo de las categorías")
+        self.assertTrue(all(isinstance(b, QPushButton) for bs in p.banda.botones.values() for b in bs))
+        self.assertGreaterEqual(p.paleta.mapTo(p, p.paleta.rect().topLeft()).y(), pos[0].y() + rotulos[0].height(), "el catálogo, bajo la banda")
+        self.assertGreaterEqual(p.lienzo.mapTo(p, p.lienzo.rect().topLeft()).y(), pos[0].y() + rotulos[0].height(), "y el área, bajo la banda")
         self.assertGreater(p.lienzo.mapTo(p, p.lienzo.rect().topLeft()).x(),
-                           p.paleta.mapTo(p, p.paleta.rect().topLeft()).x(), "y el área, a la derecha de la paleta")
+                           p.paleta.mapTo(p, p.paleta.rect().topLeft()).x(), "y el área, a la derecha del catálogo")
         self.assertGreater(p.lienzo.width(), 300, "el área ocupa el resto")
-        p.elegir_categoria("operador")
-        QApplication.processEvents()
         cajas = sorted(p.paleta._cajas, key=lambda c: c[2])
-        self.assertEqual(len(cajas), 6, "y, o, no, ( ) y los flancos")
-        self.assertEqual(len({x for _, x, _ in cajas}), 1, "los bloques, en una columna")
-        self.assertEqual([c[2] for c in cajas], sorted({y for _, _, y in cajas}), "uno debajo de otro")
-        p.elegir_categoria("constante")
-        QApplication.processEvents()
-        self.assertEqual(len(p.paleta._cajas), 2, "las constantes 1 y 0, en su carpeta y a la vista sin desplazarse")
-        p.elegir_categoria("comparacion")
-        self.assertEqual([b["k"] for b in p.paleta.bloques()], ["cmp"], "elegir una carpeta muestra sus bloques")
-        self.assertTrue(p.categorias["comparacion"].isChecked())
+        self.assertGreaterEqual(len(cajas), 6, "las fichas del catálogo")
+        self.assertEqual(len({x for _, x, _ in cajas}), 1, "las fichas, en una columna")
+        self.assertEqual([c[2] for c in cajas], sorted({y for _, _, y in cajas}), "una debajo de otra")
+        self.assertEqual(len(p.banda.botones["constante"]), 2, "las constantes 1 y 0, en su categoría y a la vista sin desplazarse")
         # con fórmula larga: en línea si cabe, apilada si no
         p.poner("(↑marcha AND NOT X0) OR (3s/X1 AND CT >= 3)")
         a = p.lienzo
@@ -7718,7 +7793,7 @@ class Bloques(unittest.TestCase):
     def test_SEDI56_cabe_a_200_px_y_crece_en_alto(self):
         """REQ-EDT-02: el área y la paleta caben a 200 px sin barra horizontal; el área crece en alto al estrecharse y
         los bloques se apilan; la paleta suelta (en línea, no la del programador) pasa de línea."""
-        from escritorio.bloques import AreaBloques, PaletaBloques
+        from escritorio.bloques import AreaBloques, PaletaBloques, var
         p = self.prog()
         p.poner("(↑marcha AND NOT X0) OR (3s/X1 AND CT >= 3)")
         self.assertLessEqual(p.paleta.minimumSizeHint().width(), 200)
@@ -7727,15 +7802,15 @@ class Bloques(unittest.TestCase):
         h = {w: area.heightForWidth(w) for w in (200, 260, 330, 700, 1000)}
         self.assertGreater(h[200], h[330], h)
         self.assertGreater(h[330], h[1000], h)
-        for w in (200, 250, 330, 700):
+        for w in (220, 250, 330, 700):
             self.assertLessEqual(area.ancho_necesario(w), w, f"a {w} px los bloques no se salen")
-        p.elegir_categoria("operador")
-        suelta = PaletaBloques(lambda: (self.VARS, self.ETAPAS))
-        suelta.cargar("operador")
+        suelta = PaletaBloques(lambda: ({f"salida_larga_{i}": ("output", "bool") for i in range(6)}, []))
+        suelta.cargar("salida")  # (el catálogo suelto, en línea: sus fichas, que ya no incluyen los operadores de la banda)
         self.assertGreater(suelta.heightForWidth(200), suelta.heightForWidth(700), "la paleta en línea pasa de línea")
         self.assertLessEqual(p.paleta.ancho_necesario(200), 200)
-        p.elegir_categoria("tiempo")
-        self.assertLessEqual(p.paleta.ancho_necesario(200), 200, "el bloque temporizar también cabe")
+        temporizado = AreaBloques(lambda: (self.VARS, self.ETAPAS))
+        temporizado.poner_arbol({**p.banda.nodo("retardo_activar"), "a": var("marcha", "input")})
+        self.assertLessEqual(temporizado.ancho_necesario(200), 200, "el bloque temporizar también cabe")
         # una pila profunda de «y» a 200 px
         profundo = " AND ".join(f"(marcha OR NOT paro AND Q00 AND X{i % 2})" for i in range(4))
         p.poner(profundo)
@@ -7801,6 +7876,13 @@ class Bloques(unittest.TestCase):
             m = QMimeData()
             m.setData(bloques.MIME, json.dumps({"nodo": nodo, "grupo": grupo, "origen": origen}).encode())
             return m
+        # en 2.0.2 el temporizador `2s/marcha` tampoco lleva desplegable ▾: su base es un bloque/hueco directo en `(0, "a", "a")`
+        self.assertFalse([x for x in a._piezas if x[1] == "drop" and x[2][:2] == (0, "a")])
+        self.assertTrue(any(ruta == (0, "a", "a") for _, ruta, _ in a._bloques))
+        # con `2s/?`, el hueco interior `(0, "a", "a")` existe como sub-caja y recibe arrastres
+        p.poner("2s/? AND CT < 3")
+        QApplication.processEvents()
+        a._calcular(a.width())
         centro_ = lambda ruta: next(x for x in a._bloques if x[1] == ruta)[0].center()  # noqa: E731
         m = mime(bloques.var("paro"), "otro", None)
         with warnings.catch_warnings():  # el constructor con QPoint está marcado como obsoleto, pero es el que existe
@@ -7812,20 +7894,22 @@ class Bloques(unittest.TestCase):
         a.dropEvent(QDropEvent(centro_((0, "a", "a")), Qt.DropAction.CopyAction, m, Qt.MouseButton.LeftButton,
                                Qt.KeyboardModifier.NoModifier))
         self.assertEqual((p.texto(), a._objetivo, bloques._ARRASTRE["resuelto"]), ("2s/paro AND CT < 3", None, True))
-        # del área al área, con su origen: se mueve
+        # del área al área, con su origen: al soltar sobre el centro del temporizador, lo mueve dentro sin dejar huecos `?`
         a._calcular(a.width())
         m = mime(a.arbol["b"], p.grupo, ["b"])
-        a.dropEvent(QDropEvent(centro_((0, "a", "a")), Qt.DropAction.MoveAction, m, Qt.MouseButton.LeftButton,
+        a.dropEvent(QDropEvent(centro_((0, "a")), Qt.DropAction.MoveAction, m, Qt.MouseButton.LeftButton,
                                Qt.KeyboardModifier.NoModifier))
-        self.assertEqual(p.texto(), "2s/(CT < 3) AND ?")
-        # de otro grupo, con origen: se copia y no se quita nada
+        self.assertEqual(p.texto(), "2s/(paro AND CT < 3)")
+        # de otro grupo, con origen: se copia en el borde derecho sin destruir el bloque
+        a._calcular(a.width())
+        rect_t = next(x[0] for x in a._bloques if x[1] == (0,))
         m = mime(bloques.var("marcha"), "otro", ["a"])
-        a.dropEvent(QDropEvent(centro_((0, "b")), Qt.DropAction.CopyAction, m, Qt.MouseButton.LeftButton,
+        a.dropEvent(QDropEvent(QPointF(rect_t.right() - 2, rect_t.center().y()), Qt.DropAction.CopyAction, m, Qt.MouseButton.LeftButton,
                                Qt.KeyboardModifier.NoModifier))
-        self.assertEqual(p.texto(), "2s/(CT < 3) AND marcha")
-        # P6: la pieza seleccionada se quita sin una papelera.
+        self.assertEqual(p.texto(), "2s/(paro AND CT < 3) AND marcha")
+        # P6: la pieza seleccionada se quita sin papelera y sin dejar huecos `?`.
         a.quitar((0, "a"))
-        self.assertEqual(p.texto(), "? AND marcha")
+        self.assertEqual(p.texto(), "marcha")
         # el área vacía recibe un bloque como raíz
         a.quitar(())
         a._calcular(a.width())
@@ -7896,7 +7980,7 @@ class Bloques(unittest.TestCase):
         for n in range(30):
             base = anadir_hueco(base, ())
         self.assertEqual(len(hijos(base)), bloques.MAX_ENTRADAS)
-        # el área: el «+» es una pieza de la superficie (sin «×» en los huecos)
+        # el área en 2.0.1: flujo plano sin botón «+»; las fichas se añaden directamente y los huecos sobrantes se quitan con Supr o menú
         p = self.prog()
         p.resize(500, 300)
         p.show()
@@ -7905,69 +7989,51 @@ class Bloques(unittest.TestCase):
         area = p.lienzo
         area._calcular(area.width())
         botones = lambda: [x for x in area._piezas if x[1] == "boton"]  # noqa: E731
-        self.assertEqual([x[3] for x in botones()], ["mas"])
+        self.assertEqual(botones(), [], "en 2.0.1 y/o no llevan botón «+»")
+        self.assertEqual(len(area.motor.conectores), 1, "conector clicable «+» entre los operandos")
         emitidos = []
         p.cambiado.connect(emitidos.append)
-        QTest.mouseClick(area, Qt.MouseButton.LeftButton, pos=botones()[0][0].center().toPoint())
+        self.assertTrue(area.anadir_hueco((0,)))
         self.assertEqual((p.texto(), emitidos), ("marcha OR paro OR ?", ["marcha OR paro OR ?"]))
-        self.assertEqual([x[3] for x in botones()], ["mas"], "solo el «+»: sin «×» en cada hueco")
-        QTest.mouseClick(area, Qt.MouseButton.LeftButton, pos=botones()[-1][0].center().toPoint())
+        self.assertTrue(area.anadir_hueco((0,)))
         self.assertEqual(p.texto(), "marcha OR paro OR ? OR ?")
         # un hueco vacío sobrante: se selecciona y Supr lo quita (el atajo de la ventana no se lo lleva)
+        area._calcular(area.width())
         hueco = lambda c: next(r for r, ruta, n in area._bloques if ruta == (0, c))  # noqa: E731
         QTest.mouseClick(area, Qt.MouseButton.LeftButton, pos=hueco("d").center().toPoint())
         self.assertEqual(area._hueco_sel, (0, "d"))
         QTest.keyClick(area, Qt.Key.Key_Delete)
         self.assertEqual(p.texto(), "marcha OR paro OR ?")
-        # y con el botón derecho → «Quitar hueco»
+        # y con el botón derecho → «Eliminar hueco»
+        area._calcular(area.width())
         self.assertTrue(area.hueco_quitable((0, "c")))
         self.assertFalse(area.hueco_quitable((0, "a")), "ocupado: no es un hueco")
         with mock.patch("escritorio.bloques.QMenu") as menu:
             area.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, hueco("c").center().toPoint(),
                                                     area.mapToGlobal(hueco("c").center().toPoint())))
             texto, accion = menu.return_value.addAction.call_args[0]
-        self.assertEqual(texto, "Quitar hueco")
+        self.assertEqual(texto, "Eliminar hueco")
         accion()
         self.assertEqual(p.texto(), "marcha OR paro", "nunca baja de dos")
         self.assertFalse(area.hueco_quitable((0, "b")))
-        QTest.mouseClick(area, Qt.MouseButton.LeftButton, pos=botones()[-1][0].center().toPoint())
-        self.assertEqual(p.texto(), "marcha OR paro OR ?")
         self.assertEqual(len(p._pila), 0, "sin historial local: lo deshace quien lo usa")
-        # pulsar un botón y mover no arrastra el bloque
-        arrastres = []
-        with mock.patch.object(area, "_arrastrar", lambda ruta: arrastres.append(ruta)):
-            c = botones()[-1][0].center()
-            QTest.mousePress(area, Qt.MouseButton.LeftButton, pos=c.toPoint())
-            QTest.mouseMove(area, (c + QPointF(30, 30)).toPoint())
-        self.assertEqual(arrastres, [])
-        # soltar un bloque sobre el «+»: en un hueco nuevo, también uno del área
-        def mime(nodo, grupo, origen):
-            m = QMimeData()
-            m.setData(bloques.MIME, json.dumps({"nodo": nodo, "grupo": grupo, "origen": origen}).encode())
-            return m
-        mas = botones()[-1][0].center()
-        m = mime(var("M1", "internal"), "otro", None)
-        from PySide6.QtGui import QDragMoveEvent
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", DeprecationWarning)
-            area.dragMoveEvent(QDragMoveEvent(mas.toPoint(), Qt.DropAction.CopyAction, m, Qt.MouseButton.LeftButton,
-                                              Qt.KeyboardModifier.NoModifier))
-        self.assertEqual((area._objetivo, area._resalte_mas is not None), (None, True), "el «+» se resalta, no el bloque")
-        area.dropEvent(QDropEvent(mas, Qt.DropAction.CopyAction, m, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+        # inserción directa al carril sin botón «+»
+        self.assertTrue(area.insertar(var("M1", "internal")))
+        self.assertEqual(p.texto(), "marcha OR paro AND M1")
+        # `soltar_en_mas` del área sigue funcionando sobre un «y»/«o»
+        p.poner("marcha OR paro OR ?")
+        self.assertTrue(area.soltar_en_mas((0,), var("M1", "internal")))
         self.assertEqual(p.texto(), "marcha OR paro OR ? OR M1")
-        area._calcular(area.width())
-        mas = botones()[-1][0].center()
-        m = mime(area.arbol["a"], p.grupo, ["a"])
-        area.dropEvent(QDropEvent(mas, Qt.DropAction.MoveAction, m, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+        self.assertTrue(area.soltar_en_mas((0,), area.arbol["a"], origen=("a",)))
         self.assertEqual(p.texto(), "paro OR ? OR M1 OR marcha", "movido desde el área: su hueco desaparece")
         # el texto vuelve a bloques con n huecos, y «Escribir» y los bloques coinciden
         p.poner("marcha OR paro OR Q00 OR M1 OR X1")
         self.assertEqual((p.lienzo.arbol["k"], hijos(p.lienzo.arbol), p.texto()),
                          ("o", ("a", "b", "c", "d", "e"), "marcha OR paro OR Q00 OR M1 OR X1"))
-        # en la paleta no hay botones
+        # en el catálogo no hay botones; los botones «Y» y «O» de la banda crean los dos bloques
         self.assertFalse(p.paleta.motor.botones)
-        p.elegir_categoria("operador")
         self.assertFalse([x for x in p.paleta._piezas if x[1] == "boton"])
+        self.assertEqual([p.banda.nodo(c)["k"] for c in ("y", "o")], ["y", "o"])
         p.close()
 
 

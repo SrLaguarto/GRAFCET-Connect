@@ -248,7 +248,7 @@ class InterfazJ(unittest.TestCase):
         self.bombear()
         self.assertFalse(t.controles.aviso.isVisible())
         self.assertTrue(t.x.isEnabled())
-        form = t.panel_propiedades.widget().layout()
+        form = t.form_campos
         for campo in (t.x, t.y, t.altura):
             label = form.labelForField(campo)
             self.assertLess(label.geometry().right(), campo.x())

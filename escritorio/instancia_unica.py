@@ -7,10 +7,11 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QElapsedTimer, QLockFile, QStandardPaths, Qt, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QMessageBox  # QMessageBox se conserva por parches en pruebas
 from shiboken6 import isValid
 
 from grafcet.examples import EJEMPLOS
+from .dialogo_base import avisar
 
 MAX_MENSAJE = 16384
 
@@ -90,7 +91,7 @@ class InstanciaUnica(QObject):
             raise RuntimeError("La ventana abierta no responde. Inténtalo de nuevo cuando termine de cerrarse.")
         except (OSError, RuntimeError, ValueError) as exc:
             self.codigo = 2
-            QMessageBox.warning(None, "GRAFCET Connect", str(exc))
+            avisar(None, "GRAFCET Connect", str(exc))
             self.cerrar()
             return False
 

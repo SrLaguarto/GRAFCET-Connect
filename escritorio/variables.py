@@ -14,32 +14,38 @@ from __future__ import annotations
 
 from typing import Any
 
-import re
 import unicodedata
 
 from PySide6.QtCore import QEvent, QTimer, Qt, Signal, QSize
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QKeySequence
-from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QHeaderView, QLabel, QPushButton, QGridLayout, QMenu, QSizePolicy,
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QKeySequence, QPainter
+from PySide6.QtWidgets import (QAbstractItemDelegate, QAbstractItemView, QApplication, QComboBox, QFrame, QHBoxLayout,
+                               QHeaderView, QLabel, QPushButton, QMenu,
                                QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from shiboken6 import isValid
 
 from . import estilo
-from .paneles import AIRE_LINEAS, CabeceraCompacta, ContextoNombres, ReparteColumnas, SALTO
+from .textos import TERMINOS, nombre_tipo
+from .componentes_comunes import DesplegableAcotado, pintar_barra_papel
+from .paneles import CabeceraCompacta, ReparteColumnas
 from .diagrama import COL
 from .edicion import Parpadeo
 
-NOMBRE_MIN = 96  # lo menos que mide la columna del nombre a cualquier tamaño: «Papel» y «Tipo» se abrevian (o se desplaza la tabla) antes de que baje de ahí
+NOMBRE_MIN = 96  # La columna del nombre tiene prioridad al repartir el espacio.
 
-PAPELES = (("input", "Entrada"), ("output", "Salida"), ("internal", "Memoria"))
+PAPELES = tuple(TERMINOS["papeles"].items())
 # Los tipos que se ofrecen. Un fichero antiguo puede traer otros (decimal de 1 o 3 decimales, duración): se muestran con
 # su tipo y siguen funcionando, pero si se cambia el tipo solo se elige entre estos.
-TIPOS = (({"kind": "bool"}, "Booleana"), ({"kind": "int"}, "Entera"), ({"kind": "decimal", "scale": 2}, "Decimal (2)"))
+TIPOS = tuple(
+    (tipo, nombre_tipo(tipo))
+    for tipo in ({"kind": "bool"}, {"kind": "int"}, {"kind": "decimal", "scale": 2})
+)
 COLUMNAS = ["Nombre", "Papel", "Tipo"]
-SIN_NOMBRE = "Hay una variable sin nombre: escríbale un nombre o quítela"
+SIN_NOMBRE = "Hay una variable sin nombre: escríbele un nombre o elimínala"
 NARANJA = "#ffd2ad"
 ROJO_SUAVE = "#fbdcdc"  # el fondo de la celda con un error al pegar (con el texto en rojo)
-MARCADOR = "nueva variable…"  # el texto gris de la fila de muestra (solo con la tabla vacía)
+MARCADOR = "nueva variable…"
+MARCADOR_PENDIENTE = "Nombre de variable…"
 PAPELES_TEXTO = {"entrada": "input", "e": "input", "salida": "output", "s": "output", "memoria": "internal", "m": "internal"}
 TIPOS_TEXTO = {"booleana": {"kind": "bool"}, "bool": {"kind": "bool"}, "entera": {"kind": "int"}, "decimal": {"kind": "decimal", "scale": 2}}
 
@@ -68,7 +74,6 @@ def estilo_combo() -> str:
     return f"QComboBox {{ padding: 0px 1px 0px 3px; min-height: 0; font-size: {estilo.T_PEQUENA}px; }} QComboBox::drop-down {{ width: 14px; }}"
 
 
-ESTILO_COMBO = estilo_combo()
 
 
 def _clave_tipo(t: dict[str, Any]) -> tuple[Any, ...]:
@@ -83,71 +88,78 @@ def abreviar_papel(texto: str) -> str:
     return ABREVIATURAS_PAPEL.get(texto, texto)
 
 
-def abreviar_tipo(texto: str) -> str:
-    """El tipo en pocas letras («Bool.», «Entera», «Dec. 2» por «Decimal (2)», «Dur.»). La celda conserva el texto entero y lo lleva en su ayuda."""
-    if texto == "Booleana":
-        return "Bool."
-    if texto == "Duración":
-        return "Dur."
-    m = re.fullmatch(r"Decimal \((\d+)\)", texto)
-    return f"Dec. {m.group(1)}" if m else texto
-
-
-def nombre_tipo(t: dict[str, Any]) -> str:
-    """El tipo en palabras: los que se ofrecen, y «Decimal (3)», «Duración»… los de un fichero antiguo."""
-    for tt, texto in TIPOS:
-        if _clave_tipo(tt) == _clave_tipo(t):
-            return texto
-    kind = t.get("kind")
-    return {"decimal": f"Decimal ({t.get('scale')})", "duration": "Duración"}.get(kind, str(kind))
-
-
 class _DelegadoCombo(QStyledItemDelegate):
     """Papel y Tipo se ven como texto; al editar la celda aparece el desplegable con las opciones. Al elegir, se aplica y
     el desplegable se cierra."""
+
+    FRANJA_ESPACIO = int(estilo.BARRA_PAPEL_ANCHO) + 2 * estilo.E1
 
     def __init__(self, panel: "PanelVariables") -> None:
         super().__init__(panel.tabla)
         self.panel = panel
 
+    def _papel_franja(self, fila: int) -> str | None:
+        if not 0 <= fila < len(self.panel._filas):
+            return None
+        f = self.panel._filas[fila]
+        if f.get("blanca"):
+            return None
+        return f["papel"]
+
     def initStyleOption(self, option: Any, index: Any) -> None:  # noqa: N802
-        """Lo que se ve en la celda: el **nombre entero**, partido por los «_» en las líneas que haga falta (`ContextoNombres.lineas`: la fila
-        crece lo necesario), y el papel y el tipo en palabras donde caben y abreviados donde no (la celda sigue teniendo el texto entero:
-        lo leen las pruebas y la ayuda emergente)."""
+        """Muestra una línea por celda. El tipo completo queda en el modelo y en la ayuda emergente."""
         super().initStyleOption(option, index)
         if not option.text:
-            if index.column() == 0 and 0 <= index.row() < len(self.panel._filas) and self.panel._filas[index.row()].get("blanca"):
-                option.text = MARCADOR  # (la fila en blanco del final: su texto de ayuda, en gris)
-                option.palette.setColor(option.palette.ColorRole.Text, QColor(estilo.TINTA_2))
-                option.palette.setColor(option.palette.ColorRole.HighlightedText, QColor(estilo.TINTA_2))
+            if index.column() == 0 and 0 <= index.row() < len(self.panel._filas):
+                option.text = MARCADOR if self.panel._filas[index.row()].get("blanca") else MARCADOR_PENDIENTE
+                option.font.setItalic(True)
+                option.palette.setColor(option.palette.ColorRole.Text, QColor(estilo.TINTA_3))
+                option.palette.setColor(option.palette.ColorRole.HighlightedText, QColor(estilo.TINTA_3))
             return
         if index.column() == 0:
-            margen = 2 * (QApplication.style().pixelMetric(QStyle.PixelMetric.PM_FocusFrameHMargin) + 1) + 2
-            option.text = SALTO.join(self.panel.contexto.lineas(option.text, QFontMetrics(option.font), option.rect.width() - margen))
-            option.textElideMode = Qt.TextElideMode.ElideNone
-            option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText  # (las líneas son las de arriba)
-        elif not self.panel.completo:
-            option.text = (abreviar_papel if index.column() == 1 else abreviar_tipo)(option.text)
+            option.font.setWeight(QFont.Weight.DemiBold)
+            option.textElideMode = Qt.TextElideMode.ElideMiddle
+            option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText
+        else:
+            option.palette.setColor(option.palette.ColorRole.Text, QColor(estilo.TINTA_2))
+            if index.column() == 1 and not self.panel.completo:
+                option.text = abreviar_papel(option.text)
+
+    def paint(self, painter: QPainter, option: Any, index: Any) -> None:  # noqa: N802
+        if index.column() != 0:
+            super().paint(painter, option, index)
+            return
+        papel = self._papel_franja(index.row())
+        if papel is None:
+            super().paint(painter, option, index)
+            return
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        # Fondo y borde inferior de la celda completa
+        estilo_w = opt.widget.style() if opt.widget else QApplication.style()
+        opt_fondo = QStyleOptionViewItem(opt)
+        opt_fondo.text = ""
+        estilo_w.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt_fondo, painter, opt.widget)
+        pintar_barra_papel(painter, opt.rect.left() + estilo.E1, opt.rect.center().y(), papel)
+        # Texto desplazado a la derecha de la franja
+        opt_txt = QStyleOptionViewItem(opt)
+        opt_txt.rect = opt.rect.adjusted(self.FRANJA_ESPACIO, 0, 0, 0)
+        opt_txt.backgroundBrush = QBrush()
+        opt_txt.state &= ~QStyle.StateFlag.State_Selected
+        if opt.state & QStyle.StateFlag.State_Selected:
+            opt_txt.palette.setColor(opt_txt.palette.ColorRole.Text, opt.palette.color(opt.palette.ColorRole.HighlightedText))
+        estilo_w.drawControl(QStyle.ControlElement.CE_ItemViewItem, opt_txt, painter, opt.widget)
 
     def sizeHint(self, option: Any, index: Any) -> QSize:  # noqa: N802
-        """Una línea: el alto de fila de siempre (26 px, 30 a pantalla completa); un nombre partido en varias, lo que miden sus líneas más un poco
-        de aire arriba y abajo (varias líneas seguidas no se pegan a las de al lado)."""
         tam = super().sizeHint(option, index)
-        alto = self.panel._alto_fila()
-        if index.column() == 0:
-            opcion = QStyleOptionViewItem(option)
-            self.initStyleOption(opcion, index)
-            lineas = opcion.text.count(SALTO) + 1
-            if lineas > 1:
-                alto = max(alto, lineas * QFontMetrics(opcion.font).lineSpacing() + 2 * AIRE_LINEAS + 2)
-        tam.setHeight(alto)
+        tam.setHeight(self.panel._alto_fila())
         return tam
 
     def createEditor(self, parent: QWidget, option: Any, index: Any) -> QWidget:  # noqa: N802
         if index.column() == 0:
             return super().createEditor(parent, option, index)
         r, c = index.row(), index.column()
-        cb = QComboBox(parent)
+        cb = DesplegableAcotado(parent)
         cb.setFont(self.panel.fuente)
         cb.setStyleSheet(estilo_combo())
         actual = self.panel.dato_actual(r, c)
@@ -230,6 +242,7 @@ class _Aviso(QLabel):
 
 class PanelVariables(QWidget):
     detalle = Signal(str)  # la línea de detalle de la fila actual (nombre entero, papel y tipo): la ventana la pone en su barra de estado
+    conteo = Signal(int)   # número de variables reales en el modelo (para la píldora del encabezado)
 
     def __init__(self) -> None:
         super().__init__()
@@ -242,13 +255,14 @@ class PanelVariables(QWidget):
         self._clave = ""
         self._llenando = False
         self._rechazado = False  # el último nombre confirmado se rechazó (`_confirmar_edicion`)
-        self.contexto = ContextoNombres()  # los nombres de la tabla: partidos por los «_», nunca dos que se lean igual
-        self.completo = False  # «Papel» y «Tipo» en palabras (hay sitio con el nombre en sus 96 px) o abreviados («Entr.», «Bool.»): `ReparteColumnas`
+        self.completo = False  # Papel en palabras si cabe o abreviado.
         self.parpadeo = Parpadeo(self)  # la fila que parpadea en naranja tras un error
         self.parpadeo.cambia.connect(self._pintar)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
         self.tabla = _Tabla(0, len(COLUMNAS))
+        self.tabla.setShowGrid(False)
         self.tabla.setHorizontalHeader(CabeceraCompacta(Qt.Orientation.Horizontal, self.tabla))  # (su texto, sin márgenes de más: «Nombre» entero)
         self.tabla.suprimir.connect(self.quitar_seleccion)
         self.tabla.pegar.connect(self.pegar_portapapeles)
@@ -260,107 +274,134 @@ class PanelVariables(QWidget):
         self.tabla.setFont(self.fuente)
         self.tabla.setHorizontalHeaderLabels(COLUMNAS)
         self.tabla.verticalHeader().hide()
-        self.tabla.verticalHeader().setDefaultSectionSize(self._alto_fila())  # filas de 26 px (30 a pantalla completa): caben cinco con sus botones a 1366×768 y Propiedades abierto
-        self.tabla.verticalHeader().setMinimumSectionSize(self._alto_fila())  # (un nombre partido en dos o tres líneas hace crecer su fila: `_alturas_filas`)
+        vertical = self.tabla.verticalHeader()
+        vertical.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        vertical.setDefaultSectionSize(self._alto_fila())
+        vertical.setMinimumSectionSize(self._alto_fila())
         self.tabla.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.tabla.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.tabla.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         cab = self.tabla.horizontalHeader()
         cab.setDefaultAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         cab.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)  # el nombre se lleva lo que sobra (`ReparteColumnas` le da, como poco, sus 96 px)
-        cab.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)  # Papel y Tipo, enteros o abreviados («Entr.», «Bool.»): lo justo (se fija abajo)
+        cab.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)  # Papel y Tipo, con el papel completo o abreviado: lo justo (se fija abajo)
         cab.setSectionResizeMode(2, QHeaderView.ResizeMode.Fixed)
         self._anchos_columnas()
         cab.setMinimumSectionSize(20)
         self.tabla.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)  # los nombres largos se elidén; si ni así cabe, barra
         self.tabla.setMinimumWidth(154)  # por debajo, el panel que la contiene se desplaza en vez de aplastar las columnas
-        self.tabla.setTextElideMode(Qt.TextElideMode.ElideMiddle)  # (el delegado ya elide el nombre conservando lo que lo distingue)
+        self.tabla.setTextElideMode(Qt.TextElideMode.ElideMiddle)
         self.tabla.setItemDelegate(_DelegadoCombo(self))
         self.tabla.setMouseTracking(True)  # pasar el ratón por una fila pone su nombre entero en la línea de detalle
         self.tabla.entered.connect(lambda indice: self._detallar(indice.row()))
         self.tabla.viewport().installEventFilter(self)
         self.tabla.clicked.connect(self._clic)
-        self.tabla.setMinimumHeight(24)
+        self.tabla.setMinimumHeight(80)
         self.tabla.itemChanged.connect(self._editado)
         self.tabla.currentCellChanged.connect(lambda fila, *_: self._detallar(fila))
         self.tabla.horizontalHeader().geometriesChanged.connect(self._ajustar_tabla)
         self.ancho_nominal = 0  # el ancho útil de la tabla con el panel como se abre (lo pone la ventana con el ancho de sus paneles laterales); 0: el de ahora
         self.reparto = ReparteColumnas(self.tabla, 0, NOMBRE_MIN, self._planes, self._elegir_plan, self._ajustar_tabla,
                                        lambda: self.ancho_nominal or self.tabla.viewport().width())
-        lay.addWidget(self.tabla)
+        lay.addWidget(self.tabla, 1)
+        pie = QFrame()
+        pie.setObjectName("pieVariables")
+        pie.setStyleSheet(f"QFrame#pieVariables {{ background: {estilo.SUPERFICIE_2}; border-top: 1px solid {estilo.BORDE}; }}")
+        pl = QVBoxLayout(pie)
+        pl.setContentsMargins(estilo.E2, estilo.E2, estilo.E2, estilo.E2)
+        pl.setSpacing(estilo.E1)
         cont = self.cont = QWidget()
         cont.setStyleSheet(self._hoja_botones())
-        fila = QGridLayout(cont)
+        acciones = QVBoxLayout(cont)
+        acciones.setContentsMargins(0, 0, 0, 0)
+        acciones.setSpacing(estilo.E2)
+        fila = QHBoxLayout()
         fila.setContentsMargins(0, 0, 0, 0)
         fila.setSpacing(estilo.E1)
-        fila.setColumnStretch(0, 1)
-        fila.setColumnStretch(1, 1)
+        acciones.addLayout(fila)
         self.b_nuevas: dict[str, QPushButton] = {}
-        for papel, texto, tip in (("input", "+ Entrada", "Nueva entrada"), ("output", "+ Salida", "Nueva salida"),
-                                  ("internal", "+ Memoria", "Nueva memoria")):
-            b = QPushButton(texto)
-            b.setToolTip(tip)
+        for papel, texto in PAPELES:
+            ayuda = f"Nueva {texto.lower()}"
+            b = estilo.boton_icono(
+                "mas", ayuda, texto=texto,
+                color=estilo.color_papel_variable(papel), clase=QPushButton,
+            )
+            b.setAccessibleName(ayuda)
             b.clicked.connect(lambda _=False, p=papel: self.nueva(p))
             self.b_nuevas[papel] = b
-        self.b_quitar = QPushButton("Eliminar")
+            fila.addWidget(b, 1)
+        self.b_quitar = QPushButton("Eliminar selección")
+        self.b_quitar.setObjectName("botonEliminarVar")
         self.b_quitar.setToolTip("Solo si no se usa en ninguna receptividad ni acción")
-        self.b_quitar.clicked.connect(self.quitar)
-        for i, b in enumerate((*self.b_nuevas.values(), self.b_quitar)):  # botones de la hoja global: 36 px de alto, texto entero
-            b.setMinimumWidth(self._ancho_boton(b.text()))
-            b.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
-            fila.addWidget(b, i // 2, i % 2)
-        lay.addWidget(cont)
-        self.msg = _Aviso()  # sin texto no ocupa alto: así con Propiedades abierto a 1366×768 el panel no necesita barra por fuera
+        self.b_quitar.setEnabled(False)
+        self.b_quitar.clicked.connect(self.quitar_seleccion)
+        self.tabla.selectionModel().selectionChanged.connect(self._actualizar_eliminar)
+        acciones.addWidget(self.b_quitar, alignment=Qt.AlignmentFlag.AlignRight)
+        pl.addWidget(cont)
+        self.msg = _Aviso()  # sin texto no ocupa alto
         self.msg.setWordWrap(True)
         self.msg.hide()
-        lay.addWidget(self.msg)
-        lay.addStretch(1)
+        pl.addWidget(self.msg)
+        self.l_pista = QLabel("Edita nombre, papel o tipo directo en la tabla · Ctrl+V admite Excel.")
+        self.l_pista.setWordWrap(True)
+        self.l_pista.setStyleSheet(f"color: {estilo.TINTA_3}; font-size: 10.5px; background: transparent;")
+        pl.addWidget(self.l_pista)
+        lay.addWidget(pie)
 
     @staticmethod
     def _alto_fila() -> int:
-        return estilo.ALTO_FILA_COMPACTA - 2
+        return estilo.ALTO_ESTANDAR
 
     @staticmethod
     def _hoja_botones() -> str:
-        """Los botones de este panel miden `ALTO_CONTROL_COMPACTO` (26 px, 28 a pantalla completa): con Propiedades abierto, a 1366×768, el panel
-        de Variables no tiene alto para los de la hoja global y se le pondría una barra de desplazamiento por fuera."""
-        alto = estilo.ALTO_CONTROL_COMPACTO
-        return (f"QPushButton {{ min-height: {alto - 2}px; }} "
-                f"QPushButton[tecl=\"true\"]:focus {{ border: 2px dashed {estilo.FOCO}; min-height: {alto - 4}px; padding: 0 11px; }}")
+        alto, lado = estilo.ALTO_CONTROL_COMPACTO + 2, estilo.E1
+        return (f"QPushButton {{ min-height: {alto - 2}px; border-radius: {estilo.R_CONTROL}px; "
+                f"border: 1px solid {estilo.BORDE_FUERTE}; background: {estilo.SUPERFICIE}; color: {estilo.TINTA}; "
+                f"font-size: {estilo.T_PEQUENA - 1}px; font-weight: 600; padding: 0 {lado}px; }} "
+                f"QPushButton#botonEliminarVar {{ padding: 0 {estilo.E2 + 2}px; }} "  # (>= 16 px de aire para SMOD10)
+                f"QPushButton:hover {{ background: {estilo.HOVER}; border-color: {estilo.ACENTO}; color: {estilo.ACENTO_OSCURO}; }} "
+                f"QPushButton#botonEliminarVar:enabled {{ background: {estilo.PELIGRO_FONDO}; "
+                f"border-color: {estilo.PELIGRO_BORDE}; color: {estilo.PELIGRO_TEXTO}; }} "
+                f"QPushButton:disabled {{ color: {estilo.DESHABILITADO}; }} "
+                f"QPushButton[tecl=\"true\"]:focus {{ border: 2px dashed {estilo.FOCO}; "
+                f"min-height: {alto - 4}px; padding: 0 {lado - 1}px; }} "
+                f"QPushButton#botonEliminarVar[tecl=\"true\"]:focus {{ padding: 0 {estilo.E2 + 1}px; }}")
 
     @staticmethod
     def _hoja_tabla() -> str:
-        # (sin marco propio: los 4 px del marco transparente de la hoja global son del nombre; el anillo de foco sale con el teclado)
-        # (el editor de una celda —el nombre, la lista de papel o de tipo— no pasa del alto de su fila: lo garantiza la regla de la hoja global
-        # para los controles dentro de vistas de elementos)
-        return (f"QHeaderView::section {{ padding: 4px 4px; text-align: left; }} QTableWidget {{ font-size: {estilo.T_PEQUENA}px; border: 0; }} "
+        return (f"QHeaderView::section {{ padding: 5px 6px; text-align: left; background: {estilo.SUPERFICIE_3}; "
+                f"color: {estilo.TINTA_2}; font-size: 11px; font-weight: 600; border: 0; border-bottom: 1px solid {estilo.BORDE}; }} "
+                f"QTableWidget {{ font-size: {estilo.T_PEQUENA}px; border: 0; background: {estilo.SUPERFICIE}; "
+                f"selection-background-color: {estilo.ACENTO_SUAVE}; selection-color: {estilo.TINTA}; }} "
+                f"QTableWidget::item {{ border-bottom: 1px solid #edf2f7; padding: 2px 4px; }} "
+                f"QTableWidget::item:selected {{ background: {estilo.ACENTO_SUAVE}; color: {estilo.TINTA}; }} "
                 f"QTableWidget[tecl=\"true\"]:focus {{ border: 2px dashed {estilo.FOCO}; }}")
 
     def _planes(self) -> list[dict[str, Any]]:
-        """Los dos repartos de las columnas, del más completo al más compacto: «Papel» y «Tipo» en palabras («Entrada», «Booleana»: miden lo que su
-        texto más largo o su cabecera) y abreviados («Entr.», «Bool.»). El nombre manda: `ReparteColumnas` elige el primero que le deja
-        sus 96 px, así que las palabras enteras salen donde caben (a pantalla completa, o con el panel ensanchado) y las abreviaturas donde no."""
+        """Deja espacio entre Papel y Tipo. Solo Papel alterna entre texto completo y abreviado."""
         fm = QFontMetrics(self.fuente)
 
-        def ancho(textos: list[str], cabecera: str, forma: Any) -> int:  # (el texto más los 3 px de margen de la celda a cada lado, y 2 px de holgura)
-            return max([fm.horizontalAdvance(forma(t)) + 8 for t in textos] + [fm.horizontalAdvance(cabecera) + 8])
+        def ancho(textos: list[str], cabecera: str, forma: Any) -> int:  # (el texto más el relleno de celda de 4 px a cada lado y holgura)
+            return max([fm.horizontalAdvance(forma(t)) + 16 for t in textos] + [fm.horizontalAdvance(cabecera) + 14])
         papeles, tipos = [t for _, t in PAPELES], [t for _, t in TIPOS]
-        return [{"anchos": {1: ancho(papeles, "Papel", str), 2: ancho(tipos, "Tipo", str)}, "completo": True},
-                {"anchos": {1: ancho(papeles, "Papel", abreviar_papel), 2: ancho(tipos, "Tipo", abreviar_tipo)}, "completo": False}]
+        separacion = estilo.E2 + estilo.E1 // 2
+        tipos_visibles = set(tipos)
+        tipos_visibles.update(nombre_tipo(f["tipo"]) for f in self._filas if not f.get("blanca"))
+        tipo = ancho(sorted(tipos_visibles), "Tipo", str)
+        return [{"anchos": {1: ancho(papeles, "Papel", str) + separacion, 2: tipo}, "completo": True},
+                {"anchos": {1: ancho(papeles, "Papel", abreviar_papel) + separacion, 2: tipo}, "completo": False}]
 
     def _elegir_plan(self, plan: dict[str, Any]) -> None:
         self.completo = plan["completo"]
 
     def fijar_ancho_nominal(self, ancho_panel: int) -> None:
-        """El ancho de los paneles laterales (lo da la ventana): con él se decide si «Papel» y «Tipo» van en palabras (a pantalla completa) o
-        abreviados; ensanchar el panel a mano solo da más ancho al nombre."""
+        """El ancho nominal decide si se abrevia el papel. Al ensanchar el panel gana espacio el nombre."""
         nuevo = max(0, ancho_panel - 30)  # (los márgenes del panel, el marco de la tabla y su barra vertical)
         if nuevo != self.ancho_nominal:
             self.ancho_nominal = nuevo
             self.reparto.aplicar()
 
     def _anchos_columnas(self) -> None:
-        """Papel y Tipo, al principio y al cambiar la letra: los anchos de las abreviaturas (que es lo que cabe a 1366) y, si ya se ha repartido el
-        ancho de la tabla, el reparto de verdad."""
+        """Mide el papel abreviado y el tipo. Si la tabla ya tiene ancho, vuelve a repartirlo."""
         anchos = self._planes()[1]["anchos"]
         self.tabla.setColumnWidth(1, anchos[1])
         self.tabla.setColumnWidth(2, anchos[2])
@@ -382,15 +423,7 @@ class PanelVariables(QWidget):
         self.tabla.verticalHeader().setMinimumSectionSize(self._alto_fila())
         self.cont.setStyleSheet(self._hoja_botones())
         self._anchos_columnas()
-        self.contexto._cache.clear()
-        for b in (*self.b_nuevas.values(), self.b_quitar):
-            b.setMinimumWidth(self._ancho_boton(b.text()))
         self._ajustar_tabla()
-
-    @staticmethod
-    def _ancho_boton(texto: str) -> int:
-        """Lo que mide un botón de la hoja global con ese texto (su letra explícita, no la de la plataforma) y su relleno."""
-        return QFontMetrics(estilo.fuente()).horizontalAdvance(texto) + 24
 
     # -- la tabla ---------------------------------------------------------------------------------
     @staticmethod
@@ -416,13 +449,14 @@ class PanelVariables(QWidget):
         self._clave = clave
         actual = self._filas[self.tabla.currentRow()]["id"] if 0 <= self.tabla.currentRow() < len(self._filas) else None
         self._llenando = True
-        self.contexto.fijar([v["name"] for v in vs])
         self._filas = [{"id": v["id"], "papel": v["role"], "tipo": v["type"], "n": 0} for v in vs] + self._pend + blanca
         self.tabla.setRowCount(len(self._filas))
         for r, f in enumerate(self._filas):
             nombre = next((v["name"] for v in vs if v["id"] == f["id"]), f.get("nombre", ""))
             self.tabla.setItem(r, 0, QTableWidgetItem(nombre))
-            self.tabla.item(r, 0).setToolTip(f.get("err", {}).get(0) or ("Escriba un nombre para crear una variable" if f.get("blanca") else nombre))  # el nombre entero, aunque la celda lo elida
+            self.tabla.item(r, 0).setToolTip(
+                f.get("err", {}).get(0) or nombre or "Escribe un nombre para crear una variable"
+            )
             for c in (1, 2):
                 it = QTableWidgetItem(self.texto(r, c))
                 it.setToolTip(f.get("err", {}).get(c) or f"{it.text()} · clic para cambiarlo")  # (la celda lo enseña abreviado: aquí va entero)
@@ -430,8 +464,11 @@ class PanelVariables(QWidget):
         self._llenando = False
         if actual is not None and actual in [f["id"] for f in self._filas]:
             self.tabla.selectRow([f["id"] for f in self._filas].index(actual))
-        self._ajustar_tabla()
+        self._actualizar_eliminar()
+        if self.reparto.aplicar() is None:
+            self._ajustar_tabla()
         self._pintar()
+        self.conteo.emit(len(vs))
 
     def _detallar(self, fila: int) -> None:
         """Con una fila elegida (con el ratón o con las flechas), su nombre entero, papel y tipo: así un nombre elidido se lee sin
@@ -440,19 +477,6 @@ class PanelVariables(QWidget):
             self.detalle.emit(" · ".join(self.tabla.item(fila, c).text() for c in range(3)))
         else:
             self.detalle.emit("")
-
-    def _alturas_filas(self) -> None:
-        """Cada fila mide su alto de siempre (26 px, 30 a pantalla completa) y, si su nombre va partido en varias líneas, lo que miden sus líneas más un
-        poco de aire: con otro ancho de columna, otra vez."""
-        t, d = self.tabla, self.tabla.itemDelegate()
-        opcion = QStyleOptionViewItem()
-        opcion.initFrom(t.viewport())
-        opcion.font = t.font()
-        opcion.rect.setSize(QSize(t.columnWidth(0) - (1 if t.showGrid() else 0), self._alto_fila()))  # (la celda mide 1 px menos que la columna: la línea de la rejilla)
-        for r in range(t.rowCount()):
-            alto = d.sizeHint(opcion, t.model().index(r, 0)).height()
-            if t.rowHeight(r) != alto:
-                t.setRowHeight(r, alto)
 
     alto_maximo = 320  # lo más alto que mide la tabla (con más filas, se desplaza ella); la ventana lo baja si el panel es bajo (`fijar_alto_maximo`)
 
@@ -465,15 +489,11 @@ class PanelVariables(QWidget):
             self._ajustar_tabla()
 
     def _ajustar_tabla(self):
-        self._alturas_filas()
         alto = min(self.alto_maximo, self.tabla.horizontalHeader().height()
-                   + sum(self.tabla.rowHeight(r) for r in range(self.tabla.rowCount()))
+                   + self.tabla.rowCount() * self._alto_fila()
                    + 2 * self.tabla.frameWidth()
                    + (self.tabla.horizontalScrollBar().height() if self.tabla.horizontalScrollBar().isVisible() else 0))
-        if alto != getattr(self.tabla, "alto_filas", None):
-            self.tabla.alto_filas = alto
-            self.tabla.setFixedHeight(alto)
-            self.tabla.updateGeometry()
+        self.tabla.alto_filas = alto
 
     def texto(self, r: int, c: int) -> str:
         """Lo que se ve en la celda de la fila r: el papel o el tipo en palabras."""
@@ -509,7 +529,12 @@ class PanelVariables(QWidget):
         self._diferir(self._reconstruir)
 
     def _clic(self, index: Any) -> None:
-        if index.column() in (1, 2) or (index.column() == 0 and 0 <= index.row() < len(self._filas) and self._filas[index.row()].get("blanca")):
+        mods = QApplication.keyboardModifiers()
+        if mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+            return
+        editable_blanca = (index.column() == 0 and 0 <= index.row() < len(self._filas)
+                           and self._filas[index.row()].get("blanca"))
+        if index.column() in (1, 2) or editable_blanca:
             self.tabla.editItem(self.tabla.item(index.row(), index.column()))
 
     # -- parpadeo ---------------------------------------------------------------------------------
@@ -664,10 +689,16 @@ class PanelVariables(QWidget):
             self.tabla.editItem(self.tabla.item(r, 0))
 
     def quitar(self) -> None:
-        """El botón «Quitar»: la variable de la fila actual."""
-        r = self.tabla.currentRow()
-        if 0 <= r < len(self._filas):
-            self._quitar_filas([self._filas[r]])
+        """Quita las variables seleccionadas o la fila actual cuando se llama sin selección."""
+        if self.e is None or not self.isEnabled():
+            return
+        sel = self.tabla.selectionModel()
+        filas = sorted({i.row() for i in sel.selectedRows()}) if sel is not None else []
+        if not filas:
+            r = self.tabla.currentRow()
+            if 0 <= r < len(self._filas):
+                filas = [r]
+        self._quitar_filas([self._filas[r] for r in filas if 0 <= r < len(self._filas)])
 
     def quitar_seleccion(self) -> None:
         """Supr: las variables de las filas seleccionadas, como si se pulsara «Quitar» en cada una (mismas comprobaciones,
@@ -676,6 +707,12 @@ class PanelVariables(QWidget):
             return
         filas = sorted({i.row() for i in self.tabla.selectionModel().selectedRows()})
         self._quitar_filas([self._filas[r] for r in filas if 0 <= r < len(self._filas)])
+
+    def _actualizar_eliminar(self) -> None:
+        filas = self.tabla.selectionModel().selectedRows()
+        self.b_quitar.setEnabled(any(
+            i.row() < len(self._filas) and not self._filas[i.row()].get("blanca") for i in filas
+        ))
 
     def _quitar_filas(self, filas: list[dict[str, Any]]) -> None:
         """Quita cada fila: una sin nombre solo sale de la interfaz; una variable pasa por el núcleo, que rechaza la que está
@@ -738,8 +775,8 @@ class PanelVariables(QWidget):
             f = self._fila_nueva()
             f["pegada"], f["nombre"] = True, celdas[0]
             for c, bruto, tabla, por_defecto, que, ayuda in (
-                    (1, celdas[1], PAPELES_TEXTO, "input", "Papel", "Use Entrada, Salida o Memoria."),
-                    (2, celdas[2], TIPOS_TEXTO, {"kind": "bool"}, "Tipo", "Use Booleana, Entera o Decimal.")):
+                    (1, celdas[1], PAPELES_TEXTO, "input", "Papel", "Usa Entrada, Salida o Memoria."),
+                    (2, celdas[2], TIPOS_TEXTO, {"kind": "bool"}, "Tipo", "Usa Booleana, Entera o Decimal.")):
                 valor = por_defecto
                 if bruto and _normal(bruto) in tabla:
                     valor = tabla[_normal(bruto)]

@@ -33,8 +33,7 @@ class SelectorAccion(BaseQt):
 
     def doble(self, w, e, did):
         caja = next(c for c in w.diagrama.cajas_acciones if c["id"] == did)
-        x, y, ancho, alto = caja["rect"]
-        e.doble(QPointF(x + ancho / 2, y + alto / 2))
+        e.desplegar_variable(caja)
         for _ in range(4):
             QApplication.processEvents()
         return caja, w.diagrama._selector
@@ -87,7 +86,7 @@ class SelectorAccion(BaseQt):
                 marcador = cb.placeholderText()
                 self.assertLessEqual(QFontMetrics(cb.font()).horizontalAdvance(marcador), cb.width() - 6 - 18 - 2, (ancho, zoom, marcador))
                 if zoom == 2.5:
-                    self.assertEqual(marcador, "Elija la variable…")
+                    self.assertEqual(marcador, "Elige la variable…")
             w.diagrama.cerrar_selector()
 
     def test_SSEL06_un_nombre_que_no_cabe_se_acorta_y_la_ayuda_emergente_lo_da_entero(self):
@@ -131,7 +130,7 @@ class SelectorAccion(BaseQt):
             self.assertAlmostEqual(w.diagrama.escala(), zoom, places=2)
             marco = cb.view().parentWidget()
             fm = cb.view().fontMetrics()
-            pide = fm.horizontalAdvance(largo) + fm.horizontalAdvance("(S)") + 2 * 8 + 12
+            pide = fm.horizontalAdvance(largo) + 2 * 8 + 3 + estilo.E2 + 12  # (E8: menú común: sin «(S)»; barra de origen y margen)
             self.assertGreaterEqual(marco.width(), cb.width(), zoom)
             self.assertLessEqual(marco.width(), max(cb.width(), pide) + 8, (zoom, "sin huecos: lo justo"))
             interior = round(caja["rect"][2] * max(zoom, 1.0)) - 2 * max(2, round(2 * max(zoom, 1.0)))
@@ -154,11 +153,11 @@ class SelectorAccion(BaseQt):
                 opt = QStyleOptionViewItem()
                 opt.rect, opt.font = rect, vista.font()
                 opt.fontMetrics = vista.fontMetrics()
-                with mock.patch("escritorio.diagrama.QToolTip.showText") as ayuda:
+                with mock.patch("escritorio.menu_variable.mostrar_ayuda") as ayuda:
                     d.helpEvent(QHelpEvent(QEvent.Type.ToolTip, QPoint(5, 5), QPoint(5, 5)), vista, opt, vista.model().index(i, 0))
                 if nombre in (largo, "fe"):
                     ayuda.assert_not_called()
-                    self.assertLessEqual(opt.fontMetrics.horizontalAdvance(nombre), d._hueco_nombre(opt.fontMetrics, rect, "S"), (zoom, nombre))
+                    self.assertLessEqual(opt.fontMetrics.horizontalAdvance(nombre), d.hueco_nombre(opt.fontMetrics, rect, ""), (zoom, nombre))
             w.diagrama.cerrar_selector()
         self.assertIsNotNone(base)
 
@@ -228,6 +227,10 @@ class SelectorAccion(BaseQt):
         d = dict(e.datos_accion(did), variable="motor", tipo="condicionada", condicion="marcha")
         self.assertIsNone(e.cambiar_accion(did, d))
         self.pedidas.clear()
-        caja, cb = self.doble(w, e, did)
-        self.assertIsNone(cb)
+        caja = next(c for c in w.diagrama.cajas_acciones if c["id"] == did)
+        x, y, ancho, alto = caja["rect"]
+        e.doble(QPointF(x + ancho / 2, y + alto / 2))
+        for _ in range(4):
+            QApplication.processEvents()
+        self.assertIsNone(w.diagrama._selector)
         self.assertEqual(len(self.pedidas), 1)

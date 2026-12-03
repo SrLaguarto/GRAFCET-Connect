@@ -4,12 +4,17 @@ from PySide6.QtWidgets import QFileDialog,QMessageBox
 from conexion.configuracion import ARCHIVO
 from grafcet.diagnostics import DiagnosticError
 from . import sello
-from .propiedades_archivo import autor_para_guardar
+from .estilo_dialogos import instalar_dialogos_qt
+from .propiedades_archivo import autor_por_defecto
 from .proyecto_archivo import abrir_grafnet,guardar_grafnet
 
 
 class ArchivosProyecto:
     CLAVE_CARPETA='archivos/ultima_carpeta'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        instalar_dialogos_qt()
 
     def carpeta_proyectos(self):
         """Donde empiezan «Abrir» y «Guardar como»: la última carpeta con la que se abrió o guardó un .grafnet; si ya no existe
@@ -56,9 +61,11 @@ class ArchivosProyecto:
         if e is None or self._variables_sin_nombre():return False
         try:
             config=self._configuracion_para_guardar(e.ed.model)
-            archivo=guardar_grafnet(destino,e.proyecto(),sello.CLAVE if e.puede_firmarse else None,e.ruta,
-                                    lambda raiz:config.guardar(raiz/ARCHIVO,e.ed.model),
-                                    e.info_archivo,autor_para_guardar(e))
+            archivo = guardar_grafnet(
+                destino, e.proyecto(), sello.CLAVE if e.puede_firmarse else None, e.ruta,
+                lambda raiz: config.guardar(raiz / ARCHIVO, e.ed.model),
+                e.info_archivo, autor_por_defecto(), conservar_autor=True,
+            )
         except (OSError,ValueError,DiagnosticError) as exc:
             QMessageBox.warning(self,'Guardar proyecto',f'No se pudo guardar:\n\n{exc}');return False
         self._adoptar_archivo(e,archivo)
@@ -70,6 +77,8 @@ class ArchivosProyecto:
 
     @staticmethod
     def _adoptar_archivo(e,archivo):
-        e.contenedor=archivo;e.archivo=archivo.archivo;e.info_archivo=dict(archivo.info);e.autor_archivo=None
+        e.contenedor = archivo
+        e.archivo = archivo.archivo
+        e.info_archivo = dict(archivo.info)
         e.puede_firmarse=archivo.firma=='valida'  # un archivo abierto sin firma válida sigue sin firma al guardarlo
         e.ruta=archivo.raiz;e.proyecto_base=archivo.proyecto

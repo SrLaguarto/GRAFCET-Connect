@@ -73,10 +73,11 @@ class FavoritosPrincipal(unittest.TestCase):
             alto = barra.height()
             lado = barra.botones["etapa"].iconSize().height()
             if tam[0] <= 960:
-                self.assertEqual(lado, 30, "L: conserva los quince favoritos a media pantalla")
+                self.assertEqual(lado, 24, "L: conserva los quince favoritos a media pantalla")
             else:
-                self.assertLessEqual(abs((alto - lado) - (alto - 24) / 2), 1)
-            self.assertGreater(alto - lado, 0)
+                esperado = max(20, min(26, round((alto - 6 + 24) / 2) - 2))
+                self.assertEqual(lado, esperado)
+            self.assertGreater(alto - 6 - lado, 0)
             for boton in barra.botones.values():
                 self.assertEqual(boton.iconSize(), QSize(lado, lado))
             cab = w._cab.geometry().height()
@@ -198,7 +199,7 @@ class FavoritosPrincipal(unittest.TestCase):
         for clave in COLOCABLES:
             for dpr in (1., 1.25, 1.5):
                 pix = icono_mini(clave).pixmap(QSize(lado, lado), dpr)
-                self.assertEqual(pix.size(), QSize(round(lado * dpr), round(lado * dpr)))
+                self.assertEqual(pix.size(), QSize(int(lado * dpr + 0.5), int(lado * dpr + 0.5)))
                 self.assertEqual(pix.devicePixelRatioF(), dpr)
                 self.assertTrue(pix.rect().adjusted(1, 1, -1, -1).contains(QRegion(pix.mask()).boundingRect()))
 
@@ -299,18 +300,19 @@ class FavoritosPrincipal(unittest.TestCase):
     def test_SH120_ayuda_directa_del_selector_recortado_se_ajusta(self):
         from PySide6.QtCore import QRect
         from PySide6.QtWidgets import QListWidget, QStyleOptionViewItem
-        from escritorio.diagrama import _OpcionConPapel
+        from escritorio.menu_variable import DelegadoMenu, ROL_PAPEL
         w = self.crear(tam=(960, 1032))
         largo = "VARIABLE_MUY_LARGA_" * 12
         vista = QListWidget(w)
         vista.addItem(largo + "  (S)")
-        vista.item(0).setData(Qt.ItemDataRole.UserRole + 1, "S")
+        vista.item(0).setData(Qt.ItemDataRole.UserRole, largo)  # (E8: el menú común toma el nombre del dato)
+        vista.item(0).setData(ROL_PAPEL, "S")
         opcion = QStyleOptionViewItem()
         opcion.rect = QRect(0, 0, 90, 30)
         opcion.fontMetrics = vista.fontMetrics()
         punto = w.screen().availableGeometry().bottomRight() - QPoint(5, 5)
         evento = QHelpEvent(QEvent.Type.ToolTip, QPoint(5, 5), punto)
-        delegado = _OpcionConPapel(vista)
+        delegado = DelegadoMenu(vista, True)
         self.assertTrue(delegado.helpEvent(evento, vista, opcion, vista.model().index(0, 0)))
         self.comprobar_ayuda_directa(w, largo)
 

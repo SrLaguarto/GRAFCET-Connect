@@ -30,67 +30,104 @@ from typing import Any, Callable
 
 from PySide6.QtCore import QEvent, QMimeData, QObject, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QIcon, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFormLayout, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy,
+from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+                               QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSizePolicy,
                                QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
 from grafcet.routing import TALLO_T
 from grafcet.expressions import is_event_positive
+from grafcet.notation import x_etapa
 from grafcet.view import norm
 
 from .interaccion_propiedades import CasillaPropiedades
-from . import estilo
+from . import estilo, mensajes
+from .componentes_comunes import acotar_desplegable
 from .paneles import EtiquetaGrupos, TituloSeccion
 from .acciones import CajaFormula, PanelAccion
 from .bloques import FlowLayout, Programador
-from .remates_propiedades import AvisoFormula, RematesAccion
+from .remates_propiedades import FilaAvisoFormula, RematesAccion
+from .partes_propiedades import CampoComentario, CampoEtiquetaTransicion
 from .paneles import PilaActual, PilaActualSolo
 from .diagrama import ACT_MIN, COL, H, MARK, TB, VACIO_H, VACIO_W, _html
 from .edicion import COLOCACIONES, CONTINUAS, Parpadeo
+from .edicion.constantes import TIPOS_ETAPA
+
+DESCRIPCIONES_BARRA: dict[str, str] = {
+    "Y": "Simultaneidad (doble trazo, Y)",
+    "O": "Alternativa (trazo simple, O)",
+}
+TITULOS_BARRA: dict[str, str] = {
+    "Y": "Barra de simultaneidad (Y)",
+    "O": "Barra de alternativa (O)",
+}
+TITULOS_ETAPA: dict[str, str] = {
+    "ordinary": "Etapa",
+    "enclosing": "Encapsulante",
+    "entry": "Etapa",
+    "exit": "Etapa",
+}
+TITULOS_PARCIAL: dict[str, str] = {
+    "expansion": "Expansión",
+    "enclosure": "Recinto",
+    "root": "Grafcet parcial",
+}
+
+
+def _texto_macro_sin_repetir(texto: str, nombre: str) -> str:
+    """Elimina la repetición «· expansión M1» cuando la expansión lleva el mismo nombre que la macroetapa (MP-20)."""
+    repetido = f" · expansión {nombre}"
+    if texto.startswith(f"Macroetapa {nombre}{repetido}"):
+        return texto.replace(repetido, "", 1)
+    return texto
 
 NARANJA = COL["glow"]
 from .edicion import MAX_ETIQUETA_ETAPA  # noqa: E402
+GRIS_HUECOS = f"color: {estilo.TINTA_2}"  # «Falta 1 hueco» / «Faltan N huecos»: gris, no error
 ANCHO_COLUMNA = 230  # la columna estrecha de campos del panel de opciones
+ANCHO_CONTROL_ETAPA = 320  # ancho uniforme de los campos de Etapa y Macroetapa (#4)
 NOMBRES = {"etapa": "Etapa", "transicion": "Transición", "simultaneidad": "Simultaneidad", "accion:continua": "Acción",
            "macroetapa": "Macroetapa", "encapsulante": "Encapsulante", "parcial": "Grafcet parcial", "forzado": "Forzado"}
-AYUDAS = {"etapa": "Etapa: arrástrela al dibujo", "transicion": "Transición: arrástrela al dibujo",
+AYUDAS = {"etapa": "Etapa: arrástrala al dibujo", "transicion": "Transición: arrástrala al dibujo",
           "simultaneidad": "Barra de simultaneidad: une varias etapas a una transición, o una transición "
                            "a varias etapas. Se ensancha estirando de sus extremos.",
-          "accion:continua": "Acción continua: se cumple mientras la etapa está activa. Arrástrela al dibujo (queda suelta, con «?»); "
+          "accion:continua": "Acción continua: se cumple mientras la etapa está activa. Arrástrala al dibujo (queda suelta, con «?»); "
                              "se une a una etapa arrastrando desde su punto de unión de la izquierda hasta la etapa, o pegándola al "
                              "lado de otra acción. Para otro tipo (condicionada, al activar, al desactivar, por evento), botón "
                              "derecho sobre la acción, «Tipo de acción»",
-          "macroetapa": "Macroetapa: arrástrela al dibujo y crea la macroetapa con su expansión, "
-                        "con la etapa de entrada y la de salida a su derecha. Suelte etapas y transiciones dentro de la "
+          "macroetapa": "Macroetapa: arrástrala al dibujo y crea la macroetapa con su expansión, "
+                        "con la etapa de entrada y la de salida a su derecha. Suelta etapas y transiciones dentro de la "
                         "expansión para rellenarla; botón derecho en la macroetapa, «Encuadrar la expansión», para verla "
                         "(«Mostrar dependencias», en la barra de herramientas, dibuja los trazos que la unen a la macroetapa)",
-          "encapsulante": "Etapa encapsulante: arrástrela al dibujo, o convierta una etapa con el botón "
+          "encapsulante": "Etapa encapsulante: arrástrala al dibujo, o convierte una etapa con el botón "
                           "derecho, «Tipo de etapa». Botón derecho en la encapsulante, «Añadir recinto…», crea un "
                           "recinto; se rellena soltando "
                           "etapas dentro de su marco, y «Enlace de activación» en una de ellas la marca (*); «Encuadrar el "
                           "recinto» lo muestra",
-          "parcial": "Grafcet parcial: arrástrelo a un hueco del dibujo y crea un grafcet parcial "
-                     "vacío, con nombre propio (G1, G2…) y un marco vacío. Suelte etapas y transiciones dentro de su marco "
+          "parcial": "Grafcet parcial: arrástralo a un hueco del dibujo y crea un grafcet parcial "
+                     "vacío, con nombre propio (G1, G2…) y un marco vacío. Suelta etapas y transiciones dentro de su marco "
                      "para rellenarlo; «Renombrar…» (botón derecho o doble clic en su marco) le cambia el nombre, y una orden "
                      "de forzado («Forzado») de una etapa de otro parcial puede forzarlo. No se pone encima de otro "
                      "elemento ni de otro marco",
-          "forzado": "Orden de forzado: arrástrela al dibujo como una acción; queda suelta («G?{?}») y "
+          "forzado": "Orden de forzado: arrástrala al dibujo como una acción; queda suelta («G?{?}») y "
                      "no se simula. Doble clic en ella (o su panel de opciones) abre el diálogo para elegir el parcial al que "
                      "fuerza, la forma (explícita, la situación actual, vacía o inicial) y, si es explícita, sus etapas. Se une "
                      "a una etapa arrastrando desde su punto de unión de la izquierda hasta la etapa (o desde el lado derecho de "
                      "la etapa hasta ella), soltándola sobre la etapa o pegándola a su fila de acciones; unida y completa, "
-                     "mientras esa etapa está activa impone esa situación al parcial. Supr la quita. Hace falta otro parcial "
+                     "mientras esa etapa está activa impone esa situación al parcial. Supr la elimina. Hace falta otro parcial "
                      "(un grafcet parcial, un recinto o una macroetapa) al que forzar"}
+TITULOS_ACCION = {"continua": "Acción continua", "activacion": "Acción al activar",
+                  "desactivacion": "Acción al desactivar", "condicionada": "Acción condicionada",
+                  "evento": "Acción por evento", "limitada": "Acción limitada"}  # título de cada acción (1A)
 NOMBRES.update({"etapa_inicial": "Etapa inicial", "accion:continua": "Continua",
                 "accion:condicionada": "Condicionada", "accion:activacion": "Al activar",
                 "accion:desactivacion": "Al desactivar", "accion:evento": "Por evento"})
-AYUDAS["etapa_inicial"] = "Etapa inicial: arrástrela al dibujo. Se crea con el doble cuadrado de etapa inicial."
+AYUDAS["etapa_inicial"] = "Etapa inicial: arrástrala al dibujo. Se crea con el doble cuadrado de etapa inicial."
 for t in ("continua", "condicionada", "activacion", "desactivacion", "evento"):
-    AYUDAS["accion:" + t] = ("Acción " + NOMBRES["accion:" + t].lower() + ": arrástrela al dibujo; "
-                            "únala a una etapa desde su punto de unión y configúrela con doble clic.")
+    AYUDAS["accion:" + t] = ("Acción " + NOMBRES["accion:" + t].lower() + ": arrástrala al dibujo; "
+                            "únela a una etapa desde su punto de unión y configúrala con doble clic.")
 NOMBRES.update({"texto":"Texto", "imagen":"Imagen"})
-AYUDAS.update({"texto":"Cuadro de texto: arrástrelo al dibujo. Doble clic para elegir texto, fuente, tamaño y color. Estire su esquina para cambiar el cuadro.",
-               "imagen":"Imagen PNG o JPG: arrástrela al dibujo y elija un archivo. Estire su esquina para cambiar el tamaño conservando sus proporciones."})
+AYUDAS.update({"texto":"Cuadro de texto: arrástralo al dibujo. Doble clic para elegir texto, fuente, tamaño y color. Estira su esquina para cambiar el cuadro.",
+               "imagen":"Imagen PNG o JPG: arrástrala al dibujo y elige un archivo. Estira su esquina para cambiar el tamaño conservando sus proporciones."})
 COLOCABLES = (
     "etapa", "etapa_inicial", "transicion", "simultaneidad", "accion:continua", "accion:condicionada",
     "accion:activacion", "accion:desactivacion", "accion:evento", "encapsulante", "macroetapa",
@@ -229,23 +266,33 @@ class Paleta(QObject):
         arrastre.exec(Qt.DropAction.CopyAction)
 
 
+def _configurar_formulario(f: QFormLayout) -> None:
+    """Espaciado uniforme de 12 px entre rótulo y campo y alineación limpia (MP-21, PC-27)."""
+    f.setHorizontalSpacing(estilo.E3)
+    f.setVerticalSpacing(estilo.E2)
+    f.setLabelAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+    f.setFormAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+    f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+    f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+
+
 def _formulario(w: QWidget) -> QFormLayout:
     """Formulario arriba de la columna y que se estrecha: si no cabe, el rótulo va encima del campo."""
     lay = QVBoxLayout(w)
-    lay.setContentsMargins(0, 0, 0, 0)
+    lay.setContentsMargins(estilo.E4, estilo.E2, estilo.E4, estilo.E2)
     f = QFormLayout()
-    f.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
-    f.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    _configurar_formulario(f)
     lay.addLayout(f)
     lay.addStretch(1)
     return f
 
 
 def _desplegable() -> QComboBox:
-    """Desplegable que no impone su ancho al panel."""
+    """Desplegable que no impone su ancho al panel y queda acotado a 300 px."""
     c = QComboBox()
     c.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
     c.setMinimumContentsLength(6)
+    acotar_desplegable(c)
     return c
 
 
@@ -258,24 +305,31 @@ class FichaJerarquia(QWidget):
     ORDEN = ("Etapa", "Encapsulante", "Macroetapa", "Encuadrar la expansión", "Renombrar…", "Añadir recinto…",
              "Encuadrar el recinto", "Encuadrar los recintos", "Enlace de activación", "Encuadrar la encapsulante",
              "Encuadrar la macroetapa", "Forzar un parcial…", "Configurar orden de forzado…", "Editar orden de forzado…",
-             "Quitar orden de forzado")  # el mismo orden que el botón derecho
+             "Eliminar orden de forzado")  # el mismo orden que el botón derecho
     CASILLAS = ("Etapa", "Encapsulante", "Macroetapa", "Enlace de activación")  # los tres primeros: «Tipo de etapa»
     alto_cambiado = Signal()  # la caja de botones pide otro alto (más o menos filas al ancho de ahora): el panel de Propiedades se redimensiona
 
     def __init__(self) -> None:
         super().__init__()
+        self.setObjectName("fichaJerarquia")
+        self.setAutoFillBackground(False)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(4)
-        # Botones de acciones avanzadas (los mismos del botón derecho): más bajos que los de panel, para que varias filas quepan
-        # en una columna estrecha sin que el panel crezca (el menú contextual sigue ahí para quien necesite un objetivo mayor)
+        lay.setSpacing(estilo.E2)
         self.setStyleSheet(self._hoja())
         self.texto = QLabel()
         self.texto.setWordWrap(True)
-        self.texto.setStyleSheet("font-weight: 600")
+        self.texto.setStyleSheet(f"font-weight: 600; color: {estilo.TINTA}; background: transparent;")
         lay.addWidget(self.texto)
+        self.nota = QLabel()
+        self.nota.setWordWrap(True)
+        self.nota.setStyleSheet(f"color: {estilo.TINTA_2}; font-size: {estilo.T_PEQUENA}px; background: transparent;")
+        self.nota.hide()
+        lay.addWidget(self.nota)
         self.caja = QWidget()
-        self.flujo = FlowLayout(self.caja, 4)
+        self.caja.setObjectName("cajaBotonesJerarquia")
+        self.caja.setAutoFillBackground(False)
+        self.flujo = FlowLayout(self.caja, estilo.E2)
         lay.addWidget(self.caja)
         self.botones: dict[str, QAbstractButton] = {}
         self._funciones: dict[str, Callable[[], Any]] = {}
@@ -290,18 +344,33 @@ class FichaJerarquia(QWidget):
         ancho = self.caja.width()
         if ancho > 0 and not self.caja.isHidden():
             alto = self.flujo.heightForWidth(ancho)
-            if self.caja.minimumHeight() != alto:
+            sp = self.layout().spacing()
+            extra_texto = (self.texto.heightForWidth(self.width()) + sp) if not self.texto.isHidden() else 0
+            extra_nota = (self.nota.heightForWidth(self.width()) + sp) if not self.nota.isHidden() else 0
+            min_total = extra_texto + extra_nota + alto
+            if self.caja.minimumHeight() != alto or self.minimumHeight() != min_total:
                 self.caja.setMinimumHeight(alto)
-                self.setMinimumHeight((self.texto.heightForWidth(self.width()) + self.layout().spacing() if not self.texto.isHidden() else 0) + alto)  # (la ficha lo pide entero al panel)
+                self.setMinimumHeight(min_total)
                 self.layout().invalidate()
                 self.updateGeometry()
                 self.alto_cambiado.emit()
 
     @staticmethod
     def _hoja() -> str:
-        return (f"QPushButton {{ min-height: 20px; padding: 0 8px; font-size: {estilo.T_PEQUENA}px; }} "
-                f"QCheckBox {{ min-height: 22px; font-size: {estilo.T_PEQUENA}px; }} "
-                f"QPushButton[tecl=\"true\"]:focus {{ border: 2px dashed {estilo.FOCO}; min-height: 18px; padding: 0 7px; }}")
+        alto_b = estilo.ALTO_CONTROL_COMPACTO
+        return (
+            "QWidget#fichaJerarquia, QWidget#cajaBotonesJerarquia { background: transparent; }"
+            f"QWidget#fichaJerarquia QLabel {{ background: transparent; }}"
+            f"QPushButton {{ min-height: {alto_b - 2}px; padding: 0 {estilo.E3}px; "
+            f"font-size: {estilo.T_PEQUENA}px; background: {estilo.SUPERFICIE}; "
+            f"color: {estilo.TINTA}; border: 1px solid {estilo.BORDE_FUERTE}; "
+            f"border-radius: {estilo.R_CONTROL}px; }}"
+            f"QPushButton:hover {{ background: {estilo.HOVER}; border-color: {estilo.BORDE_CONTROL}; }}"
+            f"QPushButton:pressed {{ background: {estilo.PULSADO}; }}"
+            f"QPushButton[tecl=\"true\"]:focus {{ border: 2px solid {estilo.FOCO}; "
+            f"min-height: {alto_b - 4}px; padding: 0 {estilo.E3 - 1}px; }}"
+            f"QCheckBox {{ min-height: {alto_b - 2}px; font-size: {estilo.T_PEQUENA}px; background: transparent; }}"
+        )
 
     def escalar(self) -> None:
         self.setStyleSheet(self._hoja())
@@ -358,9 +427,12 @@ class PanelPropiedades(QWidget):
         self.cabecera.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO + 4)
         for prog in (self.prog, self.accion.prog):
             prog.escalar()
+        self.accion.escalar()
         for ficha in (self.ficha_izq, self.ficha_etapa):
             ficha.escalar()
-        self._ubicar_categorias()
+        for campo in (self.s_comentario, self.m_comentario, self.t_comentario):
+            campo.escalar()
+        self.t_crear.setMinimumHeight(estilo.ALTO_CONTROL_COMPACTO)
 
     def minimumSizeHint(self) -> QSize:  # noqa: N802
         """El ancho mínimo no pasa de `ANCHO_MINIMO`: al abrirse (y mientras sus páginas aún no se han repartido) el panel llegó a
@@ -431,22 +503,45 @@ class PanelPropiedades(QWidget):
         self.ficha_izq = FichaJerarquia()  # 4: macroetapa, recinto, expansión u orden de forzado
         pagina = QWidget()
         lh = QVBoxLayout(pagina)
-        lh.setContentsMargins(0, 0, 0, 0)
+        lh.setContentsMargins(estilo.E4, estilo.E2, estilo.E4, estilo.E2)
+        lh.setSpacing(estilo.E3)
         self.m_etiqueta = QLineEdit()
+        self.m_etiqueta.setFixedWidth(ANCHO_CONTROL_ETAPA)
         self.m_etiqueta.setAccessibleName("Nombre de la macroetapa")
         self.m_etiqueta.editingFinished.connect(lambda: self._renombrar(self.m_etiqueta))
-        self.m_formulario = QWidget()
-        mf = QFormLayout(self.m_formulario)
-        mf.setContentsMargins(0, 0, 0, 0)
-        mf.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
-        mf.addRow("Etiqueta", self.m_etiqueta)
-        self.m_comentario = QLineEdit()
+        self.m_tipo = _desplegable()
+        self.m_tipo.setFixedWidth(ANCHO_CONTROL_ETAPA)
+        self.m_tipo.setAccessibleName("Tipo de etapa de la macroetapa")
+        for tipo_m in ("Etapa", "Encapsulante", "Macroetapa"):
+            self.m_tipo.addItem(tipo_m, tipo_m)
+        self.m_tipo.activated.connect(self._cambiar_tipo_macro)
+        self.m_comentario = CampoComentario()
+        self.m_comentario.setFixedWidth(ANCHO_CONTROL_ETAPA)
         self.m_comentario.setAccessibleName("Comentario de la macroetapa")
         self.m_comentario.setPlaceholderText("sin comentario")
         self.m_comentario.editingFinished.connect(lambda: self._comentar(self.m_comentario))
+        self.m_comentario.alto_cambiado.connect(self.alto_cambiado)
+        self.m_formulario = QWidget()
+        mf = QFormLayout(self.m_formulario)
+        mf.setContentsMargins(0, 0, 0, 0)
+        _configurar_formulario(mf)
+        mf.addRow("Etiqueta", self.m_etiqueta)
+        mf.addRow("Tipo", self.m_tipo)
         mf.addRow("Comentario", self.m_comentario)
         lh.addWidget(self.m_formulario)
-        lh.addWidget(self.ficha_izq)
+        self.tarjeta_macro = QFrame()
+        self.tarjeta_macro.setObjectName("tarjetaExpansion")
+        self.tarjeta_macro.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.tarjeta_macro.setStyleSheet(
+            f"QFrame#tarjetaExpansion {{ background: transparent; border: 0; }}"
+            f"QFrame#tarjetaExpansion[tarjeta=\"true\"] {{ background: {estilo.SUPERFICIE_2}; "
+            f"border: 1px solid {estilo.BORDE_SUAVE}; border-radius: {estilo.R_M}px; }}"
+        )
+        self._lay_tarjeta_macro = QVBoxLayout(self.tarjeta_macro)
+        self._lay_tarjeta_macro.setContentsMargins(0, 0, 0, 0)
+        self._lay_tarjeta_macro.setSpacing(estilo.E2)
+        self._lay_tarjeta_macro.addWidget(self.ficha_izq)
+        lh.addWidget(self.tarjeta_macro)
         lh.addStretch(1)
         self.izq.addWidget(pagina)
         cuerpo.addWidget(self.izq)
@@ -467,9 +562,6 @@ class PanelPropiedades(QWidget):
         self.msg = QLabel()
         self.msg.setWordWrap(True)
         lay.addWidget(self.msg)
-        self.categorias_una_fila = None
-        from .propiedades_ampliadas import CategoriasUnaFila
-        self.categorias_una_fila = CategoriasUnaFila(self.prog)
         self.cabecera.hide()  # (el título y el cierre los pone la ventana flotante)
         # La lupa ya enseña la fórmula; los errores permanecen bajo los bloques.
         self._l_formula.hide()
@@ -490,12 +582,6 @@ class PanelPropiedades(QWidget):
         else:
             self._hl_prog.insertWidget(1, self.pagina_bloques, 3)
 
-    # -- categorías de bloques en la cabecera -------------------------------------------------------
-
-    def _ubicar_categorias(self) -> None:
-        for prog in (self.prog, self.accion.prog):
-            prog.categorias_en_cabecera(None)
-
     # -- páginas -----------------------------------------------------------------------------------
     def _programacion(self) -> QWidget:
         """Lo ancho de una transición o una acción: a la izquierda el programador del valor de una acción memorizada y,
@@ -511,55 +597,64 @@ class PanelPropiedades(QWidget):
         hl.addWidget(self.pagina_bloques, 3)
         lay = QVBoxLayout(self.pagina_bloques)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(2)
-        self.l_bloques = QLabel()  # qué se edita («Condición de la acción Q (etapa 1)»): sobre el área de bloques, no en la cabecera
-        self.l_bloques.setStyleSheet(f"color: {estilo.TINTA_2}; background: transparent")
-        self.l_bloques.setWordWrap(True)
-        self.l_bloques.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        lay.setSpacing(0)
+        self.l_bloques = QLabel()
+        self.l_bloques.hide()
         lay.addWidget(self.l_bloques)
         self.fila_cabecera.addStretch(1)
-        self.prog = Programador(lambda: self.e.fuente_bloques() if self.e is not None else ({}, []), compacto=True)
+        self.prog = Programador(
+            lambda: self.e.fuente_bloques() if self.e is not None else ({}, []),
+            compacto=True,
+            etapa_defecto=self._etapa_anterior_transicion,
+        )
         self.prog.cambiado.connect(self._desde_bloques)
         self.prog.al_deshacer = lambda: self.e is not None and self.e.deshacer()
         self.prog.al_rehacer = lambda: self.e is not None and self.e.rehacer()
         lay.addWidget(self.prog, 1)
-        # Debajo del área, toda la receptividad: el texto de la fórmula (solo se ve, con la notación del dibujo), cómo
-        # se escribe, cómo se dibuja, el estado y «Crear las que faltan»
-        self.caja_formula = QWidget()
-        g = QGridLayout(self.caja_formula)
-        g.setContentsMargins(0, 0, 0, 0)
-        g.setVerticalSpacing(estilo.E1)
-        self.t_texto = CajaFormula()  # no se edita: se ve con la notación del dibujo y la arman los bloques
+        # La ayuda y el aviso comparten la misma fila, con espacio para el botón incluso cuando está oculto.
+        self.caja_formula = FilaAvisoFormula()
+        self.t_texto = CajaFormula()
         self.t_texto.formato = self._formato_formula
         self.t_texto.setPlaceholderText("la fórmula se arma con bloques")
-        # (el texto escrito y el dibujado de la receptividad ya no se enseñan; `_previsualizar` los sigue calculando, y las
-        # pruebas los leen, en estas dos etiquetas ocultas)
+        self.t_texto.setParent(self.pagina_bloques)
+        self.t_texto.hide()
         self.t_vista = QLabel(self.pagina_bloques)
         self.t_vista.setTextFormat(Qt.TextFormat.RichText)
         self.t_dibujo = QLabel(self.pagina_bloques)
         self.t_dibujo.setTextFormat(Qt.TextFormat.RichText)
         self.t_vista.hide()
         self.t_dibujo.hide()
-        self.t_estado = AvisoFormula()
-        self.t_crear = QPushButton("Crear las que faltan")
-        self.t_crear.setToolTip("Declarar como entradas booleanas las variables que se usan y no existen")
+        self.t_estado = self.caja_formula.estado
+        self.t_crear = self.caja_formula.crear
         self.t_crear.clicked.connect(self._crear)
-        self._l_formula = QLabel("Fórmula")
-        g.addWidget(self._l_formula, 0, 0)
-        g.addWidget(self.t_texto, 0, 1)
-        self.t_texto.setMinimumWidth(48)
-        g.addWidget(self.t_estado, 1, 1, 1, 3)
-        g.addWidget(self.t_crear, 0, 2)
-        g.setColumnStretch(1, 1)
-        lay.addWidget(self.caja_formula)
+        self._l_formula = QLabel("Fórmula", self.pagina_bloques)
+        self._l_formula.hide()
+        self.prog.barra_ctx.mensajes.addWidget(self.caja_formula)
         self._ver_bloques(None)
         return w
+
+    def _etapa_anterior_transicion(self) -> str | None:
+        """Etapa ordinaria única inmediatamente anterior a la transición editada, para pre-rellenar un temporizador."""
+        o = self._objetivo
+        if self.e is None or o is None or o[0] != "transicion":
+            return None
+        modelo = self.e.ed.model
+        tr = next((t for t in modelo.get("transitions", ()) if t["id"] == o[1]), None)
+        if tr is None:
+            return None
+        previas = tr.get("preRefs", [])
+        if len(previas) != 1:
+            return None
+        etapas_ord = {s["id"] for s in modelo.get("steps", ())}
+        if previas[0] not in etapas_ord:
+            return None
+        return x_etapa(self.e.nombres.get(previas[0], previas[0]))
 
     def _ver_bloques(self, titulo: str | None) -> None:
         """El programador de la transición o de la acción (condición o evento), o nada si no hay que programar."""
         self.pagina_bloques.setVisible(titulo is not None)
         self.l_bloques.setText(titulo or "")
-        self.l_bloques.setVisible(titulo is not None and self.pagina != "transicion")  # el título ya dice «Transición t»
+        self.l_bloques.hide()
 
     def objetivo_bloques(self) -> tuple | None:
         """Lo que programan los bloques ahora: ("transicion", ID) o ("accion", ID, «condicion» o «evento»)."""
@@ -570,30 +665,30 @@ class PanelPropiedades(QWidget):
         o = self._objetivo
         return self.e.texto_usuario(o[1]) if o[0] == "transicion" else self.e.texto_accion(o[1], o[2])
 
-    TEXTO_VACIO = "Haga clic en un elemento del dibujo para ver y cambiar sus opciones."
+    TEXTO_VACIO = "Haz clic en un elemento del dibujo para ver y cambiar sus opciones."
     AYUDA_JERARQUIA = {
-        "macro": "Macroetapa: doble clic en ella (o «Encuadrar la expansión») encaja su expansión en la vista y la resalta; suelte "
+        "macro": "Macroetapa: doble clic en ella (o «Encuadrar la expansión») encaja su expansión en la vista y la resalta; suelta "
                  "etapas y transiciones dentro de su zona para rellenarla.",
         "expansion": "Expansión: sus etapas y transiciones son suyas; la entrada y la salida unen con la macroetapa. «Encuadrar "
                      "la macroetapa» la encaja en la vista.",
-        "enclosure": "Recinto: suelte etapas dentro de su marco para rellenarlo; en una de ellas, «Enlace de activación» la marca. "
+        "enclosure": "Recinto: suelta etapas dentro de su marco para rellenarlo; en una de ellas, «Enlace de activación» la marca. "
                      "Vacío, su borde se arrastra para moverlo.",
         "root": "Grafcet parcial: sus etapas y transiciones son suyas; lo que se suelta dentro de su marco, también. Vacío, su "
                 "borde se arrastra para moverlo; «Renombrar…» (o doble clic) le cambia el nombre, y una orden de forzado "
                 "puede forzarlo.",
         "marco": "Parcial: sus etapas y transiciones son suyas; lo que se suelta dentro de su marco, también.",
         "orden": "Orden de forzado: mientras su etapa está activa, impone su situación al parcial. Doble clic (o «Editar orden "
-                 "de forzado…») la edita; Supr la quita (Ctrl+Z la devuelve).",
-        "orden_suelta": "Orden de forzado sin completar: no se simula. Doble clic (o «Configurar orden de forzado…») abre el "
-                        "diálogo para elegir el parcial al que fuerza, la forma y, si es explícita, sus etapas. Se une a una "
-                        "etapa arrastrando desde su punto de unión de la izquierda hasta la etapa; unida y completa, impone su "
-                        "situación al parcial mientras la etapa está activa. Supr la quita."}
+                 "de forzado…») la edita; Supr la elimina (Ctrl+Z la devuelve).",
+        "orden_suelta": (
+            "No se simula todavía. Configura el destino y la forma. Después, arrastra la orden a una etapa."
+        )}
 
     def _vacio(self) -> QWidget:
         self.l_vacio = QLabel(self.TEXTO_VACIO)
         self.l_vacio.setWordWrap(True)
+        self.l_vacio.setContentsMargins(estilo.E4, 0, estilo.E4, estilo.E2)
         self.l_vacio.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.l_vacio.setStyleSheet(f"color: {estilo.TINTA_2}")
+        self.l_vacio.setStyleSheet(f"color: {estilo.TINTA_2}; background: transparent;")
         return self.l_vacio
 
     def _etapa(self) -> QWidget:
@@ -601,16 +696,26 @@ class PanelPropiedades(QWidget):
         f = _formulario(w)
         self.s_etiqueta = QLineEdit()
         self.s_etiqueta.setMaxLength(MAX_ETIQUETA_ETAPA)  # más no cabe en el cuadro de la etapa
+        self.s_etiqueta.setFixedWidth(ANCHO_CONTROL_ETAPA)
         self.s_etiqueta.editingFinished.connect(lambda: self._renombrar(self.s_etiqueta))
         self.s_tipo = _desplegable()
-        self.s_tipo.addItem("Normal", False)
-        self.s_tipo.addItem("Inicial", True)
-        self.s_tipo.activated.connect(lambda _: self.e.tipo_etapa(self.ident, self.s_tipo.currentData()))
-        self.s_comentario = QLineEdit()
+        self.s_tipo.setFixedWidth(ANCHO_CONTROL_ETAPA)
+        for clave_t, texto_t, _ in TIPOS_ETAPA:
+            self.s_tipo.addItem(texto_t, clave_t)
+        self.s_tipo.activated.connect(self._cambiar_tipo_etapa)
+        self.s_inicial = CasillaPropiedades("Inicial")
+        self.s_inicial.setToolTip("Etapa inicial: empieza activa al arrancar el grafcet (doble cuadrado)")
+        self.s_inicial.clicked.connect(lambda on: self.e.tipo_etapa(self.ident, on))
+        self.s_comentario = CampoComentario()
+        self.s_comentario.setFixedWidth(ANCHO_CONTROL_ETAPA)
         self.s_comentario.setPlaceholderText("sin comentario")
-        self.s_comentario.setToolTip("Comentario de la etapa: se dibuja entre comillas a su derecha (no entra en la simulación)")
+        self.s_comentario.setToolTip(
+            "Comentario de la etapa: se dibuja entre comillas a su derecha (no entra en la simulación)"
+        )
         self.s_comentario.editingFinished.connect(lambda: self._comentar(self.s_comentario))
+        self.s_comentario.alto_cambiado.connect(self.alto_cambiado)
         self.s_colocacion = _desplegable()
+        self.s_colocacion.setFixedWidth(ANCHO_CONTROL_ETAPA)
         for valor, texto in COLOCACIONES:
             self.s_colocacion.addItem(texto, valor)
         self.s_colocacion.setToolTip("Cómo se colocan las acciones de la etapa en el dibujo")
@@ -621,6 +726,7 @@ class PanelPropiedades(QWidget):
         self.s_enlace.clicked.connect(lambda _: self.e.enlace_activacion(self.ident))
         f.addRow("Etiqueta", self.s_etiqueta)
         f.addRow("Tipo", self.s_tipo)
+        f.addRow("", self.s_inicial)
         f.addRow("", self.s_enlace)
         self.s_enlace.hide()
         f.addRow("Comentario", self.s_comentario)
@@ -654,7 +760,8 @@ class PanelPropiedades(QWidget):
                                     self._anadir),
                                    ("Editar…", "Abrir las opciones de la acción elegida (o doble clic en ella)",
                                     lambda: self._editar(self._elegida())),
-                                   ("Quitar", "Quitar la acción elegida", lambda: self._elegida() and self.e.quitar_accion(self._elegida())),
+                                   ("Eliminar", "Eliminar la acción elegida",
+                                    lambda: self._elegida() and self.e.quitar_accion(self._elegida())),
                                    ("◀", "Más a la izquierda en el dibujo", lambda: self._elegida() and self.e.mover_accion(self._elegida(), -1)),
                                    ("▶", "Más a la derecha", lambda: self._elegida() and self.e.mover_accion(self._elegida(), 1))):
             b = QPushButton(texto)
@@ -687,12 +794,9 @@ class PanelPropiedades(QWidget):
 
     def _transicion(self) -> QWidget:
         w = QWidget()
-        self.t_etiqueta = QLineEdit()
+        self.t_etiqueta = CampoEtiquetaTransicion()
         self.t_etiqueta.editingFinished.connect(lambda: self._renombrar(self.t_etiqueta))
-        self.t_mostrar = CasillaPropiedades("Mostrar etiqueta")
-        self.t_mostrar.setToolTip("Dibujar la etiqueta (t1) junto a la transición")
-        self.t_mostrar.clicked.connect(lambda on: self.e.mostrar_etiqueta(self.ident, on))
-        self.t_comentario = QLineEdit()
+        self.t_comentario = CampoComentario()  # una línea guardada; se ve en varias si no cabe, crece y se estira
         self.t_comentario.setPlaceholderText("sin comentario")
         self.t_comentario.setToolTip("Comentario de la transición: se dibuja entre comillas a la derecha de su receptividad "
                                      "(no entra en la simulación)")
@@ -707,13 +811,12 @@ class PanelPropiedades(QWidget):
         self._previsualizar()
         self._aplicar()
 
-    def _formato_formula(self, texto: str) -> str | None:
+    def _formato_formula(self, texto: str) -> list[dict[str, Any]] | None:
         """La fórmula (receptividad, condición o evento) con la notación del dibujo; None si no se interpreta."""
         o = self._objetivo
         if o is None or self.e is None:
             return None
-        segmentos = self.e.vista_formula(texto, o[1])
-        return None if segmentos is None else _html(segmentos)
+        return self.e.vista_formula(texto, o[1])
 
     def _enlace(self) -> QWidget:
         w = QWidget()
@@ -749,13 +852,13 @@ class PanelPropiedades(QWidget):
     def _barra(self) -> QWidget:
         w = QWidget()
         f = QVBoxLayout(w)
-        self.b_tipo = QLabel("Simultaneidad (doble trazo, Y)")
+        self.b_tipo = QLabel()
         self.b_tipo.setWordWrap(True)
         self.b_unidos = QLabel()
         self.b_unidos.setWordWrap(True)
-        q = QPushButton("Quitar la barra")
+        q = QPushButton("Eliminar la barra")
         q.clicked.connect(lambda: self.e.borrar())
-        ayuda = QLabel("Arrastre de un extremo para ensancharla; de un punto de unión sale un enlace.")
+        ayuda = QLabel("Arrastra de un extremo para ensancharla; de un punto de unión sale un enlace.")
         ayuda.setWordWrap(True)
         f.addWidget(QLabel("<b>Tipo</b>"))
         f.addWidget(self.b_tipo)
@@ -777,44 +880,35 @@ class PanelPropiedades(QWidget):
             self.prog.refrescar()  # las variables pudieron cambiar (panel Variables, panel de la acción, «Crear las que faltan»)
         sel = e.sel if e is not None else []
         vivo = sel[0] if len(sel) == 1 else None
+        if e is not None and vivo:
+            exp_match = next(
+                (x["partialRef"] for x in e.ed.model["hierarchy"]["expansions"] if x["id"] == vivo),
+                None,
+            )
+            if exp_match is not None:
+                vivo = exp_match
         accion = e.accion_activa() if e is not None else None
-        self.prog.seleccionar_elemento((vivo, accion))
+        self.prog.seleccionar_elemento((e, vivo, accion))
+        self.prog.lienzo.campos_con_doble_clic = accion is not None
+        if e is not self.accion.e or accion != self.accion.aid:
+            self.accion.terminar_campos(False)
         if e is not None and (n := e.anotacion(vivo)):
-            for campo in (self.s_etiqueta,self.s_comentario,self.t_etiqueta,self.t_comentario):
-                campo.blockSignals(True);campo.clearFocus();campo.blockSignals(False)
+            for campo in (self.s_etiqueta, self.s_comentario, self.t_etiqueta, self.t_comentario):
+                campo.blockSignals(True)
+                campo.clearFocus()
+                campo.blockSignals(False)
+            self.t_etiqueta.bloquear()
             self._mostrado=("anotacion",vivo);self.ident=vivo;self.pagina="anotacion"
             self._objetivo=None;self._anterior=None;self._ver_bloques(None)
             self.accion.caja_valor.hide();self.cuerpo.show();self.vacio.hide();self.izq.hide()
-            self.der.setCurrentIndex(5);self.der.show();self.msg.clear();self._ubicar_categorias()
+            self.der.setCurrentIndex(5);self.der.show();self.msg.clear()
             self.titulo.setText("Propiedades · "+("Texto" if n["kind"]=="text" else "Imagen"))
             self.nota_resumen.setText(n.get("text","") if n["kind"]=="text" else n.get("name","Imagen"))
             self.nota_editar.setText("Editar texto…" if n["kind"]=="text" else "Cambiar imagen…")
             self._remates_accion.mostrar(False)
             return
-        self.continua = False
         aid = e.accion_activa() if e is not None else None
-        if aid and e.datos_accion(aid)["tipo"] == "continua":  # una acción continua no se edita aquí: se despliega su variable con doble clic sobre ella
-            for campo in (self.s_etiqueta, self.s_comentario, self.t_etiqueta, self.t_comentario,
-                          self.m_etiqueta, self.m_comentario):
-                campo.blockSignals(True)
-                campo.clearFocus()
-                campo.blockSignals(False)
-            self.continua, self._mostrado, self.ident, self.pagina = True, ("accion", aid), aid, "vacio"
-            self.accion.mostrar(e, aid)  # (oculto, pero al día: sigue a la acción cuando cambia de borrador a acción del modelo)
-            self._objetivo = self._anterior = None
-            self._llevar_bloques(False)
-            self._ver_bloques(None)
-            self.accion.caja_valor.hide()
-            self.cuerpo.hide()
-            self.izq.hide()
-            self.vacio.setText(self.FRASE_CONTINUA)
-            self.l_vacio.setText(self.FRASE_CONTINUA)
-            self.vacio.show()
-            self.titulo.setText("Propiedades · Acción")
-            self.msg.hide()
-            self._remates_accion.mostrar(False)
-            self._ubicar_categorias()
-            return
+        self.continua = bool(aid and e.datos_accion(aid)["tipo"] == "continua")
         kind = ("accion" if aid else
                 "enlace" if "|" in vivo else
                 "barra" if any(b["id"] == vivo for b in e.M.get("bars", [])) else
@@ -830,6 +924,7 @@ class PanelPropiedades(QWidget):
                 campo.blockSignals(True)
                 campo.clearFocus()
                 campo.blockSignals(False)
+            self.t_etiqueta.bloquear()
         self._mostrado = (kind, ident)
         self.ident = ident
         self.m_formulario.setVisible(kind == "macro")
@@ -839,24 +934,72 @@ class PanelPropiedades(QWidget):
         self.cuerpo.setVisible(kind is not None)
         self.vacio.setVisible(kind is None)
         self.pagina = kind or "vacio"  # qué opciones se muestran: etapa, transicion, accion, enlace, barra o vacio
-        # el título dice solo el tipo («Propiedades · Transición»): el nombre ya se ve en el dibujo y se edita en el campo «Etiqueta»
-        titulo = {"etapa": "Etapa", "transicion": "Transición", "enlace": "Enlace" if vivo else "", "barra": "Barra" if vivo else "",
-                  "macro": "Macroetapa",
-                  "orden": "Orden de forzado" + (" sin completar" if e.es_orden_suelta(vivo) else ""),
-                  "marco": "Parcial" if vivo else "",
-                  "accion": "Acción",
-                  None: "" if len(sel) < 2 else f"{len(sel)} elementos seleccionados"}[kind] if e is not None else ""
+        # Título derivado del dato del elemento seleccionado (C7: IA4-01, IA4-09, H-14)
+        titulo_accion = (
+            TITULOS_ACCION.get(e.datos_accion(aid)["tipo"], "Acción")
+            if e is not None and kind == "accion" else "Acción"
+        )
+        titulo_etapa = "Etapa"
+        if e is not None and kind == "etapa":
+            st_tit = next((s for s in e.M["steps"] if s["id"] == vivo), None)
+            titulo_etapa = TITULOS_ETAPA.get(st_tit.get("kind", "ordinary") if st_tit else "ordinary", "Etapa")
+        titulo_barra = "Barra"
+        if e is not None and kind == "barra":
+            bar_tit = next((b for b in e.M.get("bars", []) if b["id"] == vivo), None)
+            titulo_barra = TITULOS_BARRA.get(bar_tit.get("kind", "Y") if bar_tit else "Y", "Barra")
+        titulo_marco = "Parcial"
+        if e is not None and kind == "marco" and vivo:
+            rol_tit = e.ed.partial_roles().get(vivo, {}).get("kind", "")
+            titulo_marco = TITULOS_PARCIAL.get(rol_tit, "Parcial")
+        titulo = {
+            "etapa": titulo_etapa,
+            "transicion": "Transición",
+            "enlace": "Enlace" if vivo else "",
+            "barra": titulo_barra if vivo else "",
+            "macro": "Macroetapa",
+            "orden": "Orden de forzado" + (" sin completar" if e.es_orden_suelta(vivo) else ""),
+            "marco": titulo_marco if vivo else "",
+            "accion": titulo_accion,
+            None: "" if len(sel) < 2 else f"{len(sel)} elementos seleccionados",
+        }[kind] if e is not None else ""
         self.titulo.setText(f"Propiedades · {titulo}" if titulo else "Propiedades")
         self.izq.setCurrentIndex({None: 0, "etapa": 1, "transicion": 2, "accion": 3, "enlace": 0, "barra": 0, "macro": 4,
                                   "orden": 4, "marco": 4}[kind])
-        self.izq.setVisible(kind in ("etapa", "transicion", "accion", "macro", "orden", "marco"))
+        if kind != "accion":
+            self.izq.setVisible(kind in ("etapa", "macro", "orden", "marco"))
         self.ficha_izq.mostrar(e, vivo if kind in ("macro", "orden", "marco") else None)
         if kind == "macro":
-            self.ficha_izq.botones["Renombrar…"].hide()
+            self.m_tipo.blockSignals(True)
+            self.m_tipo.setCurrentIndex(max(0, self.m_tipo.findData("Macroetapa")))
+            self.m_tipo.blockSignals(False)
+            for ocultar in ("Etapa", "Encapsulante", "Macroetapa", "Renombrar…"):
+                if ocultar in self.ficha_izq.botones:
+                    self.ficha_izq.botones[ocultar].hide()
+            self.ficha_izq.texto.setText(_texto_macro_sin_repetir(self.ficha_izq.texto.text(), e.nombres[vivo]))
+            self.ficha_izq.nota.setText(self.AYUDA_JERARQUIA["macro"])
+            self.ficha_izq.nota.show()
+            estilo.poner(self.tarjeta_macro, tarjeta=True)
+            self._lay_tarjeta_macro.setContentsMargins(estilo.E4, estilo.E3, estilo.E4, estilo.E3)
+            self.tarjeta_macro.setMaximumWidth(520)
+            self.tarjeta_macro.parentWidget().layout().setAlignment(
+                self.tarjeta_macro, Qt.AlignmentFlag.AlignHCenter
+            )
+        else:
+            self.ficha_izq.nota.hide()
+            estilo.poner(self.tarjeta_macro, tarjeta=False)
+            self._lay_tarjeta_macro.setContentsMargins(0, 0, 0, 0)
+            self.tarjeta_macro.setMaximumWidth(16777215)
+            self.tarjeta_macro.parentWidget().layout().setAlignment(
+                self.tarjeta_macro, Qt.AlignmentFlag(0)
+            )
         self.ficha_etapa.mostrar(e, vivo if kind == "etapa" else None)
-        self.l_vacio.setText("Enlace de la etapa con sus acciones: Supr (o botón derecho, «Eliminar el enlace») las separa de la "
-                             "etapa; quedan sueltas e independientes, cada una donde estaba."
-                             if len(sel) == 1 and sel[0].startswith("enlaceacc:") else self.TEXTO_VACIO)
+        ayuda_enlace = (
+            "Enlace de la etapa con sus acciones: Supr (o botón derecho, «Quitar el enlace») las separa "
+            "de la etapa; quedan sueltas e independientes, cada una donde estaba."
+        )
+        self.l_vacio.setText(
+            ayuda_enlace if len(sel) == 1 and sel[0].startswith("enlaceacc:") else self.TEXTO_VACIO
+        )
         self.vacio.setText(self.l_vacio.text())
         acc = e.accion_programable() if e is not None else None
         self._objetivo = (("transicion", vivo) if kind == "transicion" else ("accion", *acc) if acc and kind == "accion" else None)
@@ -866,7 +1009,12 @@ class PanelPropiedades(QWidget):
                           e.titulo_accion(acc[0], acc[1]))
         if kind == "accion":
             self.accion.mostrar(e, aid)
-            memorizada = self.accion.clave_tipo not in CONTINUAS
+            clave = self.accion.clave_tipo
+            tiene_aviso = bool(self.accion.msg.text().strip())
+            self.izq.setVisible(
+                self.destino_bloques is None or clave == "limitada" or (clave == "continua" and tiene_aviso)
+            )
+            memorizada = clave not in CONTINUAS
             self.der.setCurrentIndex(2 if (memorizada or self._objetivo is not None) else 0)
         else:
             self.accion.caja_valor.setVisible(False)
@@ -876,7 +1024,9 @@ class PanelPropiedades(QWidget):
             self.prog.poner(guardado)
             self._previsualizar()
         self._anterior = self._objetivo
-        self.der.setVisible(kind != "etapa" and not (kind == "accion" and self._bloques_fuera and not memorizada))
+        self.der.setVisible(kind not in ("etapa", "macro")
+                            and not (kind == "accion" and self.continua)
+                            and not (kind == "accion" and self._bloques_fuera and not memorizada))
         if kind == "etapa":
             s = next(s for s in e.M["steps"] if s["id"] == vivo)
             self._poner(self.s_etiqueta, s["label"])
@@ -886,7 +1036,17 @@ class PanelPropiedades(QWidget):
             self.s_etiqueta.setToolTip(f"Sigue el nombre de la macroetapa {e.nombres[rol['ownerMacroRef']]}"
                                       if especial else "")
             self._poner(self.s_comentario, e.comentario(vivo))
-            self.s_tipo.setCurrentIndex(1 if s["initial"] else 0)
+            clave_tipo = "enclosing" if s.get("kind") == "enclosing" else "ordinary"
+            self.s_tipo.blockSignals(True)
+            self.s_tipo.setCurrentIndex(max(0, self.s_tipo.findData(clave_tipo)))
+            self.s_tipo.blockSignals(False)
+            self.s_tipo.setEnabled(not especial)
+            self.s_tipo.setToolTip(
+                "La entrada y la salida de una expansión no cambian de tipo" if especial else ""
+            )
+            self.s_inicial.blockSignals(True)
+            self.s_inicial.setChecked(bool(s["initial"]))
+            self.s_inicial.blockSignals(False)
             rol = e.ed.partial_roles().get(e.parcial_de(vivo))
             en_recinto = bool(rol and rol["kind"] == "enclosure")
             self.s_enlace.setVisible(en_recinto)
@@ -908,19 +1068,19 @@ class PanelPropiedades(QWidget):
             self._llenando = False
         elif kind == "transicion":
             t = next(t for t in e.M["transitions"] if t["id"] == vivo)
-            self._poner(self.t_etiqueta, t["label"])
+            self._poner(self.t_etiqueta, t.get("label", e.nombres.get(vivo, "")))
             self._poner(self.t_comentario, e.comentario(vivo))
-            self.t_mostrar.setChecked(t.get("showLabel", True))
             self.der.setCurrentIndex(2)
         elif kind == "barra":
             b = next(b for b in e.M["bars"] if b["id"] == vivo)
+            self.b_tipo.setText(DESCRIPCIONES_BARRA.get(b.get("kind", "Y"), DESCRIPCIONES_BARRA["Y"]))
             self.b_unidos.setText(f"Por encima: {', '.join(e.nombre(i) for i in b['arriba']) or '—'}<br>"
                                   f"Por debajo: {', '.join(e.nombre(i) for i in b['abajo']) or '—'}")
             self.der.setCurrentIndex(4)
         elif kind == "enlace":
             tid, sid, rol = vivo.split("|")
-            self.l_enlace.setText(f"{e.nombre(vivo)}<br>Arrastre la flecha a lo largo del enlace. "
-                                  "Arrastre los cuadrados para recolocar los tramos. "
+            self.l_enlace.setText(f"{e.nombre(vivo)}<br>Arrastra la flecha a lo largo del enlace. "
+                                  "Arrastra los cuadrados para recolocar los tramos. "
                                   "La flecha sigue el sentido del enlace; los ajustes de dibujo no cambian la "
                                   "simulación.")
             from .diagrama import enlaces
@@ -938,21 +1098,54 @@ class PanelPropiedades(QWidget):
             self.f_visible.setChecked(visible)
             self.der.setCurrentIndex(3)
         elif kind in ("macro", "orden", "marco"):
-            clave = ("orden_suelta" if e.es_orden_suelta(vivo) else kind) if kind != "marco" \
-                else e.ed.partial_roles().get(vivo, {}).get("kind")
-            self.l_vacio.setText(self.AYUDA_JERARQUIA.get(clave, self.AYUDA_JERARQUIA["marco"]))
+            if kind == "orden" and e.es_orden_suelta(vivo):
+                b_ord = e._borrador(vivo)
+                etapa_ord = e.nombre(b_ord["etapa"]) if b_ord and b_ord.get("etapa") else ""
+                texto_ord = e._texto_orden(b_ord, e._nombres_vivos()) if b_ord else "G?{?}"
+                faltan_ord = e._faltan_orden(b_ord) if b_ord else []
+                self.ficha_izq.texto.setText(
+                    mensajes.resumen_orden_incompleta(etapa_ord, texto_ord, faltan_ord)
+                )
+                self.l_vacio.setText(mensajes.instruccion_orden_incompleta(bool(etapa_ord), faltan_ord))
+            else:
+                clave = kind if kind != "marco" else e.ed.partial_roles().get(vivo, {}).get("kind")
+                self.l_vacio.setText(self.AYUDA_JERARQUIA.get(clave, self.AYUDA_JERARQUIA["marco"]))
             self.der.setCurrentIndex(0)
         elif kind is None:
             self.der.setCurrentIndex(0)
         self.msg.setText("")
         self.msg.hide()
         self._remates_accion.mostrar(kind == "accion")
-        self._ubicar_categorias()
 
     @staticmethod
-    def _poner(campo: QLineEdit, texto: str) -> None:
+    def _poner(campo: Any, texto: str) -> None:
         if not campo.hasFocus() and campo.text() != texto:
             campo.setText(texto)
+
+    def _cambiar_tipo_etapa(self, _: int = 0) -> None:
+        """Cambia entre Etapa, Encapsulante y Macroetapa desde el selector «Tipo» (Decisión 7)."""
+        if self.e is None or not self.ident:
+            return
+        destino = self.s_tipo.currentData()
+        if not destino:
+            return
+        self.e.cambiar_tipo_etapa(self.ident, destino)
+        if self.pagina == "etapa" and self.ident:
+            st = next((s for s in self.e.M["steps"] if s["id"] == self.ident), None)
+            if st is not None:
+                clave = "enclosing" if st.get("kind") == "enclosing" else "ordinary"
+                self.s_tipo.blockSignals(True)
+                self.s_tipo.setCurrentIndex(max(0, self.s_tipo.findData(clave)))
+                self.s_tipo.blockSignals(False)
+
+    def _cambiar_tipo_macro(self, _: int = 0) -> None:
+        destino = self.m_tipo.currentData()
+        if destino and destino != "Macroetapa":
+            self.ficha_izq._pulsar(destino)
+            if self.pagina == "macro":
+                self.m_tipo.blockSignals(True)
+                self.m_tipo.setCurrentIndex(max(0, self.m_tipo.findData("Macroetapa")))
+                self.m_tipo.blockSignals(False)
 
     def _comentar(self, campo: QLineEdit) -> None:
         """El comentario de la etapa o transición mostrada: una operación de deshacer al confirmar."""
@@ -961,29 +1154,38 @@ class PanelPropiedades(QWidget):
         self.e.poner_comentario(self.ident, campo.text())
 
     def _renombrar(self, campo: QLineEdit) -> None:
-        if self.ident is None or self.e.sel != [self.ident] or self.ident not in self.e.nombres \
-                or campo.text().strip() == self.e.nombres.get(self.ident):
-            return  # (el editingFinished puede llegar tarde: el elemento ya no es el mostrado, o ya no existe)
         if campo.isReadOnly():
             return
+        nuevo = campo.text().strip()
+        if self.ident is None or self.e.sel != [self.ident] or self.ident not in self.e.nombres:
+            return  # (el editingFinished puede llegar tarde: el elemento ya no es el mostrado, o ya no existe)
+        if nuevo == self.e.nombres.get(self.ident):
+            if campo is self.t_etiqueta:
+                campo.bloquear()
+            return
         if campo is self.m_etiqueta:
-            motivo = self.e.cambiar_nombre_macro(self.ident, campo.text().strip())
+            motivo = self.e.cambiar_nombre_macro(self.ident, nuevo)
         else:
-            motivo = self.e.renombrar(self.ident, campo.text().strip())
+            motivo = self.e.renombrar(self.ident, nuevo)
         if motivo:
             self.msg.setText(motivo)
             self.msg.show()
             self.msg.setStyleSheet(f"color: {COL['err']}")
             campo.setText(self.e.nombres.get(self.ident, ""))
+        elif campo is self.t_etiqueta:
+            campo.setText(self.e.nombres.get(self.ident, ""))
+        if campo is self.t_etiqueta:
+            campo.bloquear()
 
     # -- receptividad ------------------------------------------------------------------------------
     def _previsualizar(self) -> None:
         self._previsualizar_texto()
-        colores_error = (f"color: {COL['err']}", f"color: {NARANJA}")
+        colores_error = (f"color: {COL['err']}", f"color: {NARANJA}", GRIS_HUECOS)
         malo = self.t_estado.styleSheet() in colores_error and bool(self.t_estado.text())
-        if malo != self.t_estado.isVisibleTo(self.caja_formula):
-            self.t_estado.setVisible(malo)
-            self.alto_cambiado.emit()
+        mostrar_caja = malo or not self.t_crear.isHidden()
+        self.t_estado.setVisible(malo)
+        barra = self.prog.barra_ctx
+        barra.mensajes.setCurrentWidget(self.caja_formula if mostrar_caja else barra.l_texto)
 
     def _previsualizar_texto(self) -> None:
         e, o, texto = self.e, self._objetivo, self.t_texto.text().strip()
@@ -992,6 +1194,8 @@ class PanelPropiedades(QWidget):
         ident = o[1]
         tr = o[0] == "transicion"
         cosa = "Receptividad" if tr else "Condición" if o[2] == "condicion" else "Evento"
+        huecos = self.prog.faltan_huecos()
+        self.prog.marcar_huecos(huecos > 0)  # los huecos vacíos se remarcan en el área
         faltan = e.sin_declarar(ident, texto) if texto else []
         pintado = html.escape(texto)
         for n in faltan:  # las variables que no existen, en naranja
@@ -1000,7 +1204,10 @@ class PanelPropiedades(QWidget):
         self.t_vista.setText(pintado or "<i>vacía</i>")
         self.t_crear.setVisible(bool(faltan))
         self.t_dibujo.setText("")
-        if not texto:
+        if huecos:  # a medias: no es un error, es lo que falta por rellenar (en gris; el rojo queda para los errores de verdad)
+            self.t_estado.setText("Falta 1 hueco" if huecos == 1 else f"Faltan {huecos} huecos")
+            self.t_estado.setStyleSheet(GRIS_HUECOS)
+        elif not texto:
             self.t_estado.setText("Vacía: la transición no compila." if tr else
                                   f"Vacía: sin {'condición' if o[2] == 'condicion' else 'evento'}, la acción no se simula.")
             self.t_estado.setStyleSheet(f"color: {COL['err'] if tr else COL['muted']}")
@@ -1010,7 +1217,7 @@ class PanelPropiedades(QWidget):
         else:
             d = e.comprobar(ident, texto)
             if d is None and cosa == "Evento" and not is_event_positive(e.significado(ident, texto)):
-                self.t_estado.setText("Esto es una condición, no un evento válido. Elija un flanco de subida (↑) o de bajada (↓).")
+                self.t_estado.setText("Esto es una condición, no un evento válido. Elige un flanco de subida (↑) o de bajada (↓).")
                 self.t_estado.setStyleSheet(f"color: {COL['err']}")
                 self.t_dibujo.setText(_html(norm(e.significado(ident, texto), True, e.nombres)))
                 return

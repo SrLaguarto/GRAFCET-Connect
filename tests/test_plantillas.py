@@ -122,7 +122,8 @@ class Plantillas(unittest.TestCase):
                 self.assertEqual(next(t for t in textos if t['text']=='HOJA 1 DE 1')['suggest'],'hoja')
                 self.assertAlmostEqual(abs(next(t for t in textos if t['text']=='Vertical')['rotation']),90,delta=.1)
                 img=QImage.fromData(base64.b64decode(p['background']['data']),'PNG');self.assertFalse(img.isNull());self.assertAlmostEqual(img.width(),p['size'][0]/25.4*300,delta=1)
-                self.assertNotIn(b'\x00\x44\xcc',img.convertToFormat(QImage.Format.Format_RGB888).bits().tobytes())
+                rgb = img.convertToFormat(QImage.Format.Format_RGB888)
+                self.assertNotIn(b'\x00\x44\xcc', rgb.bits().tobytes())
                 self.assertGreater(p['detected_zone'][1]+p['detected_zone'][3],alto-49);self.assertIsNotNone(p.get('title_box'))
     @unittest.skipUnless(PDF,'requiere pypdfium2')
     def test_SPLT04_pdf_pagina_elegida_y_textos_en_trazos_avisados(self):

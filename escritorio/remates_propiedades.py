@@ -1,27 +1,32 @@
 """Distribuciones compartidas por Propiedades inferior y flotante."""
 from PySide6.QtCore import QEvent, QObject, QPoint, QRect, QSize, Qt
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from . import estilo
 from .bloques import FlowLayout
 from .paneles import EtiquetaElidida
 
+PAGINAS_COLUMNA_ABIERTA = ("transicion", "accion", "etapa", "macro", "orden", "marco")
+
 
 class AvisoFormula(EtiquetaElidida):
     def __init__(self):
         super().__init__(ancho_maximo=10 ** 6)
+        self.setAutoFillBackground(False)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
     def sizeHint(self):
-        return QSize(0, self.fontMetrics().height())
+        return QSize(0, max(self.fontMetrics().height() + 2, estilo.T_BASE + estilo.E1))
 
     def minimumSizeHint(self):
         return self.sizeHint()
 
     def texto_visible(self):
         texto = " ".join(self.text().splitlines())
-        return self.fontMetrics().elidedText(texto, Qt.TextElideMode.ElideRight, self.width())
+        visible = self.fontMetrics().elidedText(texto, Qt.TextElideMode.ElideRight, max(1, self.width()))
+        self.setToolTip(texto if visible != texto else "")
+        return visible
 
     def paintEvent(self, evento):
         pintor = QPainter(self)
@@ -32,46 +37,36 @@ class AvisoFormula(EtiquetaElidida):
         pintor.end()
 
 
-class FlujoCategorias(FlowLayout):
-    """Evita una última fila con una categoría suelta cuando caben repartidas en dos."""
+class FilaAvisoFormula(QWidget):
+    """Reserva la altura del aviso y del botón con independencia de si se muestran."""
 
-    def __init__(self, padre, separacion):
-        super().__init__(padre, separacion)
-        self.una_fila = False
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("cajaAvisoFormula")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.setStyleSheet(
+            f"QWidget#cajaAvisoFormula {{ background: {estilo.AVISO_FONDO}; "
+            f"border: 1px solid {estilo.AVISO_BORDE}; border-radius: {estilo.R_CONTROL}px; }}"
+            "QWidget#cajaAvisoFormula QLabel { background: transparent; }"
+        )
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(estilo.E3, estilo.E2, estilo.E3, estilo.E2)
+        fila.setSpacing(estilo.E2)
+        self.estado = AvisoFormula()
+        self.crear = QPushButton("Crear las que faltan")
+        self.crear.setMinimumHeight(estilo.ALTO_CONTROL_COMPACTO)
+        self.crear.setToolTip("Declarar como entradas booleanas las variables que se usan y no existen")
+        fila.addWidget(self.estado, 1, Qt.AlignmentFlag.AlignVCenter)
+        fila.addWidget(self.crear, 0, Qt.AlignmentFlag.AlignVCenter)
 
-    def _filas(self, ancho):
-        if self.una_fila:
-            return [[i for i in self._items if i.widget() is None or not i.widget().isHidden()]]
-        filas = [[]]
-        usado = 0
-        for item in self._items:
-            if item.widget() is not None and item.widget().isHidden():
-                continue
-            w = item.sizeHint().width()
-            if filas[-1] and usado + self.sep + w > ancho:
-                filas.append([])
-                usado = 0
-            usado += w + (self.sep if filas[-1] else 0)
-            filas[-1].append(item)
-        if len(filas) > 1 and len(filas[-1]) == 1 and len(filas[-2]) >= 3:
-            anterior = filas[-2][-1]
-            ultimo = filas[-1][0]
-            if anterior.sizeHint().width() + self.sep + ultimo.sizeHint().width() <= ancho:
-                filas[-1].insert(0, filas[-2].pop())
-        return filas
+    def sizeHint(self):
+        margenes = self.layout().contentsMargins()
+        alto = max(self.estado.sizeHint().height(), self.crear.sizeHint().height(), self.crear.minimumHeight())
+        return QSize(0, alto + margenes.top() + margenes.bottom())
 
-    def _colocar(self, rect, solo_medir):
-        y = rect.y()
-        for fila in self._filas(rect.width()):
-            x = rect.x()
-            alto = max((item.sizeHint().height() for item in fila), default=0)
-            for item in fila:
-                tamano = item.sizeHint()
-                if not solo_medir:
-                    item.setGeometry(QRect(QPoint(x, y), tamano))
-                x += tamano.width() + self.sep
-            y += alto + self.sep
-        return max(0, y - self.sep - rect.y())
+    def minimumSizeHint(self):
+        return self.sizeHint()
 
 
 class FilaValor(FlowLayout):
@@ -128,12 +123,12 @@ class RematesAccion(QObject):
 
     def mostrar(self, activa):
         self.activa = activa
-        self.cabecera.setVisible(activa)
+        self.cabecera.setVisible(False)  # («Etapa N» va en la esquina de la vista previa: `Lupa.texto_esquina`)
         self._columna()
 
     def _columna(self):
         p = self.panel
-        if p.pagina == "transicion":
+        if p.pagina in PAGINAS_COLUMNA_ABIERTA:
             p.izq.setMinimumWidth(0)
             p.izq.setMaximumWidth(16777215)
             return

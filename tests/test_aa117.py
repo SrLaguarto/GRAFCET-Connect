@@ -77,7 +77,7 @@ class EncargoAA(BaseQt):
         """REQ-EDT-09: con «Mostrar errores», desplazando y acercando, cada acción mantiene su caja y su texto en la escena y en
         lo que se pinta."""
         w, e = self.abrir("desaparece.grafnet")
-        w.b_errores.setChecked(True)
+        w.a_ver_errores.setChecked(True)
         self.bombear()
         d = w.diagrama
         azar = random.Random(4)

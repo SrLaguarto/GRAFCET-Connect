@@ -11,9 +11,9 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("GRAFCONNECT_SIN_ACTUALIZAR", "1")
 try:
-    from PySide6.QtCore import Qt
+    from PySide6.QtCore import QEvent, Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit
+    from PySide6.QtWidgets import QApplication, QDialog, QPlainTextEdit, QWidget
     from conexion.configuracion import Configuracion
     from escritorio import estilo
     from escritorio.anotaciones import editar_texto
@@ -49,12 +49,30 @@ class RematesP(unittest.TestCase):
         self.assertIsNotNone(dialogo.propuestas)
         tabla, filas = dialogo.tablas[0]
         item = tabla.item(0, 2)
+        # En 2.0.1 los nombres inválidos se corrigen automáticamente al cargar el diálogo
+        self.assertEqual(filas[0].motivo, "")
+        self.assertEqual(item.background().style(), Qt.BrushStyle.NoBrush)
+        self.assertEqual(tabla.item(1, 2).background().style(), Qt.BrushStyle.NoBrush)
+        self.assertTrue(dialogo.b_traer.isEnabled())
+        # Al editar manualmente a un nombre inválido sigue mostrando aviso naranja y bloqueando Traer
+        item.setText("Xmotor inicio")
         self.assertTrue(filas[0].motivo)
         self.assertEqual(item.background().color().name(), estilo.NOMBRE_PENDIENTE_FONDO)
         self.assertEqual(tabla.item(1, 2).background().style(), Qt.BrushStyle.NoBrush)
+        self.assertFalse(dialogo.b_traer.isEnabled())
+        # Y al corregirlo se limpia el aviso y vuelve a habilitar Traer
         item.setText("Inicio")
+        self.assertEqual(filas[0].motivo, "")
         self.assertEqual(item.background().style(), Qt.BrushStyle.NoBrush)
         self.assertTrue(dialogo.b_traer.isEnabled())
+
+    def _editar_anotacion(self, original):
+        padre = QWidget()
+        try:
+            return editar_texto(original, padre)
+        finally:
+            padre.deleteLater()
+            QApplication.sendPostedEvents(padre, QEvent.Type.DeferredDelete)
 
     def test_SP127_escribir_sustituye_texto_inicial(self):
         original = {"text": "Texto", "font": "Arial", "size": 18, "color": "#172e4d"}
@@ -66,16 +84,16 @@ class RematesP(unittest.TestCase):
             return QDialog.DialogCode.Accepted
 
         with patch.object(QDialog, "exec", aceptar):
-            resultado = editar_texto(original)
+            resultado = self._editar_anotacion(original)
         self.assertEqual(resultado["text"], "Mi anotacion")
         self.assertEqual(original["text"], "Texto")
 
     def test_SP128_editar_y_cancelar_conservan_contenido_existente(self):
         original = {"text": "Contenido existente", "font": "Arial", "size": 18, "color": "#172e4d"}
         with patch.object(QDialog, "exec", return_value=QDialog.DialogCode.Accepted):
-            self.assertEqual(editar_texto(original)["text"], original["text"])
+            self.assertEqual(self._editar_anotacion(original)["text"], original["text"])
         with patch.object(QDialog, "exec", return_value=QDialog.DialogCode.Rejected):
-            self.assertIsNone(editar_texto(original))
+            self.assertIsNone(self._editar_anotacion(original))
         self.assertEqual(original["text"], "Contenido existente")
 
 

@@ -18,6 +18,7 @@ try:
     from tools import hoja_contactos as HC
     from escritorio import estilo
     from escritorio.diagrama import barra, posiciones
+    from helpers_banda_formula import comprobar_fila
     QT = True
 except ImportError:
     QT = False
@@ -32,50 +33,44 @@ class PropiedadesMas(unittest.TestCase):
         HC._flotante(tipo)(c)
         return c, c.w.flot.panel, c.w.flot.principal
 
-    def test_SXM1_cinco_categorias_enteras_en_una_fila(self):
-        """REQ-EDT-02: en las tres ventanas las cinco pestañas caben, también a media pantalla real."""
+    def test_SXM1_banda_de_categorias_entera(self):
+        """REQ-EDT-02: en las tres ventanas, la cinta de inserción (`.op-ribbon`: «Insertar:» + botones de inserción y herramientas)
+        cabe entera, también a media pantalla real: nada queda cortado ni superpuesto."""
         for ancho, alto in ((853, 1019), (960, 1032), (1366, 768), (1920, 1080)):
             for tipo in ("transicion", "condicionada", "evento"):
                 with self.subTest(ancho=ancho, tipo=tipo):
                     c, p, v = self.contexto(tipo, ancho, alto)
-                    botones = list(p.prog.categorias.values())
-                    self.assertEqual([b.text() for b in botones],
-                                     ["Variables", "Operadores", "Temporizadores", "Comparaciones", "Constantes"])
-                    self.assertFalse(p.categorias_una_fila.no_cabe)
-                    self.assertEqual(len({b.y() for b in botones}), 1)
-                    for b in botones:
-                        op = QStyleOptionButton()
-                        b.initStyleOption(op)
-                        contenido = b.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, op, b)
-                        texto = b.fontMetrics().horizontalAdvance(b.text())
-                        self.assertGreaterEqual(contenido.width(), texto + b.iconSize().width() + 9)
-                        self.assertTrue(b.parentWidget().rect().contains(b.geometry()))
-                    for a, b in zip(botones, botones[1:]):
-                        self.assertLess(a.geometry().right(), b.geometry().left())
+                    banda = p.prog.banda
+                    rotulos = list(p.prog.categorias.values())
+                    self.assertEqual(banda.l_prefijo.text(), "Insertar:")
+                    self.assertTrue(all(r is banda.l_prefijo for r in rotulos))
+                    comprobar_fila(self, p.prog)
                     c.w._mostrar_panel("inferior", False)
 
     def test_SXM2_campos_sin_corte_y_comentario_largo(self):
-        """REQ-EDT-02: etiqueta y casilla comparten fila; el comentario ocupa el ancho del panel."""
+        """REQ-EDT-02: etiqueta en cabecera y comentario al final del cuerpo desplazable."""
         for ancho in (853, 960, 1366):
             c, p, v = self.contexto(ancho=ancho)
-            self.assertLessEqual(abs(p.t_etiqueta.geometry().center().y() - p.t_mostrar.geometry().center().y()), 1)
-            self.assertGreater(p.t_mostrar.x(), p.t_etiqueta.geometry().right())
-            op = QStyleOptionButton()
-            p.t_mostrar.initStyleOption(op)
-            r = p.t_mostrar.style().subElementRect(QStyle.SubElement.SE_CheckBoxContents, op, p.t_mostrar)
-            self.assertGreaterEqual(r.width(), p.t_mostrar.fontMetrics().horizontalAdvance(p.t_mostrar.text()))
+            self.assertIs(p.t_etiqueta.parentWidget(), v.caja_etiqueta)
+            self.assertIs(p.t_comentario.parentWidget(), v.pie)
+            self.assertTrue(v.accion.scroll.isAncestorOf(v.pie))
+            self.assertEqual(p.t_etiqueta.width(), 64)
             self.assertGreater(p.t_comentario.width(), p.t_etiqueta.width() * 2)
-            self.assertLessEqual(p.t_mostrar.geometry().right(), p.t_mostrar.parentWidget().width())
-            self.assertLessEqual(abs(p.t_comentario.geometry().right() + 1 - p.izq.width()), 1)
+            self.assertGreater(p.t_comentario.x(), v.pie.l_comentario.geometry().right())
+            self.assertEqual(v.pie.width() - (p.t_comentario.geometry().right() + 1), 14)  # margen derecho de 14 px en `.comment-row`
             c.w._mostrar_panel("inferior", False)
 
     def test_SXM3_altura_moderada_y_aire_alrededor(self):
-        """REQ-EDT-02: el responsable sustituyó el 33 % y el doble exacto por un aumento moderado."""
-        for ancho, alto, anterior in ((1366, 768, 465), (1920, 1080, 553)):
+        """REQ-EDT-02: el catálogo determina la altura de bloques sin consumir el margen del área disponible."""
+        for ancho, alto in ((1366, 768), (1920, 1080)):
             c, p, v = self.contexto(ancho=ancho, alto=alto)
-            self.assertGreater(v.height(), anterior)
-            self.assertLess(v.height(), c.w.flot._area().height() - 2 * estilo.E6)
-            self.assertGreater(p.prog.lienzo.height(), 288 if ancho == 1366 else 372)
+            limite = c.w.flot._area().height() - 2 * estilo.E6
+            alto_cuerpo = max(332, p.prog.alto_catalogo_necesario()) + v.pie.sizeHint().height()
+            objetivo = max(460, c.w.flot._marco_ventana() + alto_cuerpo)
+            self.assertEqual(v.height(), min(limite, objetivo))
+            self.assertGreater(v.height(), 465)
+            self.assertGreater(p.prog.lienzo.height(), 200)
+            self.assertGreaterEqual(limite, v.height())
             c.w._mostrar_panel("inferior", False)
 
     def test_SXM4_aviso_vacio_y_lupa_se_conservan(self):
@@ -89,16 +84,16 @@ class PropiedadesMas(unittest.TestCase):
         self.assertIn("#c62828", p.t_estado.styleSheet().lower())
 
     def test_SXM5_esquinas_redondas_y_fondo_opaco(self):
-        """REQ-UX-01: curvas transparentes por fuera, marco gris azulado completamente opaco."""
+        """REQ-UX-01: curvas transparentes por fuera, fondo blanco `#ffffff` completamente opaco en 2.0.1."""
         c, p, v = self.contexto()
         self.assertTrue(v.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
         self.assertTrue(v.windowFlags() & Qt.WindowType.NoDropShadowWindowHint)
         imagen = v.grab().toImage()
         dpr = imagen.devicePixelRatio()
-        for x, y in ((5, 5), (400, 25), (150, 100)):
+        for x, y in ((5, 5), (400, 25), (5, 100)):
             color = imagen.pixelColor(round(x * dpr), round(y * dpr))
             self.assertEqual(color.alpha(), 255)
-            self.assertEqual(color.name(), estilo.FONDO)
+            self.assertEqual(color.name(), estilo.SUPERFICIE)
         for x, y in ((0, 0), (imagen.width() - 1, 0),
                      (0, imagen.height() - 1), (imagen.width() - 1, imagen.height() - 1)):
             self.assertEqual(imagen.pixelColor(x, y).alpha(), 0)

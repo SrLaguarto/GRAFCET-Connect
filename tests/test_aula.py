@@ -221,8 +221,7 @@ class ValoresEnTransiciones(unittest.TestCase):
 
     @unittest.skipUnless(QT, "requiere PySide6")
     def test_SAUL16_al_simular_se_ve_el_valor_de_la_variable_numerica_de_la_receptividad(self):
-        """REQ-SIM-03: junto a «n ≥ 3» se dibuja el valor actual de n, en el estilo de las acciones, solo en simulación y sin
-        pisar el texto de la condición."""
+        """REQ-SIM-03: la cápsula de valor va encima de «n ≥ 3» durante la simulación."""
         m, lay = self.modelo()
         v = vista(m, lay)
         t = next(x for x in v.model["transitions"] if x["label"] == "t")
@@ -230,19 +229,20 @@ class ValoresEnTransiciones(unittest.TestCase):
         self.assertNotIn("numericVars", next(x for x in v.model["transitions"] if x["label"] == "u"))
         S = v.state()
         self.assertIn(t["numericVars"][0], S["variableReadouts"])
+        self.assertTrue(S["transitions"][t["id"]]["validated"])
         sc = QGraphicsScene()
         dg.dibujar(sc, v.model, S)
         cond = next(i for i in textos(sc) if i.toPlainText().startswith("[n"))
         lecturas = [i for i in textos(sc) if i.toPlainText() == S["variableReadouts"][t["numericVars"][0]]
-                    and i.font().pixelSize() == 10 and i.defaultTextColor().name() == dg.COL["readout"]]
+                    and i.font().bold() and i.font().fixedPitch() and i.defaultTextColor().name() == dg.COL["timer_text"]]
         cerca = [i for i in lecturas if abs(i.pos().x() - cond.pos().x()) < cond.boundingRect().width()
                  and i.pos().y() < cond.pos().y()]
-        self.assertTrue(cerca, "el valor se dibuja sobre el texto de la receptividad")
-        self.assertLessEqual(cerca[0].pos().y() + cerca[0].boundingRect().height(), cond.pos().y() + 1, "sin pisar la condición")
+        self.assertEqual(len(cerca), 1, "una cápsula encima de la receptividad")
+        self.assertLessEqual(cerca[0].sceneBoundingRect().bottom(), cond.sceneBoundingRect().top() + 1)
         # en edición (sin lecturas) no se dibuja
         sc2 = QGraphicsScene()
         dg.dibujar(sc2, v.model, {})
-        self.assertFalse([i for i in textos(sc2) if i.font().pixelSize() == 10 and i.defaultTextColor().name() == dg.COL["readout"]])
+        self.assertFalse([i for i in textos(sc2) if i.defaultTextColor().name() == dg.COL["timer_text"]])
 
 
 @unittest.skipUnless(QT, "PySide6 no está instalado")

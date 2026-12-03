@@ -30,7 +30,7 @@ class BorradoresInterfaz(BaseQt):
         self.assertFalse(w.a_ejecutar.isChecked())
         aviso.assert_called_once()
         mensaje = aviso.call_args.args[2]
-        self.assertIn("El grafcet no compila", mensaje)
+        self.assertIn("El GRAFCET no compila", mensaje)
         self.assertIn(texto, mensaje)
         self.assertNotIn(did, mensaje)
         self.assertIn(did, e.parpadeo.ids)

@@ -63,7 +63,8 @@ def abrir_grafnet(archivo,clave,politica='importar',clave_desarrollo=None):
         temporal.cleanup();raise
 
 
-def guardar_grafnet(archivo,proyecto,clave,origen=None,preparar=None,info_previa=None,autor=''):
+def guardar_grafnet(archivo, proyecto, clave, origen=None, preparar=None, info_previa=None, autor='', *,
+                    conservar_autor=False):
     """Solo sustituye el destino después de preparar y sellar el proyecto entero. `info_previa` son los metadatos del
     archivo abierto (None en un proyecto nuevo): se conservan creado y version_creacion y se actualiza el resto.
     `clave` None: se guarda sin sello (archivo abierto sin firma válida)."""
@@ -82,7 +83,7 @@ def guardar_grafnet(archivo,proyecto,clave,origen=None,preparar=None,info_previa
         proyecto=copy.deepcopy(proyecto)
         save_project(raiz,proyecto)
         if preparar is not None:preparar(raiz)
-        info=construir_info(info_previa,autor,APP_VERSION)
+        info = construir_info(info_previa, autor, APP_VERSION, conservar_autor=conservar_autor)
         datos=empaquetar(raiz,clave,serializar_info(info))
         if len(datos)>MAX_BYTES:raise ErrorContenedor("El archivo supera el tamaño permitido")
         guardar_atomico(Path(archivo),datos)

@@ -1,14 +1,31 @@
-"""Barra de PLANOS y propiedades de su gráfico seleccionado."""
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import (QComboBox, QFormLayout, QLabel, QMenu, QPushButton, QStyle,
-                               QStyleOptionComboBox, QStylePainter, QToolBar, QToolButton, QWidget)
+"""Barra de PLANOS, pastilla flotante de zoom y propiedades de su gráfico seleccionado."""
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import estilo
-from .campos_medidos import DecimalMedido
+from .barra_adaptable import (
+    PRIORIDAD_ALTA,
+    PRIORIDAD_BAJA,
+    PRIORIDAD_CRITICA,
+    PRIORIDAD_MEDIA,
+    BarraAdaptable,
+)
+from .bloques import FlowLayout
+from .campos_medidos import DecimalMedido, ajustar_boton
+from .componentes_comunes import MenuGrafcet
 
 AVISO_NO_CABE = (
-    "El GRAFCET no cabe en esta hoja. Cambie el tamaño de la hoja a uno más grande "
+    "El GRAFCET no cabe en esta hoja. Cambia el tamaño de la hoja a uno más grande "
     "(p. ej. A3) o la orientación."
 )
 
@@ -24,77 +41,230 @@ def comprobar_cabe(modelo, ajustes):
         raise ValueError(AVISO_NO_CABE)
 
 
-class ComboZoom(QComboBox):
-    """Centra el valor seleccionado y el porcentaje de un zoom libre en el campo."""
+class BarraPlanos(BarraAdaptable):
+    """Barra adaptable de Planos con API compatible con `actions()` y `widgetForAction()`."""
 
-    def paintEvent(self, evento):
-        opcion = QStyleOptionComboBox()
-        self.initStyleOption(opcion)
-        pintor = QStylePainter(self)
-        tipo = QStyle.ComplexControl.CC_ComboBox
-        pintor.drawComplexControl(tipo, opcion)
-        zona = self.style().subControlRect(tipo, opcion, QStyle.SubControl.SC_ComboBoxEditField, self)
-        flecha = self.style().subControlRect(tipo, opcion, QStyle.SubControl.SC_ComboBoxArrow, self)
-        margen = flecha.width() + estilo.E1
-        # Reserva el mismo margen a ambos lados para centrar en toda la caja.
-        zona.setLeft(opcion.rect.left() + margen)
-        zona.setRight(opcion.rect.right() - margen)
-        if self.currentIndex() < 0:
-            texto, papel = self.placeholderText(), QPalette.ColorRole.PlaceholderText
-        else:
-            texto, papel = opcion.currentText, QPalette.ColorRole.ButtonText
-        texto = opcion.fontMetrics.elidedText(texto, Qt.TextElideMode.ElideRight, zona.width())
-        pintor.drawItemText(zona, int(Qt.AlignmentFlag.AlignCenter), opcion.palette, self.isEnabled(), texto, papel)
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(
+            parent,
+            salto_fila=False,
+            espaciado=estilo.E2,
+            margenes=(estilo.E2, estilo.E1, estilo.E2, estilo.E1),
+        )
+        self.setObjectName("barraPlanos")
+        self._por_accion: dict[QAction, QWidget] = {}
+        self._acciones: list[QAction] = []
+
+    def registrar_accion(
+        self,
+        accion: QAction,
+        *,
+        ident: str,
+        prioridad: int,
+        estilo_boton: Qt.ToolButtonStyle = Qt.ToolButtonStyle.ToolButtonTextOnly,
+        compacto: str | None = None,
+        desborde: bool = True,
+        ocultable: bool = True,
+    ) -> QToolButton:
+        elem = self.agregar_accion(
+            accion,
+            ident=ident,
+            prioridad=prioridad,
+            estilo_boton=estilo_boton,
+            tam_icono=estilo.ICONO_BARRA,
+            compacto=compacto,
+            desborde=desborde,
+            ocultable=ocultable,
+        )
+        boton = elem.widget
+        boton.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO)
+        self._por_accion[accion] = boton
+        self._acciones.append(accion)
+        return boton
+
+    def actions(self) -> list[QAction]:
+        return list(self._acciones)
+
+    def widgetForAction(self, accion: QAction) -> QWidget | None:  # noqa: N802
+        return self._por_accion.get(accion)
 
 
 class ControlesPlanos:
+    """Organiza la barra superior en una fila adaptable y la pastilla flotante de zoom."""
+
     def __init__(self, pagina, raiz):
         self.p = pagina
         self._barra(raiz)
+        self._crear_caja_zoom()
         self._grafico()
 
     def _barra(self, raiz):
         p = self.p
         p.compacto = False
-        p.barra = QToolBar("Planos")
-        p.barra.setObjectName("barraPlanos")
-        p.barra.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+        p.barra = BarraPlanos(p)
         p.barra_hoja = p.barra
-        p.a_hoja = p.barra.addAction("+ Añadir hoja", p.nueva_hoja)
-        p.barra.removeAction(p.a_hoja)
-        p.a_nueva = p.barra.addAction("Traer GRAFCET", p.traer)
-        p.a_centrar = p.barra.addAction("Centrar GRAFCET", lambda: p.editor and p.editor.centrar())
-        p.a_texto = p.barra.addAction("Añadir texto", lambda: p.editor and p.editor.anadir_texto())
-        p.barra.addSeparator()
-        p.a_exportar = p.barra.addAction("Exportar…", lambda: p.editor and p.editor.exportar())
-        p.a_imprimir = p.barra.addAction("Imprimir…", lambda: p.editor and p.editor.imprimir())
-        p.barra.addSeparator()
-        p.a_menos = p.barra.addAction("−", lambda: p.zoom(1 / 1.15))
-        p.zoom_combo = ComboZoom()
-        p.zoom_combo.setMinimumWidth(110)
-        p.zoom_combo.addItem("Ajustar hoja", None)
-        for n in (50, 75, 100, 125, 150, 200):
-            p.zoom_combo.addItem(str(n) + " %", n / 100)
-        p.barra.addWidget(p.zoom_combo)
-        p.a_mas_zoom = p.barra.addAction("+", lambda: p.zoom(1.15))
-        p.zoom_combo.currentIndexChanged.connect(p.elegir_zoom)
-        self.menu_mas = QMenu(p.barra)
-        self.b_mas = QToolButton()
-        self.b_mas.setText("Más")
-        self.b_mas.setToolTip("Contenido y salida del plano")
-        self.b_mas.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        self.b_mas.setMenu(self.menu_mas)
-        self.menu_mas.aboutToShow.connect(self._rellenar_mas)
-        self.acc_mas = p.barra.addWidget(self.b_mas)
-        self.acc_mas.setVisible(False)
+
+        p.a_hoja = QAction("+ Añadir otra hoja", p)
+        p.a_hoja.triggered.connect(p.nueva_hoja)
+
+        slot_texto = lambda: p.editor and p.editor.anadir_texto()
+        slot_centrar = lambda: p.editor and p.editor.centrar()
+        slot_exportar = lambda: p.editor and p.editor.exportar()
+        slot_imprimir = lambda: p.editor and p.editor.imprimir()
+
+        # Acciones de edición disponibles por atajos y menú Editar (no ocupan la barra; decisión 6).
+        p.a_deshacer = QAction("Deshacer", p)
+        p.a_deshacer.triggered.connect(lambda: p.ventana.historial_plano(False))
+        p.a_rehacer = QAction("Rehacer", p)
+        p.a_rehacer.triggered.connect(lambda: p.ventana.historial_plano(True))
+        p.a_cortar = QAction("Cortar", p)
+        p.a_cortar.triggered.connect(lambda: p.portapapeles_texto("cortar"))
+        p.a_copiar = QAction("Copiar", p)
+        p.a_copiar.triggered.connect(lambda: p.portapapeles_texto("copiar"))
+        p.a_pegar = QAction("Pegar", p)
+        p.a_pegar.triggered.connect(lambda: p.portapapeles_texto("pegar"))
+        p.a_borrar = QAction("Eliminar", p)
+        p.a_borrar.triggered.connect(p.eliminar_seleccion_plano)
+
+        # Grupo 1: composición (Traer GRAFCET ▾, Añadir texto, Centrar)
+        p.menu_traer = MenuGrafcet(p)
+        p.menu_traer.aboutToShow.connect(p._rellenar_menu_traer)
+        p.a_nueva = QAction(estilo.icono("planos", estilo.ACENTO_OSCURO, tam=estilo.ICONO_BARRA), "Traer GRAFCET", p)
+        p.a_nueva.setToolTip("Trae el dibujo entero, un parcial, un recinto o una selección. Si eliges una etapa de un recinto, se trae entero.")
+        p.a_nueva.triggered.connect(p.traer)
+        b_traer = p.barra.registrar_accion(
+            p.a_nueva,
+            ident="traer",
+            prioridad=PRIORIDAD_ALTA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextBesideIcon,
+            compacto="Traer",
+        )
+        b_traer.setObjectName("botonTraerPlanos")
+        b_traer.setMenu(p.menu_traer)
+        b_traer.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+
+        p.a_texto = QAction("Añadir texto", p)
+        p.a_texto.triggered.connect(slot_texto)
+        p.barra.registrar_accion(
+            p.a_texto,
+            ident="texto",
+            prioridad=PRIORIDAD_MEDIA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextOnly,
+            compacto="Texto",
+        )
+
+        p.a_centrar = QAction(estilo.icono("centrar", estilo.TINTA, tam=estilo.ICONO_BARRA), "Centrar", p)
+        p.a_centrar.setToolTip("Centrar el GRAFCET seleccionado en la zona útil")
+        p.a_centrar.triggered.connect(slot_centrar)
+        p.barra.registrar_accion(
+            p.a_centrar,
+            ident="centrar",
+            prioridad=PRIORIDAD_BAJA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextBesideIcon,
+            compacto="icono",
+        )
+
+        p.barra.agregar_espaciador(ancho_min=estilo.E2, peso=1)
+
+        # Grupo 2: salida documental (Imprimir, Exportar como CTA primario siempre visible)
+        p.a_imprimir = QAction("Imprimir…", p)
+        p.a_imprimir.triggered.connect(slot_imprimir)
+        b_imprimir = p.barra.registrar_accion(
+            p.a_imprimir,
+            ident="imprimir",
+            prioridad=PRIORIDAD_MEDIA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextOnly,
+            compacto="Imprimir",
+        )
+        b_imprimir.setObjectName("botonImprimirPlanos")
+
+        p.a_exportar = QAction("Exportar…", p)
+        p.a_exportar.setToolTip("Exportar el plano a PDF o SVG")
+        p.a_exportar.triggered.connect(slot_exportar)
+        b_exportar = p.barra.registrar_accion(
+            p.a_exportar,
+            ident="exportar",
+            prioridad=PRIORIDAD_CRITICA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextOnly,
+            desborde=False,
+            ocultable=False,
+        )
+        b_exportar.setObjectName("botonExportarPlanos")
+        b_exportar.setProperty("primario", True)
         raiz.addWidget(p.barra)
+
+    def _crear_caja_zoom(self):
+        p = self.p
+        p.caja_zoom = QFrame(p)
+        p.caja_zoom.setObjectName("barraZoom")
+        p.caja_zoom.setStyleSheet(estilo.estilo_barra_zoom())
+        zl = QHBoxLayout(p.caja_zoom)
+        zl.setContentsMargins(2, 2, 2, 2)
+        zl.setSpacing(0)
+
+        p.a_menos = QAction("−", p)
+        p.a_menos.setToolTip("Alejar")
+        p.a_menos.triggered.connect(lambda: p.zoom(1 / 1.15))
+        p.b_menos_zoom = QToolButton(p.caja_zoom)
+        p.b_menos_zoom.setObjectName("pasoZoom")
+        p.b_menos_zoom.setDefaultAction(p.a_menos)
+        p.b_menos_zoom.setAccessibleName("Alejar")
+
+        p.l_zoom = QLabel("100 %", p.caja_zoom)
+        p.l_zoom.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        p.a_mas_zoom = QAction("+", p)
+        p.a_mas_zoom.setToolTip("Acercar")
+        p.a_mas_zoom.triggered.connect(lambda: p.zoom(1.15))
+        p.b_mas_zoom = QToolButton(p.caja_zoom)
+        p.b_mas_zoom.setObjectName("pasoZoom")
+        p.b_mas_zoom.setDefaultAction(p.a_mas_zoom)
+        p.b_mas_zoom.setAccessibleName("Acercar")
+
+        p.b_encajar_zoom = QToolButton(p.caja_zoom)
+        p.b_encajar_zoom.setObjectName("encajarZoomPlanos")
+        p.b_encajar_zoom.setText("Ajustar")
+        p.b_encajar_zoom.setIcon(estilo.icono("ajustar", estilo.TINTA, tam=20))
+        p.b_encajar_zoom.setIconSize(QSize(20, 20))
+        p.b_encajar_zoom.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        p.b_encajar_zoom.setToolTip("Ajustar la hoja completa a la ventana")
+        p.b_encajar_zoom.setAccessibleName("Ajustar hoja")
+        p.b_encajar_zoom.clicked.connect(p.ajustar_hoja)
+
+        p.b_cajetin = QToolButton(p.caja_zoom)
+        p.b_cajetin.setObjectName("cajetinZoomPlanos")
+        p.b_cajetin.setText("Cajetín")
+        p.b_cajetin.setIcon(estilo.icono("planos", estilo.TINTA, tam=20))
+        p.b_cajetin.setIconSize(QSize(20, 20))
+        p.b_cajetin.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        p.b_cajetin.setToolTip("Acercar la vista al cajetín")
+        p.b_cajetin.setAccessibleName("Cajetín")
+        p.b_cajetin.clicked.connect(p.enfocar_cajetin)
+
+        for widget in (p.b_menos_zoom, p.l_zoom, p.b_mas_zoom, p.b_encajar_zoom, p.b_cajetin):
+            zl.addWidget(widget)
+        estilo.poner(p.caja_zoom, compacta=True)
+        for hijo in p.caja_zoom.findChildren(QWidget):
+            estilo.repulir(hijo)
+        p.caja_zoom.adjustSize()
+        p.caja_zoom.hide()
 
     def _grafico(self):
         p = self.p
         p.propiedades_grafico = QWidget(p)
+        p.propiedades_grafico.setObjectName("propiedadesGraficoPlanos")
+        p.propiedades_grafico.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         p.propiedades_grafico.hide()
-        form = QFormLayout(p.propiedades_grafico)
-        form.addRow(QLabel("GRAFCET seleccionado"))
+        caja = QVBoxLayout(p.propiedades_grafico)
+        caja.setContentsMargins(0, 0, 0, 0)
+        caja.setSpacing(0)
+        form = QFormLayout()
+        form.setContentsMargins(estilo.E3, estilo.E3, estilo.E3, estilo.E3)
+        form.setHorizontalSpacing(estilo.E3)
+        form.setVerticalSpacing(estilo.E2)
+        titulo = QLabel("GRAFCET seleccionado")
+        titulo.setObjectName("tituloPropiedadesGrafico")
+        form.addRow(titulo)
         p.tamano = DecimalMedido()
         p.tamano.setRange(50, 200)
         p.tamano.setSingleStep(10)
@@ -104,43 +274,55 @@ class ControlesPlanos:
         p.tamano.setToolTip("Tamaño impreso (50–200 %), independiente del zoom")
         p.tamano.valueChanged.connect(p.cambiar_tamano)
         form.addRow("Tamaño", p.tamano)
-        p.b_eliminar_grafico = QPushButton("Eliminar del plano")
+        fila_pre = QWidget(p.propiedades_grafico)
+        lay_pre = FlowLayout(fila_pre, sep=estilo.E1)
+        p.b_tamano_50 = QPushButton("1:2", fila_pre)
+        p.b_tamano_100 = QPushButton("1:1", fila_pre)
+        p.b_tamano_200 = QPushButton("2:1", fila_pre)
+        p.b_encajar_grafico = QPushButton("Encajar", fila_pre)
+        p.b_tamano_50.setToolTip("Escala 50 % (1:2)")
+        p.b_tamano_100.setToolTip("Escala 100 % (1:1)")
+        p.b_tamano_200.setToolTip("Escala 200 % (2:1)")
+        p.b_encajar_grafico.setToolTip("Encajar y centrar en la zona útil")
+        for boton, pct in ((p.b_tamano_50, 50), (p.b_tamano_100, 100), (p.b_tamano_200, 200)):
+            boton.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO)
+            ajustar_boton(boton)
+            boton.clicked.connect(lambda _=False, v=pct: p.tamano.setValue(v))
+            lay_pre.addWidget(boton)
+        p.b_encajar_grafico.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO)
+        ajustar_boton(p.b_encajar_grafico)
+        p.b_encajar_grafico.clicked.connect(p.encajar_grafico)
+        lay_pre.addWidget(p.b_encajar_grafico)
+        form.addRow("Escala rápida", fila_pre)
+        p.b_eliminar_grafico = QPushButton("Quitar del plano")
         p.b_eliminar_grafico.clicked.connect(p.eliminar_grafico)
-        from .campos_medidos import ajustar_boton
         ajustar_boton(p.b_eliminar_grafico)
         form.addRow(p.b_eliminar_grafico)
+        caja.addLayout(form)
+        caja.addStretch(1)
 
-    def _rellenar_mas(self):
-        self.menu_mas.clear()
-        for accion in self.secundarias():
-            copia = self.menu_mas.addAction(accion.text(), accion.trigger)
-            copia.setEnabled(accion.isEnabled())
-
-    def secundarias(self):
+    def escalar(self):
+        """Actualiza las alturas de barra y pastilla al cambiar la escala de fuentes."""
         p = self.p
-        return (p.a_centrar, p.a_texto, p.a_exportar, p.a_imprimir)
+        alto = estilo.ALTO_CONTROL_COMPACTO
+        p.caja_zoom.setStyleSheet(estilo.estilo_barra_zoom())
+        for hijo in p.caja_zoom.findChildren(QWidget):
+            estilo.repulir(hijo)
+        for acc in p.barra.actions():
+            w = p.barra.widgetForAction(acc)
+            if w is not None:
+                w.setFixedHeight(alto)
+        for boton in (p.b_tamano_50, p.b_tamano_100, p.b_tamano_200, p.b_encajar_grafico):
+            boton.setFixedHeight(alto)
+            ajustar_boton(boton)
+        p.barra.actualizar()
+        p.caja_zoom.layout().invalidate()
+        p.caja_zoom.adjustSize()
 
     def compactar(self):
+        """Ajusta el ancho del inspector desplegado sin ocultar acciones de la barra."""
         p = self.p
-        for accion in self.secundarias():
-            accion.setVisible(not p.compacto)
-        self.acc_mas.setVisible(p.compacto)
-        acciones = p.barra.actions()
-        # Cada separador solo se ve si hay contenido a ambos lados hasta el siguiente grupo.
-        for i, accion in enumerate(acciones):
-            if accion.isSeparator():
-                siguiente = []
-                for otra in acciones[i + 1:]:
-                    if otra.isSeparator():
-                        break
-                    siguiente.append(otra)
-                accion.setVisible(any(a.isVisible() for a in siguiente))
-        p.scroll_hojas.setMinimumWidth(112 if p.compacto else 150)
-        p.scroll_hojas.setMaximumWidth(150 if p.compacto else 215)
-        if p.editor is not None:
-            pila = p.editor.propiedades
+        if p.editor is not None and p.editor.inspector_abierto:
             from .planos_plantillas import ancho_panel
-            ancho = 232 if p.compacto else ancho_panel(p.editor)
-            pila.setFixedWidth(ancho)
-            for i in range(pila.count()):
-                pila.widget(i).setFixedWidth(ancho - 4)
+            ancho = ancho_panel(p.editor)
+            p.editor.mostrar_inspector(True, ancho)

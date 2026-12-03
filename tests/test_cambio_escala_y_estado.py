@@ -101,7 +101,7 @@ class CambioEscalaYEstado(BaseQt):
         QApplication.processEvents()
         self.assertFalse(w.ayuda.text().startswith("Acción suelta"), w.ayuda.text())
         self.assertEqual(w.statusBar().currentMessage(), w.ayuda.text())
-        self.assertEqual(w.ayuda.text(), e.nombre(did))
+        self.assertEqual(w.ayuda.text(), "Selección: acción sin variable (etapa 0)")
         w.historial_plano(False)  # Ctrl+Z
         QApplication.processEvents()
         self.assertEqual(e.sel, [did])
@@ -109,7 +109,7 @@ class CambioEscalaYEstado(BaseQt):
         self.assertTrue(w.statusBar().currentMessage().startswith("Acción suelta"))
         w.historial_plano(True)  # Ctrl+Y: otra vez unida
         QApplication.processEvents()
-        self.assertEqual(w.statusBar().currentMessage(), e.nombre(did))
+        self.assertEqual(w.statusBar().currentMessage(), "Selección: acción sin variable (etapa 0)")
 
 
     def test_SRED34_al_arrancar_la_unica_ventana_que_se_muestra_es_la_principal_maximizada(self):

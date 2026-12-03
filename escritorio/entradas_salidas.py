@@ -1,28 +1,32 @@
 """Conexión de E/S: vista «autómata» con las variables a los lados y los canales del servidor Modbus en el centro.
 
 A la izquierda, los sensores; a la derecha, los actuadores (listas de variables que se arrastran). En el centro, un marco
-de borde fino con la cabecera «(IP:puerto) Esclavo ID:n» y dos columnas de canales: Input e Input Reg a la izquierda, Coil y
+de borde fino con la cabecera «(IP:puerto) ID de esclavo:n» y dos columnas de canales: Input e Input Reg a la izquierda, Coil y
 Holding Reg a la derecha. El nombre de la variable asignada se escribe fuera del marco, pegado a él. Estilo plano y compacto.
 Un piloto redondo indica el tipo de la variable (Bool, Decimal, Entera, Cualquiera) y su viveza
 si la señal está activa."""
 from dataclasses import replace
 import json
 import copy
-from PySide6.QtCore import Signal, Qt, QMimeData, QObject, QSize, QRect, QEvent, QRegularExpression, QTimer
-from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPixmap, QRegularExpressionValidator
+from PySide6.QtCore import Signal, Qt, QMimeData, QObject, QPoint, QSize, QRect, QEvent, QRegularExpression, QTimer
+from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QKeySequence, QPainter, QPen, QPixmap
+from PySide6.QtGui import QRegularExpressionValidator
 from fractions import Fraction
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QStackedWidget, QFrame, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QScrollArea, QSizePolicy,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
-                               QDialog, QDialogButtonBox, QListWidget, QListWidgetItem,
-                               QAbstractItemView, QMenu, QApplication, QGridLayout, QStyle,
+                               QBoxLayout, QToolButton, QListWidget, QListWidgetItem,
+                               QAbstractItemView, QHeaderView, QApplication, QGridLayout, QStyle,
                                QStyledItemDelegate, QScrollBar)
 
 from . import estilo
+from .componentes_comunes import MenuGrafcet, acotar_desplegable
+from .dialogo_base import DialogoBase, ajustar_a_pantalla
+from . import textos
+from .estilo_config_es import crear_tarjeta, hoja_dialogo_es
 from .campos_medidos import LineaMedida, SpinMedido
 from .pilotos_es import pintar_piloto, tamano_piloto
-from .paneles import ContextoNombres, EtiquetaGrupos, TituloSeccion
-from conexion.adaptador import texto_numero
+from .paneles import ContextoNombres
 from conexion.configuracion import ETIQUETA_CANAL, CONEXION_INICIAL, CANALES_INICIALES, Configuracion, Senal, es_ipv4, normalizar_host
 
 AREAS = {"discrete": "Entradas digitales (Discrete Inputs)",
@@ -31,7 +35,7 @@ AREAS = {"discrete": "Entradas digitales (Discrete Inputs)",
          "holding": "Salidas numéricas (Holding Registers)"}
 FORMATOS = {"BOOL": "BOOL (apagado/encendido)", "INT16": "INT16 (entero con signo)",
             "UINT16": "UINT16 (entero sin signo)"}
-TIPOS = {"bool": "Booleana (0/1)", "int": "Entera", "decimal": "Decimal", "duration": "Duración"}
+TIPOS = textos.TERMINOS["tipos"] | {"bool": f'{textos.nombre_tipo("bool")} (0/1)'}
 MIME_VARIABLE = "application/x-grafconnect-variable"
 # Host, puerto y esclavo que propone el panel la primera vez, sin nada recordado ni mapa guardado: la configuración inicial del servidor Modbus.
 # Después la ventana propone la última conexión que funcionó (`PanelES.conexion_defecto`).
@@ -41,65 +45,97 @@ MIME_VARIABLE = "application/x-grafconnect-variable"
 FONDO = estilo.SUPERFICIE_2
 COLOR_TIPO = {"bool": estilo.TIPO_BOOL, "decimal": estilo.TIPO_DECIMAL, "int": estilo.TIPO_ENTERA}
 COLOR_CUALQUIERA = estilo.TIPO_CUALQUIERA
-LEYENDA = (("Bool", "bool"), ("Decimal", "decimal"), ("Entera", "int"), ("Cualquiera", None))
+LEYENDA = tuple((textos.nombre_tipo(tipo), tipo) for tipo in ("bool", "decimal", "int")) + (("Cualquiera", None),)
 NIVEL_TENUE, NIVEL_ASIGNADO, NIVEL_ACTIVO = .28, .62, 1.0
-ALTO_FILA = 16  # (a la escala normal; a pantalla completa la vista sube de tamaño: `PanelES.alto_fila`, ver `PanelES.escalar`)
-ALTO_VARIABLE = ALTO_FILA
+ALTO_FILA = 24  # (a la escala normal; a pantalla completa la vista sube de tamaño: `PanelES.alto_fila`, ver `PanelES.escalar`)
+ALTO_VARIABLE = 30
 ANCHO_INTERIOR = 200  # la mitad del marco que cae dentro de él: indicador, nombre del canal y, en los registros, su valor
 ROL_COLOR, ROL_ASIGNADA, ROL_ACTIVO = (Qt.ItemDataRole.UserRole + n for n in (1, 2, 3))
 def estilo_panel(escala: str = "normal") -> str:
-    """La hoja de la vista de E/S con la letra de la escala `escala` (`estilo.ESCALAS`): las filas y los nombres de canal suben de 12 a 14 px
-    a pantalla completa, como el resto de la interfaz."""
+    """La hoja de la vista de E/S 2.0.1 (Vista 3 de la maqueta) con la letra de la escala `escala` (`estilo.ESCALAS`)."""
     e = estilo.ESCALAS[escala]
     return f"""
-    QWidget#conexionES {{ background:{estilo.FONDO}; }}
+    QWidget#conexionES {{ background:#edf2f7; }}
     QWidget#conexionES, QWidget#conexionES QLabel, QWidget#conexionES QListWidget {{ font-size:{e["T_ES"]}px; }}
-    QWidget#tarjetaES {{ background:white; border:1px solid {estilo.BORDE}; border-radius:{estilo.R_M}px; }}
+    QWidget#tarjetaES {{ background:#ffffff; border:1px solid #cdd6e0; border-radius:8px; }}
     QWidget#tarjetaES QLabel {{ border:0; }}
-    QWidget#conexionES QLabel#canalES {{ color:{estilo.TINTA_2}; }}
-    QWidget#conexionES QLabel#asignacionES {{ color:{estilo.TINTA}; }}
+    QFrame#cabeceraTarjetaES {{ background:#f7f9fc; border:0; border-bottom:1px solid #e2e8f0;
+        border-top-left-radius:7px; border-top-right-radius:7px; }}
+    QLabel#badgeTarjetaES {{ background:#e4ecf3; color:#16263a; border-radius:9px; padding:1px 7px;
+        font-size:11px; font-weight:700; font-family:{estilo.FAMILIA_MONO}; }}
+    QWidget#conexionES QLabel#canalES {{ color:#4a5b6e; font-weight:600; }}
+    QWidget#conexionES QLabel#asignacionES {{ color:#16263a; font-weight:600; }}
     QWidget#conexionES QLabel#asignacionES[aviso="true"] {{ color:{estilo.AVISO}; }}
-    QWidget#conexionES QLabel#valorES {{ color:{estilo.TINTA_2}; font-size:{e["T_ES"]}px; font-family:{estilo.FAMILIA_MONO}; }}
+    QWidget#conexionES QLabel#valorES {{ color:#4a5b6e; font-size:{e["T_ES"]}px; font-family:{estilo.FAMILIA_MONO}; font-weight:600; }}
     QWidget#conexionES QLabel#tituloPLC {{ color:{estilo.ACENTO}; font-family:{estilo.FAMILIA_TITULO}; font-size:{e["T_SECCION"]}px; font-weight:600; padding:6px; }}
-    QFrame#cabeceraES {{ background:{estilo.SUPERFICIE}; border:0; border-bottom:1px solid {estilo.BORDE}; }}
-    QFrame#cabeceraES[estadoVisual="conectado"] {{ background:{estilo.SIMULACION_SUAVE}; border-bottom:2px solid {estilo.SIMULACION}; }}
+    QFrame#cabeceraES {{ background:#f7f9fc; border:0; border-bottom:1px solid #cdd6e0; }}
     QFrame#cabeceraES QWidget {{ background:transparent; }}
-    QFrame#cabeceraES QPushButton {{ background:{estilo.SUPERFICIE}; color:{estilo.TINTA}; border:1px solid {estilo.BORDE_CONTROL}; padding:0 14px;
-        border-radius:{estilo.R_S}px; min-height:{e["ALTO_CONTROL_COMPACTO"] - 2}px; font-size:{e["T_BASE"]}px; }}
-    QFrame#cabeceraES QPushButton:hover {{ background:{estilo.HOVER}; border-color:{estilo.TINTA_2}; }}
-    QFrame#cabeceraES QPushButton:pressed {{ background:{estilo.PULSADO}; }}
-    QFrame#cabeceraES QPushButton[tecl="true"]:focus {{ border:2px dashed {estilo.FOCO}; padding:0 13px; min-height:{e["ALTO_CONTROL_COMPACTO"] - 4}px; }}
-    QFrame#cabeceraES QPushButton:disabled {{ color:{estilo.DESHABILITADO}; background:{estilo.SUPERFICIE_2}; border-color:{estilo.BORDE}; }}
-    QFrame#cabeceraES QPushButton[primario="true"] {{ background:{estilo.ACENTO}; color:white; border-color:{estilo.ACENTO_OSCURO}; font-weight:600; }}
+    QFrame#cabeceraES QFrame#filaEstadoES[fallo="true"] {{ background:{estilo.ERROR_FONDO};
+        border-top:1px solid {estilo.PELIGRO_BORDE}; }}
+    QFrame#cabeceraES QLabel#pastillaConexionES {{ background:{estilo.SIMULACION_SUAVE}; color:{estilo.OK};
+        border:1px solid {estilo.SIMULACION_BORDE}; border-radius:{estilo.R_L}px;
+        padding:{estilo.E1}px {estilo.E2}px; font-weight:600; }}
+    QFrame#cabeceraES QFrame#sepCabeceraES {{ background:#cdd6e0; border:0; }}
+    QFrame#cabeceraES QComboBox {{ background:#ffffff; color:#16263a; border:1px solid #b8c6d6; border-radius:5px;
+        padding:0 8px; font-size:{e["T_ES"]}px; font-weight:600; }}
+    QFrame#cabeceraES QComboBox:hover {{ border-color:{estilo.ACENTO}; }}
+    QFrame#cabeceraES QPushButton {{ background:#ffffff; color:#16263a; border:1px solid #b8c6d6; padding:0 12px;
+        border-radius:5px; min-height:{e["ALTO_CONTROL_COMPACTO"] - 2}px; font-size:{e["T_ES"]}px; font-weight:600; }}
+    QFrame#cabeceraES QPushButton:hover {{ background:#e4ecf3; border-color:#7b8a9c; }}
+    QFrame#cabeceraES QPushButton:pressed {{ background:#d3dfea; }}
+    QFrame#cabeceraES QPushButton[tecl="true"]:focus {{ border:2px dashed {estilo.FOCO}; padding:0 11px; min-height:{e["ALTO_CONTROL_COMPACTO"] - 4}px; }}
+    QFrame#cabeceraES QPushButton:disabled {{ color:{estilo.DESHABILITADO}; background:#f1f5f9; border-color:#d4dde8; }}
+    QFrame#cabeceraES QPushButton[primario="true"] {{ background:{estilo.ACENTO}; color:#ffffff; border-color:{estilo.ACENTO_OSCURO}; font-weight:600; }}
     QFrame#cabeceraES QPushButton[primario="true"]:hover {{ background:{estilo.ACENTO_HOVER}; }}
     QFrame#cabeceraES QPushButton[primario="true"][tecl="true"]:focus {{ border:2px dashed white; }}
-    QWidget#conexionES QLabel#tituloES {{ color:{estilo.TINTA}; font-size:{e["T_TITULO"]}px; font-weight:700; padding-left:4px; }}
+    QWidget#conexionES QLabel#tituloES {{ color:#16263a; font-family:{estilo.FAMILIA_TITULO}; font-size:14px; font-weight:700; padding-left:2px; }}
     QWidget#conexionES QLineEdit[invalido="true"] {{ border:1px solid {estilo.ERROR}; }}
-    QWidget#conexionES QLineEdit[invalido="true"]:focus {{ border:2px dashed {estilo.ERROR}; }}
-    QWidget#cuerpoES, QFrame#pieES {{ background:transparent; }}
-    QWidget#cuerpoES QLabel, QFrame#pieES QLabel {{ color:{estilo.TINTA_2}; background:transparent; }}
-    QWidget#conexionES QLabel#seccionES {{ color:{estilo.ACENTO}; font-family:{estilo.FAMILIA_TITULO}; font-size:{e["T_SECCION"]}px; font-weight:600; padding:6px; }}  /* como los títulos de sección del resto: tipo de título, acento, sin mayúsculas */
-    QWidget#conexionES QLabel#ayudaES, QWidget#conexionES QLabel#resumenES {{ color:{estilo.TINTA_2}; }}
-    QFrame#moduloPLC {{ background:transparent; border:1px solid {estilo.BORDE_CONTROL}; }}
+    QWidget#conexionES QLineEdit[invalido="true"]:focus {{ border:2px solid {estilo.ERROR}; }}
+    QWidget#conexionES QLineEdit[invalido="true"][tecl="true"]:focus {{ border:2px dashed {estilo.ERROR}; }}
+    QWidget#cuerpoES {{ background:transparent; }}
+    QFrame#pieES {{ background:#ffffff; border:0; border-top:1px solid #cdd6e0; }}
+    QWidget#cuerpoES QLabel, QFrame#pieES QLabel {{ color:#4a5b6e; background:transparent; }}
+    QWidget#tarjetaES QLabel#badgeTarjetaES {{ background:#e4ecf3; color:#16263a; border-radius:9px; padding:1px 7px;
+        font-size:11px; font-weight:700; font-family:{estilo.FAMILIA_MONO}; }}
+    QWidget#conexionES QLabel#seccionES {{ font-family:{estilo.FAMILIA_TITULO}; font-size:13px; font-weight:700; padding:0; }}
+    QWidget#conexionES QLabel#seccionES[rol="input"] {{ color:{estilo.ACENTO_OSCURO}; }}
+    QWidget#conexionES QLabel#seccionES[rol="output"] {{ color:{estilo.SIMULACION}; }}
+    QWidget#conexionES QLabel#subtituloTarjetaES {{ color:#5b6b7d; font-size:10.5px; font-weight:500; background:transparent; }}
+    QWidget#conexionES QLabel#ayudaES {{ color:#5b6b7d; font-size:11.5px; }}
+    QWidget#resumenES QLabel {{ color:{estilo.TINTA}; }}
+    QWidget#resumenES QLabel[cifra="true"] {{ font-family:{estilo.FAMILIA_MONO}; font-weight:700; }}
+    QFrame#moduloPLC {{ background:transparent; border:1.5px solid #7b8a9c; border-radius:8px; }}
+    QStackedWidget#cabeceraPLC {{ background:#f1f5f9; border:0; border-bottom:1px solid #cdd6e0;
+        border-top-left-radius:7px; border-top-right-radius:7px; }}
+    QStackedWidget#cabeceraPLC QWidget {{ background:transparent; }}
+    QStackedWidget#cabeceraPLC QLineEdit, QStackedWidget#cabeceraPLC QSpinBox {{
+        background:#ffffff; border:1px solid #b8c6d6; border-radius:4px; color:#16263a; font-family:{estilo.FAMILIA_MONO}; }}
+    QStackedWidget#cabeceraPLC QPushButton {{
+        background:#ffffff; color:#16263a; border:1px solid #b8c6d6; border-radius:5px; padding:0 10px; font-weight:600; }}
+    QStackedWidget#cabeceraPLC QPushButton:hover {{ background:#e4ecf3; border-color:{estilo.ACENTO}; }}
+    QWidget#subhdrPLC {{ background:#ffffff; border:0; border-bottom:1px solid #e6edf5; }}
+    QLabel#subcolPLC {{ color:#5b6b7d; font-size:10px; font-weight:700; padding:4px 10px; background:transparent; }}
+    QLabel#subcolPLCDiv {{ color:#5b6b7d; font-size:10px; font-weight:700; padding:4px 10px; background:transparent;
+        border-right:1px solid #e6edf5; }}
     QListWidget#listaES {{ background:transparent; border:0; outline:0; }}
     QListWidget#listaES[tecl="true"]:focus {{ border:2px dashed {estilo.FOCO}; }}
-    QScrollArea#scrollES {{ background:white; border:1px solid {estilo.BORDE}; border-radius:{estilo.R_M}px; }}
-    QScrollArea#scrollES > QWidget > QWidget {{ background:white; }}
+    QScrollArea#scrollES {{ background:#f7f9fc; border:1px solid #cdd6e0; border-radius:8px; }}
+    QScrollArea#scrollES > QWidget > QWidget {{ background:#f7f9fc; }}
+    QWidget#lienzoES {{ background:transparent; }}
     QScrollArea#scrollCuerpoES, QScrollArea#scrollCuerpoES > QWidget > QWidget#cuerpoES {{ background:transparent; }}
-    QWidget#conexionES QScrollBar:vertical {{ background:{estilo.BORDE}; width:{estilo.ANCHO_BARRA}px; margin:0; border-radius:{estilo.ANCHO_BARRA // 2}px; }}
-    QWidget#conexionES QScrollBar::handle:vertical {{ background:{estilo.BORDE_CONTROL}; border-radius:{estilo.ANCHO_BARRA // 2 - 1}px; margin:1px; min-height:36px; }}
-    QWidget#conexionES QScrollBar:horizontal {{ background:{estilo.BORDE}; height:{estilo.ANCHO_BARRA}px; margin:0; border-radius:{estilo.ANCHO_BARRA // 2}px; }}
-    QWidget#conexionES QScrollBar::handle:horizontal {{ background:{estilo.BORDE_CONTROL}; border-radius:{estilo.ANCHO_BARRA // 2 - 1}px; margin:1px; min-width:36px; }}
+    QWidget#conexionES QScrollBar:vertical {{ background:transparent; width:{estilo.ANCHO_BARRA}px; margin:0; border-radius:{estilo.ANCHO_BARRA // 2}px; }}
+    QWidget#conexionES QScrollBar::handle:vertical {{ background:{estilo.BORDE_FUERTE}; border-radius:{estilo.ANCHO_BARRA // 2 - 1}px; margin:1px; min-height:36px; }}
+    QWidget#conexionES QScrollBar:horizontal {{ background:transparent; height:{estilo.ANCHO_BARRA}px; margin:0; border-radius:{estilo.ANCHO_BARRA // 2}px; }}
+    QWidget#conexionES QScrollBar::handle:horizontal {{ background:{estilo.BORDE_FUERTE}; border-radius:{estilo.ANCHO_BARRA // 2 - 1}px; margin:1px; min-width:36px; }}
     QWidget#conexionES QScrollBar::add-line, QWidget#conexionES QScrollBar::sub-line {{ height:0; width:0; }}
     QWidget#conexionES QScrollBar::add-page, QWidget#conexionES QScrollBar::sub-page {{ background:transparent; }}
-    QPushButton#quitarES {{ background:transparent; color:{estilo.TINTA_2}; border:0; padding:0; font-size:14px; min-height:0; }}
+    QPushButton#quitarES {{ background:transparent; color:#5b6b7d; border:0; padding:0; font-size:14px; font-weight:700; min-height:0; }}
     QPushButton#quitarES:hover {{ color:{estilo.ERROR}; }}
     QPushButton#quitarES[tecl="true"]:focus {{ border:1px dashed {estilo.FOCO}; padding:0; }}
     QPushButton#quitarES:disabled {{ color:{estilo.DESHABILITADO}; background:transparent; }}
 """
 
 
-ESTILO_PANEL = estilo_panel()
 
 
 def mezclar(color, nivel):
@@ -122,7 +158,7 @@ def encaja(variable, area):
 
 
 def aviso_escala(variable, senal):
-    """Aviso (ámbar) si una variable Entera va a un registro con escala distinta de 1, como la del simulador de procesos (100):
+    """Aviso (ámbar) si una variable Entera va a un registro con escala distinta de 1, como la del simulador de fábricas (100):
     la planta manda valores con decimales y una Entera los redondea. Solo para lo que el programa RECIBE (entradas): una salida
     Entera con escala 100 (5 → 500) no pierde nada. Cadena vacía si no hay nada que avisar."""
     if variable is None or senal is None or variable["role"] != "input" or variable["type"]["kind"] != "int"             or senal.formato == "BOOL":
@@ -133,14 +169,14 @@ def aviso_escala(variable, senal):
         return ""
     if escala == 1:
         return ""
-    return ("El simulador de procesos manda este valor con decimales: se redondeará al entero más cercano. "
-            "Para el valor exacto, ponga la variable como Decimal (2 decimales).")
+    return ("El simulador de fábricas manda este valor con decimales: se redondeará al entero más cercano. "
+            "Para el valor exacto, pon la variable como Decimal (2 decimales).")
 
 
 def aviso_redondeo(recibido, usado):
     """El aviso (ámbar) de una Entera que ya ha recibido un valor con decimales y lo ha redondeado."""
-    return (f"El simulador de procesos ha enviado {texto_numero(recibido)} y la variable es Entera: se usa "
-            f"{texto_numero(usado)}. Para el valor exacto, póngala como Decimal (2 decimales).")
+    return (f"El simulador de fábricas ha enviado {textos.numero(recibido)} y la variable es Entera: se usa "
+            f"{textos.numero(usado)}. Para el valor exacto, ponla como Decimal (2 decimales).")
 
 
 def areas_variable(variable):
@@ -190,6 +226,13 @@ class EtiquetaElidida(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.contexto = None  # los nombres de su lista: el recorte no confunde dos (`ContextoNombres`); sin él, se corta por el final
 
+    def sizeHint(self):  # noqa: N802
+        fm = QFontMetrics(self.font())
+        return QSize(fm.horizontalAdvance(self.text()) + 2, super().sizeHint().height())
+
+    def minimumSizeHint(self):  # noqa: N802
+        return QSize(0, super().minimumSizeHint().height())
+
     def texto_visible(self):
         fm = QFontMetrics(self.font())
         if self.contexto is None:
@@ -203,24 +246,51 @@ class EtiquetaElidida(QLabel):
         p.drawText(self.rect(), int(self.alignment()), self.texto_visible())
 
 
-def _pintar_variable(p, rect, texto, color, activa, derecha, resaltado=False, letra=None, contexto=None):
-    fuente = QFont(p.font()); fuente.setPixelSize(letra or ESCALAS_ES["normal"]); p.setFont(fuente)
+def _pintar_variable(p, rect, texto, color, activa, derecha, resaltado=False, letra=None, contexto=None,
+                     elegida=False, asignada=False):
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    fuente = QFont(p.font())
+    fuente.setPixelSize(letra or ESCALAS_ES["normal"])
+    fuente.setWeight(QFont.Weight.DemiBold)
+    p.setFont(fuente)
     fm = QFontMetrics(fuente)
-    if resaltado:
-        p.fillRect(rect, QColor(estilo.RESALTADO))
+    card = rect.adjusted(2, 2, -2, -2)
+    borde = QColor(estilo.ACENTO if (elegida or resaltado) else "#cdd6e0")
+    fondo = QColor(estilo.ACENTO_SUAVE if elegida else estilo.RESALTADO if resaltado else "#ffffff")
+    p.setPen(borde)
+    p.setBrush(fondo)
+    p.drawRoundedRect(card, 5, 5)
+    # Punto de color del tipo a la izquierda (.es-var-chip)
+    dot_col = QColor(color or COLOR_CUALQUIERA)
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(dot_col)
+    cy = card.center().y()
+    p.drawEllipse(card.left() + 7, cy - 3, 7, 7)
     p.setPen(QColor(estilo.TINTA))
-    tr = rect.adjusted(6, 0, -6, 0)
+    tr = card.adjusted(20, 0, -26 if asignada else -7, 0)
     # un nombre largo conserva lo que lo distingue de los demás de su lista (sensor_…_10_avance frente a sensor_…_20_avance)
-    visible = contexto.elidir(texto, fm, tr.width()) if contexto is not None else fm.elidedText(texto, Qt.TextElideMode.ElideMiddle, tr.width())
+    visible = (contexto.elidir(texto, fm, tr.width())
+               if contexto is not None else fm.elidedText(texto, Qt.TextElideMode.ElideMiddle, tr.width()))
     p.drawText(tr, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, visible)
+    if asignada:
+        br = QRect(card.right() - 21, cy - 8, 16, 16)
+        p.setPen(QPen(QColor(estilo.SIMULACION_BORDE), 1))
+        p.setBrush(QColor(estilo.SIMULACION_SUAVE))
+        p.drawRoundedRect(br, estilo.R_S, estilo.R_S)
+        fc = QFont(fuente)
+        fc.setPixelSize(max(10, (letra or ESCALAS_ES["normal"]) - 2))
+        fc.setWeight(QFont.Weight.Bold)
+        p.setFont(fc)
+        p.setPen(QColor(estilo.SIMULACION))
+        p.drawText(br, Qt.AlignmentFlag.AlignCenter, "✓")
 
 
 ESCALAS_ES = {"normal": estilo.ESCALAS["normal"]["T_ES"], "grande": estilo.ESCALAS["grande"]["T_ES"]}  # letra de las filas, por escala
 
 
 def figura_variable(texto, color, derecha, activa=False, letra=None, alto=None):
-    fuente = QFont(estilo.FUENTE); fuente.setPixelSize(letra or ESCALAS_ES["normal"])
-    pm = QPixmap(QFontMetrics(fuente).horizontalAdvance(texto) + 18, alto or ALTO_VARIABLE)
+    fuente = QFont(estilo.FUENTE); fuente.setPixelSize(letra or ESCALAS_ES["normal"]); fuente.setWeight(QFont.Weight.DemiBold)
+    pm = QPixmap(QFontMetrics(fuente).horizontalAdvance(texto) + 34, alto or ALTO_VARIABLE)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm); p.setFont(fuente)
     _pintar_variable(p, pm.rect(), texto, color, activa, derecha, False, letra); p.end()
@@ -228,7 +298,7 @@ def figura_variable(texto, color, derecha, activa=False, letra=None, alto=None):
 
 
 class DelegadoVariable(QStyledItemDelegate):
-    """Nombre alineado a la izquierda; la fila completa sirve para seleccionar y arrastrar."""
+    """Chip limpio `.es-var-chip` alineado a la izquierda; la fila completa sirve para seleccionar y arrastrar."""
     def __init__(self, padre, barra_a_la_derecha):
         super().__init__(padre)
         self.derecha = barra_a_la_derecha
@@ -239,10 +309,13 @@ class DelegadoVariable(QStyledItemDelegate):
     def paint(self, p, opcion, indice):
         p.save()
         lista = self.parent()
-        _pintar_variable(p, opcion.rect.adjusted(4,1,-4,-1), indice.data() or "", indice.data(ROL_COLOR),
+        elegida = bool(opcion.state & QStyle.StateFlag.State_Selected)
+        hover = bool(opcion.state & QStyle.StateFlag.State_MouseOver)
+        _pintar_variable(p, opcion.rect.adjusted(4, 0, -4, 0), indice.data() or "", indice.data(ROL_COLOR),
                          indice.data(ROL_ACTIVO), self.derecha,
-                         bool(opcion.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver)),
-                         getattr(lista, "letra", None), getattr(lista, "contexto", None))
+                         hover,
+                         getattr(lista, "letra", None), getattr(lista, "contexto", None),
+                         elegida=elegida, asignada=bool(indice.data(ROL_ASIGNADA)))
         p.restore()
 
     def texto_visible(self, indice, ancho):
@@ -250,19 +323,26 @@ class DelegadoVariable(QStyledItemDelegate):
         lista = self.parent()
         fuente = QFont(estilo.FUENTE)
         fuente.setPixelSize(getattr(lista, "letra", None) or ESCALAS_ES["normal"])
-        return lista.contexto.elidir(indice.data() or "", QFontMetrics(fuente), ancho - 8 - 12)
+        fuente.setWeight(QFont.Weight.DemiBold)
+        recorte = 19 if bool(indice.data(ROL_ASIGNADA)) else 0
+        return lista.contexto.elidir(indice.data() or "", QFontMetrics(fuente), max(0, ancho - 8 - 31 - recorte))
 
 
 class ListaVariables(QListWidget):
     elegida = Signal(str)  # el ID de la variable donde se hizo clic (asignar con dos clics: variable y canal)
+    seleccion_simple = Signal()
+    eliminar = Signal()
+    historial = Signal(bool)
 
     def __init__(self, lado="entrada"):
         super().__init__()
         self.setObjectName("listaES")
+        self.puede_eliminar = lambda: False
         self.letra, self.alto = ESCALAS_ES["normal"], ALTO_VARIABLE  # la letra y el alto de fila de la escala de ahora (`PanelES.escalar`)
         self.contexto = ContextoNombres()  # los nombres de la lista, para que el recorte no confunda dos
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setDragEnabled(True)
+        self.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragOnly)
         self.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -273,10 +353,59 @@ class ListaVariables(QListWidget):
 
     def mouseReleaseEvent(self, evento):  # noqa: N802
         super().mouseReleaseEvent(evento)
-        if evento.button() == Qt.MouseButton.LeftButton:
+        multiple = evento.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+        if evento.button() == Qt.MouseButton.LeftButton and not multiple:
             item = self.itemAt(evento.position().toPoint())
             if item is not None:
+                self.seleccion_simple.emit()
                 self.elegida.emit(item.data(Qt.ItemDataRole.UserRole))
+
+    @staticmethod
+    def _es_supr(evento):
+        return evento.key() == Qt.Key.Key_Delete and evento.modifiers() == Qt.KeyboardModifier.NoModifier
+
+    @staticmethod
+    def _orden_historial(evento):
+        if evento.matches(QKeySequence.StandardKey.Undo):
+            return False
+        if evento.matches(QKeySequence.StandardKey.Redo):
+            return True
+        return None
+
+    def event(self, evento):
+        if (evento.type() == QEvent.Type.ShortcutOverride
+                and (self._es_supr(evento) or self._orden_historial(evento) is not None)):
+            evento.accept()
+            return True
+        return super().event(evento)
+
+    def keyPressEvent(self, evento):  # noqa: N802
+        if self._es_supr(evento):
+            evento.accept()
+            if not evento.isAutoRepeat():
+                self.eliminar.emit()
+            return
+        rehacer = self._orden_historial(evento)
+        if rehacer is not None:
+            evento.accept()
+            if not evento.isAutoRepeat():
+                self.historial.emit(rehacer)
+            return
+        super().keyPressEvent(evento)
+
+    def contextMenuEvent(self, evento):  # noqa: N802
+        item = self.itemAt(evento.pos())
+        if item is None:
+            return
+        if not item.isSelected():
+            self.setCurrentItem(item)
+            self.seleccion_simple.emit()
+        if not self.puede_eliminar():
+            return
+        menu = MenuGrafcet(self)
+        eliminar = menu.addAction("Eliminar")
+        if menu.exec(posicion_emergente(self, evento.globalPos(), menu.sizeHint())) == eliminar:
+            self.eliminar.emit()
 
     def startDrag(self, actions):
         it = self.currentItem()
@@ -331,6 +460,7 @@ class TerminalES(QFrame):
         self.aviso = aviso
         self._inicio_arrastre = None
         self._resaltado = False
+        self._en_arrastre = False
         self._elegido = getattr(panel, "_eleccion", None) == ("canal", area, direccion)  # el canal elegido con un clic (a la espera de la variable)
         self.setAcceptDrops(not panel.bloqueado)
         self.setObjectName("senalPLC")
@@ -380,36 +510,51 @@ class TerminalES(QFrame):
             w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.b_quitar = None
         if variable:
-            self.b_quitar = QPushButton("×")
-            self.b_quitar.setObjectName("quitarES")
-            self.b_quitar.setFixedSize(18, alto - 2)
-            self.b_quitar.setToolTip("Desconecta para desasignar" if panel.bloqueado else "Desasignar esta señal")
-            self.b_quitar.setEnabled(not panel.bloqueado)
-            self.b_quitar.clicked.connect(lambda: panel.quitar(variable["id"]))
-            self.b_quitar.hide()  # solo al pasar el ratón por la fila
+            self._asegurar_boton_quitar()
+        self.nombre.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Preferred)
         l = QHBoxLayout(self)
         self._diseno = l
         l.setContentsMargins(0, 0, 0, 0)
         l.setSpacing(0)
         if entrada:
+            l.addStretch(1)
             if self.b_quitar:
                 l.addWidget(self.b_quitar)
             if self.marca:  # por el lado exterior: el nombre sigue pegado al marco del PLC
                 l.addWidget(self.marca)
-            l.addWidget(self.nombre, 1)
+            l.addWidget(self.nombre)
             l.addWidget(self.barrita_nombre)
-            l.addSpacing(8)
+            l.addSpacing(14)
             l.addWidget(interior)
         else:
             l.addWidget(interior)
-            l.addSpacing(8)
+            l.addSpacing(14)
             l.addWidget(self.barrita_nombre)
-            l.addWidget(self.nombre, 1)
+            l.addWidget(self.nombre)
             if self.marca:
                 l.addWidget(self.marca)
             if self.b_quitar:
                 l.addWidget(self.b_quitar)
+            l.addStretch(1)
         self.setToolTip(f"{AREAS[area]} · dirección {direccion}\nArrastra una variable, o haz clic en ella y en este canal. Botón derecho para quitar o configurar.")
+
+    def _pulsar_quitar(self):
+        if self.variable is not None:
+            self.panel.quitar(self.variable["id"])
+
+    def _asegurar_boton_quitar(self):
+        if self.b_quitar is None:
+            self.b_quitar = QPushButton("×")
+            self.b_quitar.setObjectName("quitarES")
+            self.b_quitar.setFixedSize(18, getattr(self.panel, "alto_fila", ALTO_FILA) - 2)
+            self.b_quitar.clicked.connect(self._pulsar_quitar)
+            self.b_quitar.hide()  # solo al pasar el ratón por la fila
+            if hasattr(self, "_diseno"):
+                idx = 1 if self.area in ("discrete", "input-register") else self._diseno.count() - 1
+                self._diseno.insertWidget(idx, self.b_quitar)
+        ayuda = "Desconecta para quitar la asignación" if self.panel.bloqueado else "Quitar asignación"
+        self.b_quitar.setToolTip(ayuda)
+        self.b_quitar.setEnabled(not self.panel.bloqueado)
 
     def _ayuda_nombre(self, aviso=""):
         """Ayuda de la etiqueta del nombre: el nombre entero (la etiqueta lo recorta) y, si lo hay, el aviso."""
@@ -464,12 +609,30 @@ class TerminalES(QFrame):
 
     def paintEvent(self, evento):
         super().paintEvent(evento)
+        p = QPainter(self)
+        ri = self.interior.geometry()
+        entrada = self.area in ("discrete", "input-register")
+        # Fondo blanco limpio del interior del PLC (sin tintar durante un arrastre: solo se resalta el lateral exterior)
+        hover_int = self.underMouse() and not self._en_arrastre and not self._resaltado
+        p.fillRect(ri, QColor(estilo.ACENTO_SUAVE if hover_int else "#ffffff"))
+        if entrada:
+            p.setPen(QColor("#e6edf5"))
+            p.drawLine(ri.right(), ri.top(), ri.right(), ri.bottom())
+        # Cable fino (.plc-wire) conectando el nombre exterior con el borne del PLC cuando hay variable asignada
+        if self.variable is not None:
+            col_wire = QColor(color_tipo(self.variable))
+            col_wire.setAlpha(180)
+            cy = self.height() // 2
+            if entrada:
+                p.fillRect(ri.left() - 10, cy - 1, 10, 2, col_wire)
+            else:
+                p.fillRect(ri.right() + 1, cy - 1, 10, 2, col_wire)
         if self._resaltado or self._elegido:
-            p = QPainter(self)
             p.fillRect(self.zona_asignacion(), QColor(estilo.ASIGNACION))
             if self._elegido:
                 p.setPen(QColor(estilo.ACENTO))
                 p.drawRect(self.zona_asignacion().adjusted(0, 0, -1, -1))
+        p.end()
 
     def detalle(self):
         """Lo que cuenta la línea de detalle de la ventana al pasar por la fila: el nombre entero, el canal y el tipo."""
@@ -527,6 +690,7 @@ class TerminalES(QFrame):
 
     def dragEnterEvent(self, evento):
         if self._variable_evento(evento):
+            self._en_arrastre = True
             self._resaltar(self.zona_asignacion().contains(evento.position().toPoint()))
             evento.acceptProposedAction()  # permite continuar hacia el lateral sin salir de la fila
 
@@ -539,10 +703,12 @@ class TerminalES(QFrame):
             evento.ignore()
 
     def dragLeaveEvent(self, evento):
+        self._en_arrastre = False
         self._resaltar(False)
         evento.accept()
 
     def dropEvent(self, evento):
+        self._en_arrastre = False
         self._resaltar(False)
         vid = self._variable_evento(evento)
         if vid and self.zona_asignacion().contains(evento.position().toPoint()) and self.panel.asignar(vid, self.area, self.direccion):
@@ -551,10 +717,10 @@ class TerminalES(QFrame):
     def contextMenuEvent(self, evento):
         if self.panel.bloqueado or not self.variable:
             return
-        menu = QMenu(self)
+        menu = MenuGrafcet(self)
         quitar = menu.addAction("Quitar asignación")
         ajustar = menu.addAction("Configurar señal…")
-        elegido = menu.exec(evento.globalPos())
+        elegido = menu.exec(posicion_emergente(self, evento.globalPos(), menu.sizeHint()))
         if elegido == quitar:
             self.panel.quitar(self.variable["id"])
         elif elegido == ajustar:
@@ -565,6 +731,8 @@ class LienzoPLC(QWidget):
     """El centro: la cabecera del servidor y las dos columnas de canales (las filas llevan fuera del marco el nombre de la
     variable). El marco de borde fino es una capa transparente encima que no recibe el ratón: abarca la mitad interior de
     cada fila, de modo que los nombres quedan fuera y se pegan a él."""
+
+    MARGEN_INFERIOR_MARCO = 6
 
     def __init__(self):
         super().__init__()
@@ -581,13 +749,14 @@ class LienzoPLC(QWidget):
         # La cabecera del marco: con la conexión parada, los controles de la IP, el puerto y el esclavo (`edicion_destino`, los mismos widgets que
         # Configuración); con ella activa o sin proyecto, el texto de solo lectura (`destino`). Las dos páginas miden lo mismo: el marco no cambia.
         self.cabecera_marco = QStackedWidget()
+        self.cabecera_marco.setObjectName("cabeceraPLC")
         self.destino = QLabel()
         self.destino.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cabecera_marco.addWidget(self.destino)
         self.edicion_destino = QWidget()
-        ed = QVBoxLayout(self.edicion_destino)
-        ed.setContentsMargins(0, 0, 0, 0)
-        ed.setSpacing(4)
+        fila = QHBoxLayout(self.edicion_destino)
+        fila.setContentsMargins(6, 5, 6, 5)
+        fila.setSpacing(4)
         self.ip = CampoIPv4(relleno=False)
         self.ip.setAccessibleName("IP del servidor")
         self.puerto = _SpinConfiguracion()
@@ -596,21 +765,33 @@ class LienzoPLC(QWidget):
         self.puerto.setToolTip("Puerto del servidor Modbus; normalmente 502.")
         self.unidad = _SpinConfiguracion()
         self.unidad.setRange(0, 255)
-        self.unidad.setAccessibleName("Esclavo ID")
+        self.unidad.setAccessibleName("ID de esclavo")
         self.unidad.setToolTip("El ID de unidad configurado en el servidor Modbus; normalmente 1.")
-        self.puerto.fijar_digitos(3)
-        self.unidad.fijar_digitos(3)
-        for elementos in ((QLabel("IP"), self.ip, QLabel(":"), self.puerto), (QLabel("Esclavo ID"), self.unidad)):
-            fila = QHBoxLayout()
-            fila.setContentsMargins(0, 0, 0, 0)
-            fila.setSpacing(6)
-            fila.addStretch(1)
-            for e in elementos:
-                fila.addWidget(e)
-            fila.addStretch(1)
-            ed.addLayout(fila)
+        self.puerto.fijar_digitos(5)
+        self.unidad.fijar_digitos(4)
+        et_id = QLabel("ID")
+        et_id.setToolTip("ID de esclavo configurado en el servidor Modbus")
+        fila.addStretch(1)
+        for elemento in (QLabel("IP"), self.ip, QLabel(":"), self.puerto, QLabel("·"), et_id, self.unidad):
+            fila.addWidget(elemento)
+        fila.addStretch(1)
         self.cabecera_marco.addWidget(self.edicion_destino)
         self.fijar_alto_cabecera(estilo.ALTO_CONTROL)
+        # Subcabecera blanca ENTRADAS | SALIDAS (`.plc-subhdr`)
+        self.subhdr = QWidget()
+        self.subhdr.setObjectName("subhdrPLC")
+        shl = QHBoxLayout(self.subhdr)
+        shl.setContentsMargins(0, 0, 0, 0)
+        shl.setSpacing(0)
+        lbl_in = QLabel("ENTRADAS")
+        lbl_in.setObjectName("subcolPLCDiv")
+        lbl_in.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        lbl_out = QLabel("SALIDAS")
+        lbl_out.setObjectName("subcolPLC")
+        lbl_out.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        shl.addWidget(lbl_in, 1)
+        shl.addWidget(lbl_out, 1)
+        self.subhdr.setFixedWidth(2 * self.ancho_interior)
         self.izq, self.der = QWidget(), QWidget()
         self.fila_izq, self.fila_der = QVBoxLayout(self.izq), QVBoxLayout(self.der)
         for f in (self.fila_izq, self.fila_der):
@@ -623,8 +804,9 @@ class LienzoPLC(QWidget):
         self.ayuda.setContentsMargins(0, 0, 0, 0)
         self.ayuda.setMinimumHeight(20)
         rejilla.addWidget(self.cabecera_marco, 1, 0, 1, 2, Qt.AlignmentFlag.AlignHCenter)
-        rejilla.addWidget(self.izq, 2, 0, Qt.AlignmentFlag.AlignTop)
-        rejilla.addWidget(self.der, 2, 1, Qt.AlignmentFlag.AlignTop)
+        rejilla.addWidget(self.subhdr, 2, 0, 1, 2, Qt.AlignmentFlag.AlignHCenter)
+        rejilla.addWidget(self.izq, 3, 0, Qt.AlignmentFlag.AlignTop)
+        rejilla.addWidget(self.der, 3, 1, Qt.AlignmentFlag.AlignTop)
         self.ayuda.hide()  # las instrucciones siguen en los tooltips de los canales
         rejilla.setColumnStretch(0, 1)
         rejilla.setColumnStretch(1, 1)
@@ -635,14 +817,20 @@ class LienzoPLC(QWidget):
         self.setMinimumWidth(2 * self.ancho_interior + 120)
 
     def fijar_alto_cabecera(self, alto_control):
-        """La cabecera del marco mide dos filas de controles de `alto_control` px (con o sin controles: el marco no se mueve al conectar)."""
-        self._alto_cabecera = max(36, 2 * alto_control + 6)
+        """La cabecera del marco mide una fila de controles de `alto_control` px (con o sin controles: el marco no se mueve al conectar)."""
+        for w in (*self.ip.cajas, self.puerto, self.unidad, self.edicion_destino):
+            w.ensurePolished()
+        if self.edicion_destino.layout() is not None:
+            self.edicion_destino.layout().activate()
+        self._alto_cabecera = max(38, self.edicion_destino.sizeHint().height(), alto_control + 12)
         self.cabecera_marco.setFixedSize(2 * self.ancho_interior, self._alto_cabecera)
+        if hasattr(self, "subhdr"):
+            self.subhdr.setFixedWidth(2 * self.ancho_interior)
 
     def fijar_interior(self, ancho, alto_control=None):
         """El ancho de la mitad del marco que cae dentro de él (más ancho con la letra grande)."""
         self.ancho_interior = ancho
-        self.fijar_alto_cabecera(alto_control if alto_control is not None else (self._alto_cabecera - 6) // 2)
+        self.fijar_alto_cabecera(alto_control if alto_control is not None else self._alto_cabecera - 12)
         self.setMinimumWidth(2 * ancho + 120)
         self._colocar_marco()
 
@@ -653,10 +841,13 @@ class LienzoPLC(QWidget):
         return resultado
 
     def _colocar_marco(self):
-        g, d, c = self.izq.geometry(), self.der.geometry(), self.cabecera_marco.geometry()  # (la cabecera del marco, no el texto de dentro: su geometría es la de su página)
+        g, d, c = self.izq.geometry(), self.der.geometry(), self.cabecera_marco.geometry()
+        s = self.subhdr.geometry()
         x0, x1 = g.right() + 1 - self.ancho_interior, d.left() + self.ancho_interior
-        y1 = max(g.bottom() if self.fila_izq.count() else 0, d.bottom() if self.fila_der.count() else 0, c.bottom()) + 5
-        self.marco.setGeometry(x0, c.top() - 4, x1 - x0, y1 - c.top() + 4)  # (4 px de aire entre el borde y la cabecera)
+        fondo = max(g.bottom() if self.fila_izq.count() else 0,
+                    d.bottom() if self.fila_der.count() else 0, s.bottom(), c.bottom())
+        y1 = fondo + self.MARGEN_INFERIOR_MARCO
+        self.marco.setGeometry(x0, c.top(), x1 - x0, y1 - c.top())
         self.marco.raise_()
 
 
@@ -667,7 +858,8 @@ class EstadoConexion(QLabel):
 
     def __init__(self):
         super().__init__()
-        self.nota, self._texto = "", ""
+        self.nota, self._texto, self._estado = "", "", "desconectado"
+        self.setTextFormat(Qt.TextFormat.PlainText)
         self.setWordWrap(True)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
@@ -677,11 +869,17 @@ class EstadoConexion(QLabel):
             self.nota = nota
             self.setText(self._texto)
 
+    def presentar(self, estado, texto):
+        self._estado = estado
+        self.setText(texto)
+
     def setText(self, texto):
         self._texto = texto
         self.setToolTip(texto + (f" · {self.nota}" if self.nota else ""))
-        if texto.startswith("Conectado"):
-            corto = "Conectado"
+        if self._estado in ("error", "diagnostico"):
+            corto = texto
+        elif self._estado == "conectado" and texto.startswith("Conectado"):
+            corto = ""  # la pastilla identifica la conexión; aquí siguen las notas del mapa
         elif texto.startswith(("Prueba preparada", "Mapa aplicado", "Configuración guardada", "Mapa cargado")):
             corto = "Desconectado"
         elif texto.startswith("Desconectado"):
@@ -690,7 +888,7 @@ class EstadoConexion(QLabel):
             corto = "Conexión probada"
         else:
             corto = texto
-        super().setText(corto + (f" · {self.nota}" if self.nota else ""))
+        super().setText(" · ".join(t for t in (corto, self.nota) if t))
 
 
 class _SinRueda:
@@ -714,6 +912,7 @@ class _CasillaCentrada(QWidget):
     def __init__(self):
         super().__init__()
         self.casilla = QCheckBox()
+        self.casilla.setStyleSheet("QCheckBox { spacing: 0px; background: transparent; }")
         self.casilla.toggled.connect(self.toggled)
         caja = QHBoxLayout(self)
         caja.setContentsMargins(0, 0, 0, 0)
@@ -726,7 +925,24 @@ class _CasillaCentrada(QWidget):
         self.casilla.setChecked(valor)
 
 
-class _ComboConfiguracion(_SinRueda, QComboBox):
+def posicion_emergente(control, posicion, tamano):
+    ventana = control.window()
+    zona = QRect(ventana.mapToGlobal(QPoint()), ventana.size()).intersected(ventana.screen().availableGeometry())
+    return QPoint(max(zona.left(), min(posicion.x(), zona.right() - tamano.width() + 1)),
+                  max(zona.top(), min(posicion.y(), zona.bottom() - tamano.height() + 1)))
+
+
+class ListaDentroDeVentana:
+    def showPopup(self):  # noqa: N802
+        acotar_desplegable(self)
+        super().showPopup()
+        lista = self.view().window()
+        ancho = min(lista.width(), self.window().width(), self.screen().availableGeometry().width())
+        lista.resize(ancho, lista.height())
+        lista.move(posicion_emergente(self, lista.pos(), lista.size()))
+
+
+class _ComboConfiguracion(_SinRueda, ListaDentroDeVentana, QComboBox):
     pass
 
 
@@ -742,6 +958,7 @@ class _Octeto(LineaMedida):
         self.setMaxLength(15)  # lo que cabe al pegar una IP entera; al teclear nunca pasa de 3
         self.setValidator(QRegularExpressionValidator(QRegularExpression(r"[0-9.]*"), self))
         self.setStyleSheet("QLineEdit { padding: 0 2px; } QLineEdit:focus { padding: 0 1px; }")
+        self.medicion.medir()
         self.textEdited.connect(self._editado)
 
     def _editado(self, texto):
@@ -801,7 +1018,7 @@ class CampoIPv4(QWidget):
         super().__init__(parent)
         lay = QHBoxLayout(self)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(3)
+        lay.setSpacing(2 if not relleno else 4)
         self.cajas = []
         for i in range(4):
             if i:
@@ -863,7 +1080,25 @@ class CampoIPv4(QWidget):
             self.editingFinished.emit()
 
 
-class DialogoConfiguracion(QDialog):
+class DialogoES(DialogoBase):
+    """Acota el contenido al cliente de la ventana inclusive con un marco nativo."""
+    def ajustar_tamano(self, preferido=None):
+        madre = self.parentWidget().window()
+        marco = madre.frameGeometry().width() - madre.width()
+        return ajustar_a_pantalla(self, preferido or self._preferido, margen=2 * estilo.E4 + marco)
+
+
+class DialogoConfiguracion(DialogoES):
+    def accept(self):
+        self.close()  # closeEvent comprueba y aplica la configuración antes de cerrar.
+
+    def showEvent(self, evento):  # noqa: N802
+        """Al abrirse, la anchura fija y la posición (centrado, borde superior quieto) las pone el panel."""
+        super().showEvent(evento)
+        panel = self.parent()
+        if not evento.spontaneous() and hasattr(panel, "_colocar_dialogo"):
+            panel._colocar_dialogo()
+
     def closeEvent(self, evento):
         panel = self.parent()
         if panel.bloqueado or panel.doc is None or panel._aplicar():
@@ -879,7 +1114,6 @@ class PanelES(QWidget):
     probar = Signal()
     guardar = Signal()
     cargar_archivo = Signal()
-    abrir_prueba = Signal()
     volver = Signal()
     estado_cambiado = Signal(str, str)  # (estado, mensaje): lo que enseña el indicador de la barra de simulación
     detalle = Signal(str)  # el nombre entero (y canal, tipo) de la fila que señala el puntero: la ventana lo pone en su barra de estado
@@ -896,16 +1130,18 @@ class PanelES(QWidget):
         fuente.setPixelSize(self.letra)
         self.setFont(fuente)
         self.setStyleSheet(hoja_ventana + estilo_panel(escala))
+        self.dialogo_config.setFont(fuente)
+        self.dialogo_config.setStyleSheet((hoja_ventana or estilo.hoja_global()) + hoja_dialogo_es())
         from .campos_medidos import notificar_fuentes
         notificar_fuentes()
-        self.fila_alta.setFixedHeight(e["ALTO_CONTROL_COMPACTO"] + 8)
-        self.b_volver.setFixedHeight(e["ALTO_CONTROL_COMPACTO"])
+        self.fila_alta.setFixedHeight(e["ALTO_CONTROL_COMPACTO"] + 10)
         for piloto in self.ayuda_vacio.parentWidget().findChildren(IndicadorES):
             piloto.setFixedSize(tamano_piloto(self.alto_fila))
         self._filas_tabla(escala)
         self.lienzo.fijar_interior(self.ancho_interior, e["ALTO_CONTROL"])
+        alto_var = ALTO_VARIABLE + (2 if escala == "grande" else 0)
         for lista in (self.lista_entradas, self.lista_salidas):
-            lista.letra, lista.alto = self.letra, self.alto_fila
+            lista.letra, lista.alto = self.letra, alto_var
         self.contexto_izq.fijar(()); self.contexto_der.fijar(())  # (se rehacen con las filas)
         if self.doc is not None:
             self._dibujar()
@@ -936,6 +1172,7 @@ class PanelES(QWidget):
         self.aviso_host = ""  # lo mismo, ya en el estado: hasta que el usuario aplique el mapa con una IP escrita
         self.pista_canales = ""  # variables sin dónde asignarse porque su área tiene cantidad 0
         self.redondeos = {}  # {variable: (recibido, usado)} de la conexión; ver mostrar_redondeos
+        self.avisos_entrada = {}
         self.avisos_escala = ""  # variables Enteras con escala distinta de 1 (ámbar, junto a su fila y en la nota)
         self.pendiente = False  # con la conexión viva: hay variables nuevas que se verán al desconectar
         self.indicadores = {}
@@ -951,48 +1188,61 @@ class PanelES(QWidget):
         # Cabecera: volver y título arriba; debajo, el estado de la conexión, que hace salto de línea y nunca se corta.
         # Los botones de Conectar y Configuración se añaden a la fila de arriba más abajo.
         banda = self.cabecera = QFrame()
-        banda.setProperty("estadoVisual", "neutro")
         banda.setObjectName("cabeceraES")
+        banda.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         cabeza = QVBoxLayout(banda)
         cabeza.setContentsMargins(0, 0, 0, 0)
         cabeza.setSpacing(0)
         fila_alta = QWidget()
         self.fila_alta = fila_alta
-        fila_alta.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO + 8)  # los botones de la cabecera miden `ALTO_CONTROL_COMPACTO` (hoja `estilo_panel`)
+        fila_alta.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO + 10)  # barra de comandos limpia (`.cmd-bar`)
         cabecera = QHBoxLayout(fila_alta)
-        cabecera.setContentsMargins(estilo.E2, 0, estilo.E2, 0)
-        cabecera.setSpacing(estilo.E2)
-        self.b_volver = QPushButton("Volver")  # de la familia de los botones de la barra: icono de flecha del mismo trazo y borde como «Reiniciar» (hoja de `cabeceraES`)
-        self.b_volver.setIcon(estilo.icono("volver", estilo.TINTA, tam=20))
-        self.b_volver.setIconSize(QSize(20, 20))
-        self.b_volver.setFixedHeight(estilo.ALTO_CONTROL_COMPACTO)
-        self.b_volver.setToolTip("Volver al dibujo GRAFCET")
-        self.b_volver.clicked.connect(self.volver)
-        cabecera.addWidget(self.b_volver)
+        cabecera.setContentsMargins(estilo.E3, 0, estilo.E3, 0)
+        cabecera.setSpacing(8)
         titulo = QLabel("Asignación de E/S")
         titulo.setObjectName("tituloES")
+        self.titulo_es = titulo
         cabecera.addWidget(titulo)
+        sep_cab = QFrame()
+        sep_cab.setObjectName("sepCabeceraES")
+        sep_cab.setFixedSize(1, 18)
+        self.sep_cab = sep_cab
+        cabecera.addWidget(sep_cab)
+        self._slot_selector = QHBoxLayout()
+        self._slot_selector.setContentsMargins(0, 0, 0, 0)
+        self._slot_selector.setSpacing(0)
+        cabecera.addLayout(self._slot_selector)
         cabecera.addStretch()
-        fila_estado = QWidget()
+        fila_estado = self.fila_estado = QFrame()
+        fila_estado.setObjectName("filaEstadoES")
         fe = QHBoxLayout(fila_estado)
-        fe.setContentsMargins(16, 0, 16, 7)
-        fe.setSpacing(6)
+        fe.setContentsMargins(estilo.E4, estilo.E1, estilo.E4, estilo.E1)
+        fe.setSpacing(estilo.E2)
+        self._texto_pastilla = ""
+        self.pastilla_conexion = QLabel()
+        self.pastilla_conexion.setObjectName("pastillaConexionES")
+        self.pastilla_conexion.setTextFormat(Qt.TextFormat.PlainText)
+        cabecera.addWidget(self.pastilla_conexion, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.pastilla_conexion.hide()
         self.check = QLabel("●")
         self.check.setFixedSize(16, 16)
         self.check.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.check.setStyleSheet(f"color:{estilo.TINTA_3}; font-size:{self.letra}px")
-        fe.addWidget(self.check, 0, Qt.AlignmentFlag.AlignTop)
+        fe.addWidget(self.check, 0, Qt.AlignmentFlag.AlignVCenter)
         self.estado = EstadoConexion()
         self.estado.setText("Desconectado")
         self.estado.setStyleSheet(f"color:{estilo.TINTA_2}")
-        fe.addWidget(self.estado, 1)
+        fe.addWidget(self.estado, 2)
+        self.b_reintentar = QPushButton("Reintentar")
+        self.b_reintentar.clicked.connect(self.conectar)
+        self.b_reintentar.hide()
+        fe.addWidget(self.b_reintentar)
         self.tiempos = QLabel()
         self.tiempos.setTextFormat(Qt.TextFormat.PlainText)
         self.tiempos.hide()
         fe.addWidget(self.tiempos)
         cabeza.addWidget(fila_alta)
-        self.fila_estado = fila_estado
-        fila_estado.setParent(banda)
+        cabeza.addWidget(fila_estado)
         fila_estado.hide()
         self.b_configuracion = QPushButton("Configuración")
         self.b_configuracion.setToolTip("Servidor Modbus, cantidad de canales y asignaciones")
@@ -1018,6 +1268,7 @@ class PanelES(QWidget):
         scroll.setWidgetResizable(True)
         scroll.setWidget(self.lienzo)
         self.cuentas = {}
+        self.badges = {}
         self.lista_entradas, self.lista_salidas = ListaVariables("entrada"), ListaVariables("salida")
         columnas = []
         for rol, lista in (("input", self.lista_entradas), ("output", self.lista_salidas)):
@@ -1027,14 +1278,31 @@ class PanelES(QWidget):
             cl = QVBoxLayout(columna)
             cl.setContentsMargins(0, 0, 0, 0)
             cl.setSpacing(0)
-            etiqueta = TituloSeccion("Sensores" if rol == "input" else "Actuadores")
-            etiqueta.setContentsMargins(6, 0, 0, 0)  # (el cuadrado, a 6 px del borde y a 7 px del texto, como en los demás títulos: con `x_marcador` se movía solo el cuadrado y quedaba pegado)
+            cab_t = QFrame()
+            cab_t.setObjectName("cabeceraTarjetaES")
+            ctv = QVBoxLayout(cab_t)
+            ctv.setContentsMargins(10, 6, 10, 6)
+            ctv.setSpacing(1)
+            ctl = QHBoxLayout()
+            ctl.setContentsMargins(0, 0, 0, 0)
+            ctl.setSpacing(6)
+            etiqueta = QLabel("Sensores" if rol == "input" else "Actuadores")
             etiqueta.setObjectName("seccionES")
-            etiqueta.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)  # (con el centrado vertical, el cuadrado queda a la altura del texto)
+            etiqueta.setProperty("rol", rol)
+            etiqueta.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
             etiqueta.setTextFormat(Qt.TextFormat.RichText)
-            cl.addWidget(etiqueta)
+            badge = QLabel("0")
+            badge.setObjectName("badgeTarjetaES")
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            ctl.addWidget(etiqueta)
+            ctl.addStretch(1)
+            ctl.addWidget(badge)
+            ctv.addLayout(ctl)
+            cl.addWidget(cab_t)
+            lista.setViewportMargins(0, 4, 0, 4)
             cl.addWidget(lista, 1)
             self.cuentas[rol] = etiqueta
+            self.badges[rol] = badge
             columnas.append(columna)
         self._partes = (columnas[0], scroll, columnas[1])
         for lista in (self.lista_entradas, self.lista_salidas):  # el nombre entero de la variable, al pasar el ratón, en la barra de estado
@@ -1057,11 +1325,11 @@ class PanelES(QWidget):
         self.scroll_cuerpo.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.scroll_cuerpo.setWidget(cuerpo)
         raiz.addWidget(self.scroll_cuerpo, 1)
-        # Pie: leyenda de los colores de tipo y resumen de lo asignado
+        # Pie: leyenda de los colores de tipo y resumen de lo asignado (`.es-footer`)
         pie = QFrame()
         pie.setObjectName("pieES")
         pl = QHBoxLayout(pie)
-        pl.setContentsMargins(12, 0, 12, 2)
+        pl.setContentsMargins(12, 6, 12, 6)
         pl.setSpacing(6)
         for texto, tipo in LEYENDA:
             cuadro = IndicadorES()
@@ -1076,29 +1344,19 @@ class PanelES(QWidget):
         self.ayuda_vacio.setAlignment(Qt.AlignmentFlag.AlignCenter)
         pl.addWidget(self.ayuda_vacio, 1)
         self.ayuda_vacio.show()
-        self.resumen = EtiquetaGrupos()  # «0/44 entradas asignadas · 0/44 salidas asignadas»: se parte entre los dos grupos, no dentro de uno
-        self.resumen.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.resumen.setObjectName("resumenES")
+        from .resumen_escena import ContadoresES
+        self.resumen = ContadoresES()
         pl.addWidget(self.resumen)
         raiz.addWidget(pie)
-        self.dialogo_config = DialogoConfiguracion(self)
-        self.dialogo_config.setWindowTitle("Configuración Modbus TCP")
-        self.dialogo_config.resize(640, 380)
-        self.dialogo_config.setStyleSheet(f"""
-            QDialog {{ background:{estilo.FONDO}; color:{estilo.TINTA}; }}
-            QLabel, QCheckBox {{ color:{estilo.TINTA}; }}
-            QTableWidget {{ background:{estilo.SUPERFICIE}; color:{estilo.TINTA}; gridline-color:{estilo.BORDE}; }}
-            QHeaderView::section {{ background:{estilo.SUPERFICIE_2}; color:{estilo.TINTA_2}; padding:6px; border:0; font-weight:600; }}
-        """)
-        ajustes = QVBoxLayout(self.dialogo_config)
-        self.config_widget = QWidget()
-        configuracion = QVBoxLayout(self.config_widget)
+        self.dialogo_config = DialogoConfiguracion(self, titulo="Configuración de Modbus TCP/IP", solo_cerrar=True,
+                                                   margen_contenido=estilo.E3, espaciado=estilo.E2)
+        self.dialogo_config.setStyleSheet(estilo.hoja_global() + hoja_dialogo_es())
+        self.config_widget = self.dialogo_config.contenedor_contenido
+        configuracion = self.dialogo_config.cuerpo
+        tarjeta_conn, lay_conn = crear_tarjeta("Conexión Modbus", self.config_widget)
         endpoint = QFormLayout()
-        endpoint.setVerticalSpacing(8)
+        endpoint.setVerticalSpacing(estilo.E2)
         endpoint.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
-        servidor = QLabel("Conexión Modbus")
-        servidor.setStyleSheet(f"font-size:{estilo.T_TITULO}px; font-weight:600; color:{estilo.ACENTO}; padding:8px 0")
-        configuracion.addWidget(servidor)
         self.host = CampoIPv4()
         self.puerto = _SpinConfiguracion()
         self.puerto.setRange(1, 65535)
@@ -1110,19 +1368,21 @@ class PanelES(QWidget):
         self.timeout = _SpinConfiguracion()
         self.timeout.setRange(10, 10000)
         self.timeout.setSuffix(" ms")
-        self.puerto.fijar_digitos(3)
-        self.unidad.fijar_digitos(3)
+        self.puerto.fijar_digitos(5)
+        self.unidad.fijar_digitos(4)
         self.host.setToolTip("Copia la dirección del software que actúa como servidor Modbus. Debe coincidir con el servidor activo.")
         self.unidad.setToolTip("El ID de unidad configurado en el servidor Modbus; normalmente 1.")
-        for texto, widget in (("IP (Host)", self.host), ("Puerto", self.puerto), ("Esclavo ID", self.unidad)):
+        for texto, widget in (("Dirección IP", self.host), ("Puerto", self.puerto), ("ID de esclavo", self.unidad)):
             endpoint.addRow(texto, widget)
-        configuracion.addLayout(endpoint)
-        titulo_canales = QLabel("Canales del servidor")
-        titulo_canales.setStyleSheet(f"font-size:{estilo.T_SECCION}px; font-weight:600; color:{estilo.ACENTO}; padding-top:10px")
-        configuracion.addWidget(titulo_canales)
+        lay_conn.addLayout(endpoint)
+        fila_tarjetas = self.fila_tarjetas = QHBoxLayout()
+        fila_tarjetas.setSpacing(estilo.E2)
+        fila_tarjetas.addWidget(tarjeta_conn, 2, Qt.AlignmentFlag.AlignTop)
+        configuracion.addLayout(fila_tarjetas)
+        tarjeta_canales, lay_canales = crear_tarjeta("Canales del servidor", self.config_widget)
         rejilla_canales = QGridLayout()
         rejilla_canales.setColumnStretch(3, 1)
-        rejilla_canales.addWidget(QLabel("Offset (desde)"), 0, 1)
+        rejilla_canales.addWidget(QLabel(textos.termino("campos", "desplazamiento")), 0, 1)
         rejilla_canales.addWidget(QLabel("Cantidad"), 0, 2)
         self.offsets, self.cantidades = {}, {}
         self.canales_editados = False
@@ -1139,52 +1399,66 @@ class PanelES(QWidget):
             rejilla_canales.addWidget(QLabel(texto), fila, 0)
             rejilla_canales.addWidget(offset, fila, 1, Qt.AlignmentFlag.AlignLeft)
             rejilla_canales.addWidget(cantidad, fila, 2, Qt.AlignmentFlag.AlignLeft)
-        configuracion.addLayout(rejilla_canales)
-        self.b_restaurar_canales = QPushButton("Restablecer canales: 32 digitales y 12 numéricos")
+        lay_canales.addLayout(rejilla_canales)
+        self.b_restaurar_canales = QPushButton("Restablecer canales por defecto")
+        self.b_restaurar_canales.setToolTip("16 digitales y 4 numéricos")
         self.b_restaurar_canales.clicked.connect(self.restablecer_canales)
         rejilla_canales.addWidget(self.b_restaurar_canales, 5, 0, 1, 3, Qt.AlignmentFlag.AlignRight)
         self.ayuda_canales = QLabel("Copia el desplazamiento y la cantidad del software del servidor. Estos ajustes no modifican el servidor.")
+        self.ayuda_canales.setObjectName("ayudaTarjetaConfigES")
         self.ayuda_canales.setWordWrap(True)
-        self.ayuda_canales.setStyleSheet(f"color:{estilo.TINTA_2}; font-size:12px")
-        configuracion.addWidget(self.ayuda_canales)
-        self.b_avanzado = QPushButton("Asignaciones y ajustes avanzados  ›")
-        self.b_avanzado.setStyleSheet(f"text-align:left; background:transparent; color:{estilo.TINTA_2}; border:1px solid transparent")  # (el borde transparente deja el alto de control)
+        lay_canales.addWidget(self.ayuda_canales)
+        fila_tarjetas.addWidget(tarjeta_canales, 3, Qt.AlignmentFlag.AlignTop)
+        self.b_avanzado = QToolButton()
+        self.b_avanzado.setText("Asignaciones y ajustes avanzados")
+        self.b_avanzado.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.b_avanzado.setArrowType(Qt.ArrowType.RightArrow)
+        estilo.boton_icono(self.b_avanzado)
+        self.b_avanzado.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.b_avanzado.setFixedHeight(estilo.ALTO_CONTROL)
+        self.b_avanzado.setObjectName("botonAvanzadoES")
         self.b_avanzado.clicked.connect(self._alternar_avanzado)
-        configuracion.addSpacing(12)  # (el hueco sobre el botón, fuera de él: su alto es el del control)
         configuracion.addWidget(self.b_avanzado)
         self.avanzado = QWidget()
         avanzado = QVBoxLayout(self.avanzado)
-        avanzado.setContentsMargins(0, 10, 0, 0)
-        tiempos = QFormLayout()
-        tiempos.addRow("Periodo", self.periodo)
-        tiempos.addRow("Tiempo de espera", self.timeout)
-        avanzado.addLayout(tiempos)
+        avanzado.setContentsMargins(0, 0, 0, 0)
+        avanzado.setSpacing(0)
+        self.form_conexion = endpoint
+        endpoint.addRow("Periodo", self.periodo)
+        endpoint.addRow("Tiempo de espera", self.timeout)
+        for campo in (self.periodo, self.timeout):
+            endpoint.setRowVisible(campo, False)
+        self._ancho_variable = 0
         self.tabla = QTableWidget(0, 8)
         from .campos_medidos import ColumnaNumerica
         self.columna_direccion = ColumnaNumerica(self.tabla, 5)
         self.tabla.setHorizontalHeaderLabels(
             ["Usar", "Variable", "Papel", "Tipo", "Área", "Dir.\n(base 0)", "Formato", "Escala"])
         self.tabla.horizontalHeaderItem(5).setToolTip("Dirección (base 0)")
-        self.tabla.horizontalHeader().setStretchLastSection(True)
-        self.tabla.setMinimumHeight(150)
+        self.tabla.horizontalHeader().setSectionResizeMode(7, QHeaderView.ResizeMode.Stretch)
+        self.tabla.verticalHeader().hide()
+        self.tabla.setTextElideMode(Qt.TextElideMode.ElideMiddle)
+        self.tabla.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerItem)
         self._filas_tabla()
+        self.tabla.viewport().installEventFilter(self)
         avanzado.addWidget(self.tabla)
         configuracion.addWidget(self.avanzado)
         self.avanzado.hide()
-        ajustes.addWidget(self.config_widget)
+        self.zona_config = self.dialogo_config.area_scroll
         self.b_conectar = QPushButton("Conectar")
         self.b_conectar.clicked.connect(self.conectar)
         self.b_conectar.setProperty("primario", True)  # el botón principal de la cabecera
-        self.b_desconectar = QPushButton("Desconectar / editar")
+        self.b_desconectar = QPushButton("Desconectar")
         self.b_desconectar.clicked.connect(self.desconectar)
         self.b_desconectar.setEnabled(False)
-        for b in (self.b_conectar, self.b_desconectar, self.b_configuracion):
+        for b in (self.b_configuracion, self.b_conectar, self.b_desconectar):
             cabecera.addWidget(b)
         self.b_desconectar.hide()
         self.error_config = QLabel()
         self.error_config.setWordWrap(True)
         self.error_config.setStyleSheet(f"color:{estilo.ERROR}")
-        ajustes.addWidget(self.error_config)
+        configuracion.addWidget(self.error_config)
+        self.error_config.hide()
         self.host.editingFinished.connect(self._config_editada)
         for widget in (self.puerto, self.unidad, self.periodo, self.timeout):
             widget.valueChanged.connect(self._config_editada)
@@ -1197,7 +1471,14 @@ class PanelES(QWidget):
         from .conexion_directa import PanelDirecto
         self.directa = PanelDirecto(self)
 
+    def minimumSizeHint(self):  # noqa: N802
+        return QSize(480, 320)
+
     def eventFilter(self, objeto, evento):  # noqa: N802
+        if (evento.type() == QEvent.Type.Resize and isinstance(objeto.parent(), QTableWidget)
+                and objeto is self.tabla.viewport() and self.avanzado.isVisible()):
+            self._ajustar_columna_variable()
+
         if evento.type() == QEvent.Type.Leave and objeto in (self.lista_entradas.viewport(), self.lista_salidas.viewport()):
             self.detalle.emit("")
         return super().eventFilter(objeto, evento)
@@ -1337,8 +1618,31 @@ class PanelES(QWidget):
         base = estilo.ESCALAS[self.escala]["ANCHO_INTERIOR_ES"]
         return base if ancho >= 1200 else min(base, necesario)
 
+    def _ajustar_cabecera(self, ancho: int) -> None:
+        """Mantiene selector, estado y acciones en una fila, compactando los rótulos según su ancho real."""
+        if not hasattr(self, "directa"):
+            return
+        fila = self.fila_alta.layout()
+        muy_estrecho = ancho < estilo.UMBRAL_MUY_ESTRECHO
+        self.titulo_es.setVisible(not muy_estrecho)
+        self.sep_cab.setVisible(not muy_estrecho)
+        fila.setSpacing(estilo.E1 if muy_estrecho else estilo.E2)
+        self.directa.ajustar_selector(muy_estrecho)
+
+        pastilla = self.pastilla_conexion
+        if not pastilla.isHidden():
+            pastilla.setText(self._texto_pastilla if not muy_estrecho else "● Conectado")
+            if fila.sizeHint().width() > ancho:
+                pastilla.setText("● Conectado")
+        if fila.sizeHint().width() > ancho:
+            self.directa.ajustar_selector(True)
+        if fila.sizeHint().width() > ancho:
+            self.titulo_es.hide()
+            self.sep_cab.hide()
+
     def resizeEvent(self, evento):  # noqa: N802
         super().resizeEvent(evento)
+        self._ajustar_cabecera(self.width())
         estrecho = self.width() < self.UMBRAL_ESTRECHO
         self._disponer(estrecho)
         self._repartir_zona()
@@ -1349,7 +1653,7 @@ class PanelES(QWidget):
             if self.doc is not None:
                 self._dibujar()
                 self.mostrar_valores(self._ultimos_valores)
-        self.resumen.setMaximumWidth(210 if estrecho else 16777215)  # media pantalla: «0/44 entradas asignadas» y «0/44 salidas asignadas» en dos líneas, no en una larga que deja la ayuda en cuatro
+        self.resumen.apilar(estrecho)
 
     def restablecer_canales(self):
         self._cargando=True
@@ -1448,7 +1752,22 @@ class PanelES(QWidget):
                 pide += [ancho_numero(self.tabla.cellWidget(f, col)) for f in range(self.tabla.rowCount())]
             elif col != 0:
                 pide += [self.tabla.cellWidget(f, col).sizeHint().width() for f in range(self.tabla.rowCount())]
-            self.tabla.setColumnWidth(col, max(pide))
+            ancho = max(pide)
+            if col == 1:
+                ancho = min(ancho, max(pide[0], self.dialogo_config.width() // 5))
+            self.tabla.setColumnWidth(col, ancho)
+        self._ancho_variable = self.tabla.columnWidth(1)
+        self._ajustar_columna_variable()
+        filas = min(6, max(1, self.tabla.rowCount()))
+        alto = cab.sizeHint().height() + filas * self.tabla.verticalHeader().defaultSectionSize()
+        self.tabla.setFixedHeight(alto + 2 * self.tabla.frameWidth())
+
+    def _ajustar_columna_variable(self):
+        cab = self.tabla.horizontalHeader()
+        disponible = self.tabla.viewport().width() - cab.sectionSizeFromContents(7).width()
+        disponible -= sum(self.tabla.columnWidth(c) for c in (0, 2, 3, 4, 5, 6))
+        ancho = min(self._ancho_variable, max(cab.sectionSizeFromContents(1).width(), disponible))
+        self.tabla.setColumnWidth(1, ancho)
 
     def _filas_tabla(self, escala=None):
         alto = self._alto_fila_tabla(escala)
@@ -1461,24 +1780,58 @@ class PanelES(QWidget):
     def _alternar_avanzado(self):
         mostrar = self.avanzado.isHidden()
         self.avanzado.setVisible(mostrar)
-        self.b_avanzado.setText("Asignaciones y ajustes avanzados  ⌄" if mostrar else "Asignaciones y ajustes avanzados  ›")
-        self.dialogo_config.resize(1050 if mostrar else 640, 680 if mostrar else 380)
+        self.b_avanzado.setArrowType(Qt.ArrowType.DownArrow if mostrar else Qt.ArrowType.RightArrow)
+        for campo in (self.periodo, self.timeout):
+            self.form_conexion.setRowVisible(campo, mostrar)
+        estilo.poner(self.b_avanzado, abierto=mostrar)
         if mostrar:
             self._anchos_controles()
-            # TB3: la tabla cabe sin barra horizontal si la ventana tiene sitio (a menos ancho, se desplaza y no se corta ninguna columna)
-            pide = sum(self.tabla.columnWidth(c) for c in range(self.tabla.columnCount()) if not self.tabla.isColumnHidden(c)) + self.tabla.verticalHeader().width() + 2 * self.tabla.frameWidth()
-            hueco = self.dialogo_config.width() - self.tabla.viewport().width() - 2 * self.tabla.frameWidth() if self.tabla.viewport().width() else 80
-            libre = max(1050, self.window().width() - 40)
-            self.dialogo_config.resize(min(libre, max(1050, pide + max(hueco, 60))), 680)
+        self._ajustar_alto_dialogo()
+        # Las tarjetas reciben LayoutRequest después de ocultar los campos del formulario.
+        QTimer.singleShot(0, self.dialogo_config, self._ajustar_alto_dialogo)
 
-    def _cerrar_configuracion(self):
-        self.dialogo_config.close()
+    def _ajustar_alto_dialogo(self):
+        d = self.dialogo_config
+        cuerpo = d.cuerpo
+        cuerpo.invalidate()
+        cuerpo.activate()
+        alto = max(cuerpo.minimumSize().height(), cuerpo.totalHeightForWidth(d.width()))
+        pedido = alto + d.cabecera.sizeHint().height() + d.pie.sizeHint().height()
+        d.resize(d.width(), min(d.maximumHeight(), pedido))
+        if not self.avanzado.isHidden():
+            self.zona_config.ensureWidgetVisible(self.tabla)
+
+    def _colocar_dialogo(self):
+        """Reserva al abrir el espacio disponible para desplegar hacia abajo sin mover la cabecera."""
+        d = self.dialogo_config
+        # Restablecer la restricción de la apertura anterior permite cambiar de monitor o de ventana.
+        d.setMinimumWidth(0)
+        disponible = self.window().size() if self.window().isVisible() else self.screen().availableGeometry().size()
+        marco = d.frameGeometry().size() - d.size()
+        objetivo = QSize(min(1050, disponible.width()), disponible.height())
+        tam = d.ajustar_tamano(objetivo)
+        ancho = min(tam.width(), d.maximumWidth() - max(0, marco.width()))
+        alto = d.maximumHeight() - max(0, marco.height())
+        d.setMaximumHeight(alto)
+        d.setFixedWidth(ancho)
+        # El umbral se mide con las tarjetas reales para respetar también la escala grande.
+        tarjetas = self.fila_tarjetas
+        requerido = sum(tarjetas.itemAt(i).widget().sizeHint().width() for i in range(tarjetas.count()))
+        margen = d.cuerpo.contentsMargins()
+        apilar = ancho < max(estilo.UMBRAL_MUY_ESTRECHO, requerido + margen.left() + margen.right() + tarjetas.spacing())
+        tarjetas.setDirection(QBoxLayout.Direction.TopToBottom if apilar else QBoxLayout.Direction.LeftToRight)
+        d.cuerpo.invalidate()
+        d.contenedor_contenido.updateGeometry()
+        d.area_scroll.updateGeometry()
+        d.layout().invalidate()
+        self._anchos_controles()
+        self._ajustar_alto_dialogo()
 
     def mostrar_tiempos(self, medidas, ultima_parada=None):
         """Cadencia observada y duración del intercambio, sin confundirlas con la parada física. Se guarda en `tiempos`
         (texto y tooltip), que permanece oculto."""
         def ms(clave):
-            return f"{medidas[clave]:.1f}".replace(".", ",") + " ms"
+            return textos.numero(medidas[clave], decimales=1) + " ms"
         if "ciclo_ms" not in medidas:
             self.tiempos.clear()
             self.tiempos.hide()
@@ -1503,31 +1856,59 @@ class PanelES(QWidget):
             for entrada in ultima_parada["entradas"]:
                 valores = ", ".join(k + " = " + (str(int(v)) if isinstance(v, bool) else str(v))
                                     for k, v in entrada["valores"].items())
-                antes = f"{entrada['antes_ms']:.1f}".replace(".", ",")
+                antes = textos.numero(entrada["antes_ms"], decimales=1)
                 lineas.append(antes + " ms antes: " + valores)
         lineas.append("El ciclo no incluye la espera hasta el siguiente sondeo ni el movimiento después de desactivar la salida.")
         self.tiempos.setToolTip("\n".join(lineas))
         # La línea queda oculta: la medida se conserva (texto y detalle), pero no se enseña al alumno.
 
-    def mostrar_estado(self, estado, mensaje):
-        mensaje = self.directa.ayuda_servidor.mostrar(mensaje, self.config.modo == "directo" and estado == "error")
-        self.estado.setText(mensaje)
+    def mostrar_estado(self, estado, mensaje, *, reintentar=True):
+        texto = self.directa.ayuda_servidor.mostrar(mensaje, self.config.modo == "directo" and estado == "error")
+        aviso_salidas = "Salidas no garantizadas."
+        if aviso_salidas in mensaje and aviso_salidas not in texto:
+            texto = f"{texto.rstrip('. ')}. {aviso_salidas}"
+        mensaje = texto
+        self.estado.presentar(estado, mensaje)
+        self.directa.actualizar_selector(self.conectado)
         conectado = estado == "conectado"
         self._hubo_conexion |= conectado
-        visual = "conectado" if conectado else "neutro"
-        self.cabecera.setProperty("estadoVisual", visual)
-        self.cabecera.style().unpolish(self.cabecera)
-        self.cabecera.style().polish(self.cabecera)
-        self.cabecera.update()
         fallo = estado in ("error", "diagnostico")
+        estilo.poner(self.fila_estado, fallo=fallo)
+        if conectado:
+            host = self.config.host
+            if ":" in host:
+                host = f"[{host}]"
+            texto = f"● Conectado · {host}:{self.config.puerto}"
+            pastilla = self.pastilla_conexion
+            self._texto_pastilla = texto
+            pastilla.setText(texto)
+            pastilla.setToolTip(f"{texto}\n{mensaje}")
+            pastilla.ensurePolished()
+        self.pastilla_conexion.setVisible(conectado)
+        self._ajustar_cabecera(self.width())
+        self.check.setVisible(not conectado)
         self.check.setText("✓" if conectado else "✕" if fallo else "●")
-        self.check.setStyleSheet(f"background:{estilo.OK if conectado else estilo.ERROR if fallo else 'transparent'}; "
-                                 f"color:{'white' if conectado or fallo else estilo.TINTA_3}; "
-                                 f"border-radius:{estilo.R_M}px; font-size:{self.letra}px; font-weight:600")
+        self.check.setStyleSheet(
+            f"background:{estilo.ERROR if fallo else 'transparent'}; "
+            f"color:{estilo.BLANCO if fallo else estilo.TINTA_3}; "
+            f"border-radius:{estilo.R_M}px; font-size:{self.letra}px; font-weight:600"
+        )
         self.check.setToolTip(mensaje)
-        self.estado.setStyleSheet(f"color:{estilo.OK if conectado else estilo.ERROR if fallo else estilo.AVISO if self._hubo_conexion else estilo.TINTA_2}; font-weight:600")
-        self.estado.setVisible(True)
+        self._pintar_color_estado(estado)
+        self.b_reintentar.setVisible(estado == "error" and reintentar and not mensaje.startswith("Desconectado"))
+        self.b_reintentar.setEnabled(self.doc is not None and not self.conectado)
+        self.fila_estado.setVisible(bool(self.estado.text()) if conectado else
+                                   estado != "desconectado" or mensaje != "Desconectado")
         self.estado_cambiado.emit(estado, mensaje)
+
+    def _pintar_color_estado(self, estado):
+        if estado in ("error", "diagnostico"):
+            color = estilo.ERROR
+        elif self.avisos_entrada or (self._hubo_conexion and estado != "conectado"):
+            color = estilo.AVISO
+        else:
+            color = estilo.TINTA_2
+        self.estado.setStyleSheet(f"color:{color}; font-weight:600")
 
     def admite(self, vid, area):
         v = next((v for v in self.variables if v["id"] == vid), None)
@@ -1663,16 +2044,17 @@ class PanelES(QWidget):
             usar.setChecked(s is not None)
             usar.setEnabled(v["type"]["kind"] in ("bool", "int", "decimal"))
             self.tabla.setCellWidget(fila, 0, usar)
-            for col, texto in ((1, v["name"]), (2, "Entrada" if v["role"] == "input" else "Salida"), (3, TIPOS[v["type"]["kind"]])):
+            for col, texto in ((1, v["name"]), (2, "Entrada" if v["role"] == "input" else "Salida"), (3, textos.nombre_tipo(v["type"]["kind"]))):
                 item = QTableWidgetItem(texto)
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
                 item.setToolTip(texto if col == 1 else v["id"])
                 self.tabla.setItem(fila, col, item)
             area = _ComboConfiguracion()
             for clave in areas_variable(v):
-                area.addItem(AREAS[clave], clave)
+                area.addItem({"discrete": "DI", "coil": "Coils", "input-register": "IR", "holding": "HR"}[clave], clave)
+                area.setItemData(area.count() - 1, AREAS[clave], Qt.ItemDataRole.ToolTipRole)
             area.setCurrentIndex(area.findData(s.area) if s else 0)
-            area.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)  # el texto del área se lee entero
+            acotar_desplegable(area)
             area.setToolTip("Entradas para sensores y salidas para actuadores. Copia la asignación del servidor Modbus.")
             self.tabla.setCellWidget(fila, 4, area)
             direccion = _SpinConfiguracion()
@@ -1685,7 +2067,9 @@ class PanelES(QWidget):
             self.tabla.setCellWidget(fila, 5, direccion)
             formato = _ComboConfiguracion()
             for clave in (["BOOL"] if digital else ["INT16", "UINT16"]):
-                formato.addItem(FORMATOS[clave], clave)
+                formato.addItem(clave, clave)
+                formato.setItemData(formato.count() - 1, FORMATOS[clave], Qt.ItemDataRole.ToolTipRole)
+            acotar_desplegable(formato)
             formato.setCurrentIndex(formato.findData(s.formato) if s else 0)
             self.tabla.setCellWidget(fila, 6, formato)
             escala = QLineEdit("—" if digital else s.escala if s else self._escala(area.currentData(), direccion.value()))
@@ -1714,6 +2098,11 @@ class PanelES(QWidget):
         canales y tabla con las variables actuales. Conserva la configuración (servidor, canales, lo escrito en
         Configuración y aún sin aplicar) y las asignaciones que siguen casando; quita, con aviso, las que ya no. Si lo que
         ve el panel no ha cambiado, no reconstruye nada. Devuelve los avisos de lo quitado."""
+        config = self.directa.sincronizar_borrados(doc)
+        if config is not None:
+            avisos = self.cargar(doc, config)
+            self.aplicar.emit(self.config)
+            return avisos
         if self.config.modo == "directo":
             return self.directa.actualizar(doc)
         if self.doc is None:
@@ -1751,15 +2140,9 @@ class PanelES(QWidget):
                 conservadas.append(s)
         return (replace(config, senales=conservadas) if recolocar else config), recolocar
 
-    def marcar_pendiente(self, pendiente):
-        """Con la conexión viva el mapa en uso no cambia: se avisa de que hay variables nuevas o cambiadas por ver."""
-        if pendiente != self.pendiente:
-            self.pendiente = pendiente
-            self._pintar_nota()
-
     def _pintar_nota(self):
         partes = (self.aviso_host, self.aviso, self.avisos_escala, self.pista_canales, "Hay variables nuevas o cambiadas: se verán al desconectar" if self.pendiente else "")
-        self.estado.fijar_nota(" · ".join(t for t in partes if t))
+        self.estado.fijar_nota(" · ".join(t for t in (*self.avisos_entrada.values(), *partes) if t))
 
     def obtener(self):
         if self.config.modo == "directo":
@@ -1781,16 +2164,23 @@ class PanelES(QWidget):
         try:
             c = self.obtener()
         except ValueError as exc:
-            self.mostrar_estado("error", f"Mapa inválido: {exc}")
+            self.mostrar_estado("error", f"Mapa inválido: {exc}", reintentar=False)
             self.error_config.setText(f"Mapa inválido: {exc}")
+            self.error_config.show()
+            self._ajustar_alto_dialogo()
             return False
-        self.error_config.clear()
+        if not self.error_config.isHidden():
+            self.error_config.clear()
+            self.error_config.hide()
+            self._ajustar_alto_dialogo()
+            if not self.conectado:
+                self.mostrar_estado("desconectado", "Configuración actualizada · desconectado. Pulsa «Conectar».")
         self.config = c
         self.escalas_base.update({f"{s.area}:{s.direccion}": s.escala for s in c.senales})
         self.aviso = ""  # el usuario ya ha actuado sobre el mapa
         self.aviso_host = ""  # (y ha puesto la IP, que obtener() ya validó)
         self._dibujar()
-        if not getattr(self,"conectado",False):
+        if not self.conectado and self.b_reintentar.isHidden():
             self.estado.setText("Configuración actualizada · desconectado. Pulsa «Conectar».")
         self.aplicar.emit(c)
         return True
@@ -1802,7 +2192,7 @@ class PanelES(QWidget):
         self.terminales.clear()
         self.indicadores_listas.clear()
         c = self.config
-        self.destino.setText(f"({c.host}:{c.puerto})\nEsclavo ID:{c.unidad}")
+        self.destino.setText(f"({c.host}:{c.puerto}) · ID {c.unidad}")
         self.ayuda_vacio.show()
         for fila in (self.fila_entradas, self.fila_salidas):
             while fila.count():
@@ -1817,15 +2207,18 @@ class PanelES(QWidget):
         self.lista_salidas.clear()
         asignadas = {s.variable: f"{ETIQUETA_CANAL[s.area]} {s.direccion}" for s in c.senales}
         for rol, titulo in (("input", "Sensores"), ("output", "Actuadores")):
-            self.cuentas[rol].setText(f"{titulo} <span style='color:{estilo.TINTA_2}; font-size:{self.letra}px; font-weight:400'>{sum(v['role'] == rol for v in self.variables)}</span>")
+            cuenta = sum(v["role"] == rol for v in self.variables)
+            self.cuentas[rol].setText(titulo)
+            self.badges[rol].setText(str(cuenta))
         # los nombres de cada lista y de cada lado del PLC: el recorte de un nombre largo conserva lo que lo distingue de los demás
         self.lista_entradas.contexto.fijar([v["name"] for v in self.variables if v["role"] == "input"])
         self.lista_salidas.contexto.fijar([v["name"] for v in self.variables if v["role"] == "output"])
         self.contexto_izq.fijar([variables[s.variable]["name"] for s in c.senales if s.variable in variables and s.area in ("discrete", "input-register")])
         self.contexto_der.fijar([variables[s.variable]["name"] for s in c.senales if s.variable in variables and s.area in ("coil", "holding")])
+        alto_var = ALTO_VARIABLE + (2 if self.escala == "grande" else 0)
         for v in self.variables:
             item = QListWidgetItem(v["name"])
-            item.setSizeHint(QSize(0, self.alto_fila))
+            item.setSizeHint(QSize(0, alto_var))
             item.setData(Qt.ItemDataRole.UserRole, v["id"])
             item.setData(ROL_COLOR, color_tipo(v))
             item.setData(ROL_ASIGNADA, v["id"] in asignadas)
@@ -1863,7 +2256,7 @@ class PanelES(QWidget):
         nq = len(c.senales) - ni
         ti = sum(a in ("discrete", "input-register") for a, _ in self.terminales)
         tq = len(self.terminales) - ti
-        self.resumen.setText(f"{ni}/{ti} entradas asignadas  ·  {nq}/{tq} salidas asignadas")
+        self.resumen.fijar((f"{ni}/{ti}", "entradas asignadas"), (f"{nq}/{tq}", "salidas asignadas"))
         # Con canales fijados a mano, un área en 0 no ofrece dónde soltar sus variables: se dice cuál para subirla
         vacias = [ETIQUETA_CANAL[a] for a in AREAS if c.canales.get(a, {}).get("cantidad", 1) == 0
                   and any(encaja(v, a) and v["id"] not in asignadas for v in self.variables)]
@@ -1882,17 +2275,28 @@ class PanelES(QWidget):
         self.pista_canales = f"Sin canales en {', '.join(vacias)}: sube su cantidad en Configuración" if vacias else ""
         self._pintar_nota()
 
-    def mostrar_redondeos(self, redondeos):
-        """Marca en ámbar las Enteras que han recibido decimales en esta conexión (con el último valor y el usado)."""
-        if redondeos == self.redondeos:
+    def mostrar_redondeos(self, redondeos, avisos=None):
+        """Actualiza las marcas de entrada y los avisos de lectura de la fila de estado."""
+        avisos = avisos or {}
+        if redondeos == self.redondeos and avisos == self.avisos_entrada:
             return
         self.redondeos = dict(redondeos)
+        cambiaron_avisos = avisos != self.avisos_entrada
+        self.avisos_entrada = dict(avisos)
         self._pintar_redondeos()
+        if cambiaron_avisos:
+            self._pintar_nota()
+            estado = self.estado._estado
+            self._pintar_color_estado(estado)
+            if estado == "conectado":
+                self.fila_estado.setVisible(bool(self.estado.text()))
 
     def _pintar_redondeos(self):
         for terminal in self.terminales.values():
-            dato = terminal.variable and self.redondeos.get(terminal.variable["id"])
-            terminal.fijar_redondeo(aviso_redondeo(*dato) if dato else "")
+            vid = terminal.variable["id"] if terminal.variable else None
+            dato = self.redondeos.get(vid)
+            aviso = self.avisos_entrada.get(vid) or (aviso_redondeo(*dato) if dato else "")
+            terminal.fijar_redondeo(aviso)
 
     def mostrar_valores(self, valores):
         if self.config.modo == "directo":
@@ -1933,8 +2337,8 @@ class PanelES(QWidget):
         self.mostrar_valores(valores)
 
     def ocupado(self, on):
-        self.directa.ocupado(on)
         self.conectado = on
+        self.directa.ocupado(on)
         self.bloqueado = False
         self.lista_entradas.setDragEnabled(True)
         self.lista_salidas.setDragEnabled(True)
@@ -1942,10 +2346,12 @@ class PanelES(QWidget):
             terminal.setAcceptDrops(True)
             if terminal.b_quitar:
                 terminal.b_quitar.setEnabled(True)
-                terminal.b_quitar.setToolTip("Desasignar esta señal")
+                terminal.b_quitar.setToolTip("Quitar asignación")
 
         self.b_conectar.setVisible(not on)
         self.b_desconectar.setVisible(on)
+        self._ajustar_cabecera(self.width())
+        self.b_reintentar.setEnabled(self.doc is not None and not on)
         self.config_widget.setEnabled(not on)
         for b in (self.b_conectar,):
             b.setEnabled(not on)

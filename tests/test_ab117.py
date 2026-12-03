@@ -179,24 +179,29 @@ class EncargoAB(BaseQt):
         for ident, r in rects_comentarios(e.M):
             self.assertFalse(any(r.intersects(c) for c in cajas), f"comentario de {ident} tapado por una acción")
 
-    def test_SAB2c_un_comentario_que_ya_chocaba_antes_no_hace_parpadear(self):
-        """REQ-EDT-09: un comentario que ya se montaba sobre una etapa antes de la operación no dispara el aviso de «queda
-        encima» ni el parpadeo al añadir acciones a otra etapa (AA1)."""
+    def test_SAB2c_un_comentario_apartado_de_otra_etapa_no_hace_parpadear(self):
+        """REQ-EDT-09: el comentario evita la etapa vecina y añadir acciones conserva esa separación."""
         w, e = self.abierta()
         a = self.cadena(e, filas=((60, "0"), (140, None), (220, "1")), x=0, entradas=("marcha",))
         b = self.cadena(e, filas=((300, "2"), (380, None), (460, "3")), x=60, entradas=("paro",))
         e.poner_comentario(a[2], "Comentario que llega hasta la etapa de abajo y más allá todavía")
-        e.ed.move(b[0], 60 + 40, 220)  # la etapa 2 queda dentro del comentario de la etapa 1: un choque previo
+        e.ed.move(b[0], 60 + 40, 220)  # la posición natural del comentario cortaría la etapa 2
         e.cambia()
         self.bombear()
-        r = dict(rects_comentarios(e.M))[a[2]]
-        self.assertTrue(r.intersects(QRectF(posiciones(e.M)[b[0]][0] - 22, 198, 44, 44)), "el choque ya existe")
+        etapa = QRectF(posiciones(e.M)[b[0]][0] - 22, 198, 44, 44)
+        comentario = dict(rects_comentarios(e.M))[a[2]]
+        etapa_guardada = QRectF(SX + 100 - 22, 198, 44, 44)
+        self.assertTrue(comentario.intersects(etapa_guardada))
+        self.assertAlmostEqual(comentario.center().y(), 220)
+        self.assertGreater(etapa.left(), etapa_guardada.left())
+        self.assertFalse(comentario.intersects(etapa))
         x, y = posiciones(e.M)[a[0]]
         for _ in range(2):
             e.colocar("accion:continua", QPointF(x + 300, y))
             self.bombear()
             self.assertEqual(e.parpadeo.ids, set())
             self.assertNotEqual(e.mensaje, modulo.MSG_ENCIMA)
+            self.assertFalse(dict(rects_comentarios(e.M))[a[2]].intersects(etapa))
 
     def test_SAB2d_soltar_con_90_elementos_no_empeora(self):
         """REQ-EDT-02: con 90 elementos (la mitad con comentario) el coste de decidir si lo que se suelta cabe es de milisegundos
@@ -255,10 +260,9 @@ class EncargoAB(BaseQt):
         return s0, t1, a, b, t2, s3
 
     def test_SAB3b_la_doble_linea_de_la_transicion_es_un_elemento_mas_de_la_cadena(self):
-        """REQ-EDT-02, REQ-EDT-03: al equidistanciar, la doble línea de una divergencia (bajo su transición) y la de una
-        convergencia (sobre la suya) quedan a un paso (DY) de la transición y a un paso de la etapa; el dibujo, los enlaces y
-        los puntos de unión las siguen; un dibujo sin equidistanciar no cambia."""
-        from escritorio.diagrama import BARRA_GROSOR, SIMUL, anclas, enlaces
+        """REQ-EDT-02, REQ-EDT-03: el hueco exterior de la doble línea se aproxima al de una etapa ordinaria.
+        Se conserva el hueco interior. Los enlaces y los puntos de unión siguen al doble trazo."""
+        from escritorio.diagrama import BARRA_GROSOR, H, SIMUL, anclas, enlaces
         w, e = self.abierta()
         s0, t1, a, b, t2, s3 = self.divergencia_y_convergencia(e)
         ts = {t["id"]: t for t in e.M["transitions"]}
@@ -272,23 +276,28 @@ class EncargoAB(BaseQt):
         self.assertIn(round(pos[t1][1] + SIMUL, 1), antes, "sin equidistanciar: a 14, como siempre")
         self.assertIsNotNone(e.equidistanciar(None))
         pos = posiciones(e.M)
-        self.assertEqual((pos[a][1] - pos[t1][1], pos[t2][1] - pos[a][1]), (2 * modulo.DY, 2 * modulo.DY))
+        exterior, interior = 40, modulo.DY
+        distancia = exterior + interior
+        self.assertEqual((pos[a][1] - pos[t1][1], pos[t2][1] - pos[a][1]), (distancia, distancia))
         self.assertEqual(pos[a][1], pos[b][1])
         ly = lineas()
-        for y in (pos[t1][1] + modulo.DY, pos[t1][1] + modulo.DY + BARRA_GROSOR, pos[t2][1] - modulo.DY,
-                  pos[t2][1] - modulo.DY - BARRA_GROSOR):
+        for y in (pos[t1][1] + exterior, pos[t1][1] + exterior + BARRA_GROSOR, pos[t2][1] - exterior,
+                  pos[t2][1] - exterior - BARRA_GROSOR):
             self.assertIn(round(y, 1), ly)
-        self.assertEqual((pos[a][1] - (pos[t1][1] + modulo.DY + BARRA_GROSOR) - 22,), (modulo.DY - BARRA_GROSOR - 22,))
+        interior_libre = interior - BARRA_GROSOR - H
+        self.assertAlmostEqual(exterior, pos[t1][1] - pos[s0][1] - H, delta=2)
+        self.assertEqual(pos[a][1] - (pos[t1][1] + exterior + BARRA_GROSOR) - H, interior_libre)
+        self.assertEqual(pos[t2][1] - exterior - BARRA_GROSOR - (pos[a][1] + H), interior_libre)
         # los enlaces llegan a la doble línea nueva y los puntos de unión quedan fuera de ella
         ya = {(l["tid"], l["rol"]): l["pts"] for l in enlaces(e.M) if l["sid"] in (a, b)}
-        self.assertEqual(ya[(t1, "post")][0][1], pos[t1][1] + modulo.DY + BARRA_GROSOR)
-        self.assertEqual(ya[(t2, "pre")][-1][1], pos[t2][1] - modulo.DY - BARRA_GROSOR)
+        self.assertEqual(ya[(t1, "post")][0][1], pos[t1][1] + exterior + BARRA_GROSOR)
+        self.assertEqual(ya[(t2, "pre")][-1][1], pos[t2][1] - exterior - BARRA_GROSOR)
         an = {x["lado"]: x["pos"].y() for x in anclas(e.M, t1)}
-        self.assertGreater(an["abajo"], pos[t1][1] + modulo.DY + BARRA_GROSOR)
+        self.assertGreater(an["abajo"], pos[t1][1] + exterior + BARRA_GROSOR)
         self.assertEqual(e.equidistanciar(None), [], "ya está equidistanciado")
 
     def test_SAB3c_tools_dibujo_js_dibuja_la_doble_linea_como_qt(self):
-        """REQ-EDT-02: tools/dibujo.js y escritorio/diagrama.py colocan igual la doble línea de una transición con hueco de dos pasos."""
+        """REQ-EDT-02: el navegador y Qt dibujan el mismo doble trazo y los enlaces llegan a él."""
         from test_dibujo_vista import QJS, dibujar_con_js
         if not QJS:
             self.skipTest("requiere QtQml")
@@ -297,19 +306,26 @@ class EncargoAB(BaseQt):
         s0, t1, a, b, t2, s3 = self.divergencia_y_convergencia(e)
         e.equidistanciar(None)
         self.bombear()
-        modelo = dict(e.M, links=[dict(l, pts=[list(p) for p in l["pts"]]) for l in enlaces(e.M)])
+        dobles, rutas_js = set(), set()
 
-        def dobles(nodo, out):
-            if "dbl" in str((nodo.get("attrs") or {}).get("class", "")) and nodo.get("tag") == "line":
-                out.add(round(float(nodo["attrs"]["y1"]), 1))
+        def recoger(nodo):
+            attrs = nodo.get("attrs", {})
+            clases = attrs.get("class", "").split()
+            if "dbl" in clases and nodo.get("tag") == "line":
+                dobles.add(round(float(attrs["y1"]), 1))
+            if "link" in clases and nodo.get("tag") == "path":
+                rutas_js.add(attrs["d"])
             for h in nodo.get("hijos", nodo.get("children", [])):
-                dobles(h, out)
-            return out
-        js = dobles(dibujar_con_js(modelo, e.vista.state()), set())
+                recoger(h)
+
+        recoger(dibujar_con_js(e.M, e.vista.state()))
         pos = posiciones(e.M)
-        esperado = {round(pos[t1][1] + modulo.DY, 1), round(pos[t1][1] + modulo.DY + 8, 1),
-                    round(pos[t2][1] - modulo.DY, 1), round(pos[t2][1] - modulo.DY - 8, 1)}
-        self.assertEqual(js, esperado)
+        esperado = {pos[t1][1] + 40, pos[t1][1] + 48, pos[t2][1] - 40, pos[t2][1] - 48}
+        self.assertEqual(dobles, esperado)
+        for ruta in enlaces(e.M):
+            if ruta.get("simul"):
+                trazado = " ".join(f"{'L' if i else 'M'}{x:g},{y:g}" for i, (x, y) in enumerate(ruta["pts"]))
+                self.assertIn(trazado, rutas_js)
 
     # -- AB5 -------------------------------------------------------------------------------------------------------
     def test_SAB5_todas_las_cadenas_comparten_un_unico_paso_salvo_los_huecos_que_lo_piden(self):

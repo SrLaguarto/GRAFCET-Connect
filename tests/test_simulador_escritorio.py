@@ -119,9 +119,17 @@ class Nucleo(unittest.TestCase):
         dec = TypeSpec("decimal", 1)
         self.assertEqual(input_value(dec, "2,5"), Fraction(5, 2))
         self.assertEqual(input_value(TypeSpec("int"), " -3 "), -3)
-        for t, text in ((dec, "2,55"), (TypeSpec("int"), "3,5"), (TypeSpec("int"), "x"), (TypeSpec("bool"), "1")):
-            with self.assertRaises(DiagnosticError, msg=text):
+        casos = (
+            (dec, "2,55", "Escribe un número con un máximo de 1 decimal."),
+            (TypeSpec("int"), "3,5", "Escribe un número entero."),
+            (TypeSpec("int"), "x", "Escribe un número."),
+            (TypeSpec("bool"), "1", "Cambia esta entrada Booleana con su botón."),
+        )
+        for t, text, mensaje in casos:
+            with self.assertRaises(DiagnosticError, msg=text) as rechazo:
                 input_value(t, text)
+            diagnostico, = rechazo.exception.diagnostics
+            self.assertEqual((diagnostico.code, diagnostico.message), ("D-TIPO", mensaje))
         m = M().var("n", "input", "int").var("y", "output").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "n >= 3").cont("B", "y")
         v = Vista("n", "", "", lambda: (m, None), normalize_options(None))
@@ -300,7 +308,7 @@ class Ventana(unittest.TestCase):
         w = self.w
         self.proyecto_de_prueba("temporizada")
         self.assertEqual((w.modo, w.a_ejecutar.isChecked(), w.rt.isActive()), ("editar", False, False), "abrir deja Pausa")
-        self.assertEqual(w.a_ejecutar.text(), "Play")
+        self.assertEqual(w.a_ejecutar.text(), "Simular")
         self.assertIsNotNone(w.edicion)
         self.assertEqual(
             (w.derecho.currentIndex(), w.inferior.currentIndex()),
@@ -311,13 +319,13 @@ class Ventana(unittest.TestCase):
         for nombre in ("a_editar", "a_simular", "a_paso", "a_completar", "tb_modo", "g_modo", "paso", "paso_evolucion"):
             self.assertFalse(hasattr(w, nombre), nombre)
         textos = {a.text().replace("&", "") for a in w.findChildren(QAction)}
-        self.assertFalse(textos & {"Editar", "Simular", "Paso", "Completar recorrido"}, textos)
+        self.assertFalse(textos & {"Editar", "Paso", "Completar recorrido"}, textos)
         atajos = {k.toString() for a in w.findChildren(QAction) for k in a.shortcuts()}
         self.assertFalse(atajos & {"Ctrl+1", "Ctrl+2", "F10", "F11"}, atajos)
         self.assertIn("F5", atajos)
         # Play: simula, el tiempo real corre
         w.a_ejecutar.setChecked(True)
-        self.assertEqual((w.modo, w.a_ejecutar.text(), w.rt.isActive()), ("simular", "Stop", True))
+        self.assertEqual((w.modo, w.a_ejecutar.text(), w.rt.isActive()), ("simular", "Detener", True))
         self.assertEqual((w.derecho.currentIndex(), w.inferior.currentIndex()), (0, 0), "entradas y traza")
         self.assertFalse(w.favoritos.isVisibleTo(w))
         self.assertFalse(hasattr(self.w, "b_tiempo"), "ya no hay botones de tiempo lógico")
@@ -329,7 +337,7 @@ class Ventana(unittest.TestCase):
         self.assertIn("τ = 3 s", w.l_reloj.text())
         # Pausa: detiene y vuelve a editar
         w.a_ejecutar.setChecked(False)
-        self.assertEqual((w.modo, w.a_ejecutar.text(), w.rt.isActive()), ("editar", "Play", False))
+        self.assertEqual((w.modo, w.a_ejecutar.text(), w.rt.isActive()), ("editar", "Simular", False))
         self.assertEqual((w.derecho.currentIndex(), w.inferior.currentIndex()), (1, 0))
         self.assertTrue(w.favoritos.isVisibleTo(w))
         # Pausa = todo a 0 hasta un nuevo Play: sin etapas activas ni temporizadores, y las tablas no enseñan la sesión anterior
@@ -382,9 +390,9 @@ class Ventana(unittest.TestCase):
         w.cargar_ejemplo("temporizada")
         w.a_ejecutar.setChecked(True)
         self.assertTrue(w.rt.isActive())
-        w.cargar_ejemplo("macroetapa")  # desde Play
+        w.cargar_ejemplo("macroetapa")  # desde Simular
         self.assertEqual((w.a_ejecutar.isChecked(), w.a_ejecutar.text(), w.modo, w.rt.isActive()),
-                         (False, "Play", "editar", False))
+                         (False, "Simular", "editar", False))
         self.assertEqual(w.edicion.titulo, w.v.model["title"])
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(w.solo_lectura);self.assertFalse(w.guardar())
@@ -424,7 +432,7 @@ class Ventana(unittest.TestCase):
         w._act("avanzar", us=3_000_000)
         cuadro = w._popup_inestable
         self.assertIsNotNone(cuadro)
-        self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.a_ejecutar.text()), (False, "editar", "Play"))
+        self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.a_ejecutar.text()), (False, "editar", "Simular"))
         self.assertIn("el grafcet no alcanza una situación estable", cuadro.text())
         self.assertIn("t3", cuadro.text())
         self.assertEqual([b.text() for b in cuadro.buttons()], ["Aceptar"])
@@ -463,7 +471,7 @@ class Ventana(unittest.TestCase):
         self.assertIn("1,00 s", textos())
         self.assertNotIn("1 s / 3 s", textos(), "ya no se escribe lo que falta: solo el tiempo transcurrido")
         fila = [self.w.t_temp.item(0, j).text() for j in range(4)]
-        self.assertEqual(fila, ["transición t2", "contando", "1 s", "3 s"])
+        self.assertEqual(fila, ["transición t2", "en curso", "1 s", "3 s"])
         self.w._act("avanzar", us=2_000_000)  # vence y t2 franquea: E2, y el temporizador vuelve a parado
         self.assertEqual(self.w.v.state()["situation"], ["E2"])
         self.assertNotIn("1,00 s", textos())
@@ -575,7 +583,7 @@ class Ventana(unittest.TestCase):
         filas = [[w.t_vars.item(i, j).text() for j in range(2)] for i in range(w.t_vars.rowCount())]
         self.assertEqual(filas, [["motor", "salida continua"]])
         self.assertEqual(w.t_temp.item(0, 0).text(), "transición t2")
-        self.assertEqual(w.t_vars.item(0, 3).text(), "E1")
+        self.assertEqual(w.t_vars.item(0, 3).text(), "X1")
         textos = [it.toPlainText() for it in w.diagrama.scene().items() if hasattr(it, "toPlainText")]
         for esperado in ("E0", "E1", "motor", "marcha"):
             self.assertIn(esperado, textos)
@@ -601,7 +609,7 @@ class Ventana(unittest.TestCase):
             self.assertEqual(aviso.call_count, 1)
             self.assertIn("lecturas", aviso.call_args.args[2])
             self.assertIn("dentro de la expansión", aviso.call_args.args[2])
-            self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.a_ejecutar.text()), (False, "editar", "Play"))
+            self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.a_ejecutar.text()), (False, "editar", "Simular"))
             w._opciones({})  # lecturas por defecto: se puede ejecutar
             w.a_ejecutar.setChecked(True)
             self.assertEqual((w.a_ejecutar.isChecked(), w.modo), (True, "simular"))
@@ -623,10 +631,10 @@ class Ventana(unittest.TestCase):
         w._act("avanzar", us=1)
         self.assertEqual((w.t_temp.item(0, 2).text(), w.l_reloj.text().split(" · ")[0]), ("1,24 s", "τ = 1,24 s"))
         self.assertEqual(w.t_temp.item(0, 3).text(), "3 s")
-        self.assertEqual(w.a_ejecutar.text(), "Stop")
+        self.assertEqual(w.a_ejecutar.text(), "Detener")
         self.assertFalse(w.a_ejecutar.icon().isNull(), "el símbolo se muestra ahora como icono de la barra")
         w.a_ejecutar.setChecked(False)
-        self.assertEqual(w.a_ejecutar.text(), "Play")
+        self.assertEqual(w.a_ejecutar.text(), "Simular")
         self.assertFalse(w.a_ejecutar.icon().isNull())
 
 

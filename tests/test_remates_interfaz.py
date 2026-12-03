@@ -28,34 +28,48 @@ class Remates(BaseQt):
 
 
     def test_SREM02_variables_ajustan_filas_y_botones_debajo_con_limite(self):
-        """REQ-EDT-07, REQ-EDT-09: tabla sin espacio sobrante, botones debajo y desplazamiento interno con muchas filas."""
+        """REQ-EDT-07, REQ-EDT-09: contador, altas en una fila, eliminación aparte y desplazamiento interno."""
         w,e=self.editor();p=w.variables
+        pie=p.findChild(QObject,"pieVariables")
+        self.assertIsNotNone(pie)
         for i in range(2):e.ed.add_variable("p"+str(i),"input",{"kind":"bool"})
         e.cambia();QTest.qWait(20)
+        self.assertEqual(w.l_cont_vars.text(),"2")
         natural=p.tabla.horizontalHeader().height()+sum(p.tabla.rowHeight(i) for i in range(2))+2*p.tabla.frameWidth()
-        self.assertEqual(p.tabla.height(),natural)
+        self.assertGreaterEqual(p.tabla.height(),natural)
+        self.assertLessEqual(pie.y()-p.tabla.geometry().bottom(),2)
         botones=list(p.b_nuevas.values())+[p.b_quitar]
-        self.assertLessEqual(botones[0].parentWidget().y()-p.tabla.geometry().bottom(),10)
-        for b in botones:self.assertGreaterEqual(b.width(),b.fontMetrics().horizontalAdvance(b.text())+16)
+        for b in botones:
+            self.assertGreaterEqual(b.width(), b.minimumSizeHint().width())
+        alto_dos=p.tabla.height()
         for i in range(45):e.ed.add_variable("q"+str(i),"input",{"kind":"bool"})
         e.cambia();QTest.qWait(20)
-        self.assertLessEqual(p.tabla.height(),320);self.assertGreater(p.tabla.verticalScrollBar().maximum(),0)
-        self.assertLessEqual(botones[0].parentWidget().y()-p.tabla.geometry().bottom(),10)
+        self.assertEqual(w.l_cont_vars.text(),"47")
+        self.assertEqual(p.tabla.height(),alto_dos)
+        self.assertGreater(p.tabla.verticalScrollBar().maximum(),0)
+        self.assertLessEqual(pie.y()-p.tabla.geometry().bottom(),2)
 
     def test_SREM03_diagnostico_en_lienzo_selecciona_sin_tapar_zoom(self):
-        """REQ-EDT-09: sin errores no hay indicador; el error con nombre se pulsa sobre el dibujo y conserva selección y parpadeo."""
-        w,e=self.editor();d=w.diagrama
-        self.assertFalse(d.indicador_diagnosticos.isVisible());self.assertFalse(w.lista_diag.isVisible())
-        self.assertNotIn("Diagnósticos",[b.title() for b in w.derecho.findChildren(QGroupBox)])
-        tid,_=e.ed.add_transition("g","",label="t2",at=(100,200));e.cambia();w.b_errores.setChecked(True);QApplication.processEvents()
-        self.assertTrue(d.indicador_diagnosticos.isVisible());self.assertIs(w.lista_diag.parent(),d)
-        self.assertTrue(d.barra_integrada);d.desplegar_diagnosticos(True);QApplication.processEvents();self.assertLess(d.resumen_diagnosticos.y(),16)  # (el zoom, en la cabecera: el aviso va siempre en su sitio, plegado por defecto)
-        self.assertGreater(w.lista_diag.y(),d.resumen_diagnosticos.y())
-        i=next(i for i in range(w.lista_diag.count()) if w.lista_diag.item(i).data(Qt.ItemDataRole.UserRole)==tid)
-        self.assertIn("t2",w.lista_diag.item(i).text());self.assertNotIn(tid,w.lista_diag.item(i).text())
-        QTest.mouseClick(w.lista_diag.viewport(),Qt.MouseButton.LeftButton,pos=w.lista_diag.visualItemRect(w.lista_diag.item(i)).center())
-        self.assertIn(tid,e.sel);self.assertIn(tid,e.parpadeo.ids)
-        self.assertFalse(w.lista_diag.mask().contains(QPoint(w.lista_diag.width()-1,w.lista_diag.height()-1)))
+        """REQ-EDT-09: sin abrir no hay panel; el error con nombre se pulsa sobre el panel y conserva selección y parpadeo."""
+        w, e = self.editor()
+        d = w.diagrama
+        self.assertFalse(d.tarjeta_diagnosticos.isVisible())
+        self.assertFalse(w.lista_diag.isVisible())
+        self.assertNotIn("Diagnósticos", [b.title() for b in w.derecho.findChildren(QGroupBox)])
+        tid, _ = e.ed.add_transition("g", "", label="t2", at=(100, 200))
+        e.cambia()
+        w.a_ver_errores.setChecked(True)
+        QApplication.processEvents()
+        self.assertTrue(d.tarjeta_diagnosticos.isVisible())
+        self.assertIs(d.tarjeta_diagnosticos.parent(), d)
+        self.assertTrue(d.barra_integrada)
+        self.assertGreater(d.tarjeta_diagnosticos.y(), d.height() // 2)
+        i = next(i for i in range(w.lista_diag.count()) if w.lista_diag.item(i).data(Qt.ItemDataRole.UserRole) == tid)
+        self.assertIn("t2", w.lista_diag.item(i).text())
+        self.assertNotIn(tid, w.lista_diag.item(i).text())
+        QTest.mouseClick(w.lista_diag.viewport(), Qt.MouseButton.LeftButton, pos=w.lista_diag.visualItemRect(w.lista_diag.item(i)).center())
+        self.assertIn(tid, e.sel)
+        self.assertIn(tid, e.parpadeo.ids)
 
     def test_SREM04_bool_sin_escala_numerica_editable_y_configuracion_portable(self):
         """REQ-SIM-03, REQ-DAT-02: BOOL muestra guion y guarda 1; INT16/UINT16 admiten escala, dirección, formato y uso."""

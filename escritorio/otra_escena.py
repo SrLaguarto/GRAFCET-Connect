@@ -1,24 +1,36 @@
 """El mismo grupo de limpieza en Traer E/S y en su ventana independiente."""
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QHeaderView, QPlainTextEdit,
-                               QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QHeaderView,
+    QPlainTextEdit,
+    QPushButton,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
 
 from . import estilo
+from .textos import nombre_tipo
+from .dialogo_base import DialogoBase
 from .escena_modelo import de_otra_escena, quitar_uniones
+from .estilo_dialogos import ajustar_dialogo_al_contenido
 from .paleta_variables import TituloGrupo
 
 
 class OtraEscena(QWidget):
     limpiada = Signal()
 
-    def __init__(self, controlador):
+    def __init__(self, controlador, *, mostrar_boton_quitar: bool = True):
         super().__init__()
         self.controlador = controlador
+        self._mostrar_boton_quitar = mostrar_boton_quitar
         self.filas = []
         self.casillas = []
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, estilo.E2, 0, 0)
+        layout.setContentsMargins(0, estilo.E2 if mostrar_boton_quitar else 0, 0, 0)
         layout.setSpacing(estilo.E2)
         self.titulo = TituloGrupo("interna", self)
         self.titulo.plegado = True
@@ -27,6 +39,7 @@ class OtraEscena(QWidget):
         self.contenido = QWidget()
         cuerpo = QVBoxLayout(self.contenido)
         cuerpo.setContentsMargins(0, 0, 0, 0)
+        cuerpo.setSpacing(estilo.E2)
         self.tabla = QTableWidget(0, 4)
         self.tabla.setHorizontalHeaderLabels(["Quitar", "Señal antigua", "Variable", "Tipo"])
         self.tabla.verticalHeader().hide()
@@ -37,12 +50,14 @@ class OtraEscena(QWidget):
         self.tabla.setMinimumHeight(105)
         self.tabla.setMaximumHeight(230)
         cuerpo.addWidget(self.tabla)
-        self.borrar_variables = QCheckBox("Borrar también las variables que no se usen en el GRAFCET")
+        self.borrar_variables = QCheckBox("Eliminar también las variables que no se usen en el GRAFCET")
         self.borrar_variables.setChecked(True)
         cuerpo.addWidget(self.borrar_variables)
-        self.b_quitar = QPushButton("Quitar las marcadas")
+        self.b_quitar = QPushButton("Quitar uniones marcadas")
+        self.b_quitar.setAutoDefault(False)
         self.b_quitar.clicked.connect(self.quitar)
-        cuerpo.addWidget(self.b_quitar, 0, Qt.AlignmentFlag.AlignRight)
+        if mostrar_boton_quitar:
+            cuerpo.addWidget(self.b_quitar, 0, Qt.AlignmentFlag.AlignRight)
         self.aviso = QPlainTextEdit()
         self.aviso.setReadOnly(True)
         self.aviso.setStyleSheet(f"color:{estilo.AVISO}; background:{estilo.AVISO_FONDO}")
@@ -72,14 +87,14 @@ class OtraEscena(QWidget):
         self.casillas = []
         variables = {v["id"]: v for v in panel.doc["variables"]}
         self.tabla.setRowCount(len(self.filas))
-        tipos = {"bit": "Booleana", "int": "Entera", "float": "Decimal"}
+        tipos = {"bit": "bool", "int": "int", "float": "decimal"}
         for row, union in enumerate(self.filas):
             casilla = _CasillaCentrada()
             casilla.setChecked(True)
             self.casillas.append(casilla)
             self.tabla.setCellWidget(row, 0, casilla)
             nombre = variables.get(union.variable, {}).get("name", union.variable)
-            textos = ("", union.nombre, nombre, tipos.get(union.tipo.lower(), union.tipo))
+            textos = ("", union.nombre, nombre, nombre_tipo(tipos.get(union.tipo.lower(), union.tipo)))
             for col, texto in enumerate(textos):
                 item = QTableWidgetItem(texto)
                 item.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable)
@@ -97,8 +112,9 @@ class OtraEscena(QWidget):
     def aplicar_estilo(self):
         panel = self.controlador.panel
         alto = estilo.ESCALAS[panel.escala]["ALTO_CONTROL"]
-        for boton in (self.titulo, self.b_quitar):
-            boton.setFixedHeight(alto)
+        self.titulo.setFixedHeight(alto)
+        if self._mostrar_boton_quitar:
+            self.b_quitar.setFixedHeight(alto)
         self.tabla.verticalHeader().setDefaultSectionSize(alto)
 
     def alternar(self):
@@ -125,18 +141,30 @@ class OtraEscena(QWidget):
         self.limpiada.emit()
 
 
-class DialogoOtraEscena(QDialog):
+class DialogoOtraEscena(DialogoBase):
+    """Ventana independiente para quitar uniones de otra escena, con las acciones alineadas en el mismo pie."""
+
+    ANCHO_PREFERIDO = 660
+    ALTO_MINIMO = 420
+
     def __init__(self, controlador):
-        super().__init__(controlador.panel)
-        self.setWindowTitle("Quitar uniones sin señal")
-        self.setStyleSheet(estilo.hoja_global())
-        self.resize(min(720, max(520, controlador.panel.window().width() - 32)), 420)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(estilo.E2, estilo.E2, estilo.E2, estilo.E2)
-        self.grupo = OtraEscena(controlador)
+        super().__init__(
+            controlador.panel,
+            titulo="Quitar uniones sin señal",
+            solo_cerrar=True,
+            mostrar_cerrar_cabecera=True,
+            margen_contenido=estilo.E4,
+            espaciado=estilo.E2,
+        )
+        self.grupo = OtraEscena(controlador, mostrar_boton_quitar=False)
         self.grupo.alternar()
-        layout.addWidget(self.grupo)
-        botones = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        botones.button(QDialogButtonBox.StandardButton.Close).setText("Cerrar")
-        botones.rejected.connect(self.reject)
-        layout.addWidget(botones)
+        self.cuerpo.addWidget(self.grupo)
+        self.grupo.b_quitar.setFixedHeight(estilo.ALTO_ESTANDAR)
+        estilo.poner(self.grupo.b_quitar, pieDialogo=True, primario=True)
+        self.pie.agregar_izquierda(self.grupo.b_quitar)
+        self.ajustar_tamano()
+
+    def ajustar_tamano(self, preferido=None):
+        if preferido is not None:
+            return super().ajustar_tamano(preferido)
+        return ajustar_dialogo_al_contenido(self, self.ANCHO_PREFERIDO, self.ALTO_MINIMO)

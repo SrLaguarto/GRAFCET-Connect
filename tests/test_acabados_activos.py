@@ -58,8 +58,11 @@ class Acabados(BaseQt):
             sc,_=dibujo(v,st);x,y=180+dg.SX,180
             barra=next(i for i in sc.items() if isinstance(i,QGraphicsLineItem) and i.line().x1()==x-dg.TB and i.line().y1()==y)
             self.assertEqual(barra.pen().color().name(),dg.COL[esperado])
-            doble=[i for i in sc.items() if isinstance(i,QGraphicsLineItem) and i.line().y1() in (y-dg.SIMUL,y-dg.SIMUL-dg.BARRA_GROSOR) and i.line().x1()!=i.line().x2()]
-            self.assertEqual(len(doble),2);self.assertTrue(all(i.pen().color().name()==dg.COL[esperado] for i in doble))
+            doble = [i for i in sc.items() if isinstance(i, QGraphicsLineItem)
+                     and i.line().y1() == i.line().y2() < y
+                     and i.line().x1() < 100 + dg.SX and i.line().x2() > 260 + dg.SX]
+            self.assertEqual(len(doble), 2)
+            self.assertTrue(all(i.pen().color().name() == dg.COL[esperado] for i in doble))
             if QJS:
                 eng=QJSEngine();js=(ROOT/"tools/dibujo.js").read_text(encoding="utf-8").replace("{x, y, ...attrs}","Object.assign({x, y}, attrs)")
                 self.assertFalse(eng.evaluate(MOCK_DOM+js).isError())
@@ -96,7 +99,7 @@ class Acabados(BaseQt):
         m=M().var("y","output").var("z","output").step("1",True).cont("1","y")
         e=Edicion.desde(m.doc,{"1":(100,100)},"Selector");aid=m.doc["actions"][0]["id"]
         p=PanelAccion();self.addCleanup(p.deleteLater);self.addCleanup(p.hide);p.mostrar(e,aid);p.resize(330,250);p.show();QTest.qWait(20)
-        c=p.variable;self.assertGreaterEqual(c.height(),62)
+        c=p.variable;self.assertGreaterEqual(c.height(),20)  # E8: el desplegable deja de ser caja de acción (62 px): altura de un control
         pm=QPixmap(c.size());QWidget.render(c,pm)
         QTest.mouseClick(c,Qt.MouseButton.LeftButton);QTest.qWait(20)
         indice=c.model().index(c.findData("z"),0)
@@ -116,14 +119,24 @@ class Acabados(BaseQt):
             self.assertGreater(w.derecho.width(), ancho)
 
     def test_SUIV06_incidencias_triangular_bajo_zoom_a_izquierda_del_texto(self):
-        """REQ-EDT-09: icono rojo junto al texto, debajo del zoom, manteniendo clic en diagnóstico y espacios transparentes."""
-        w,e=self.editor();d=w.diagrama;self.assertFalse(d.indicador_diagnosticos.isVisible())
-        e.ed.add_transition("g","",label="t2",at=(100,200));e.cambia();QTest.qWait(20)
-        self.assertFalse(d.indicador_diagnosticos.isVisible(),"al editar no sale por sí solo");w.b_errores.setChecked(True);QTest.qWait(20)
-        icono=d.indicador_diagnosticos;lista=d.lista_diagnosticos
-        self.assertFalse(icono.pixmap().isNull());self.assertEqual(icono.width(),40)
-        self.assertTrue(d.barra_integrada,"el zoom va en la cabecera");self.assertTrue(lista.isVisible(),"al marcar el botón, desplegado");d.desplegar_diagnosticos(False);QTest.qWait(10);self.assertFalse(lista.isVisible())
-        resumen=d.resumen_diagnosticos;self.assertTrue(resumen.isVisible());self.assertRegex(resumen.text(),r"[0-9]+ errores?");self.assertLess(icono.geometry().right(),resumen.x())
-        d.desplegar_diagnosticos(True);QTest.qWait(10);self.assertTrue(lista.isVisible());self.assertGreater(lista.y(),resumen.y());self.assertLess(icono.geometry().right(),lista.x())
-        self.assertLess(icono.y(),12,"el aviso va siempre en el mismo sitio, arriba a la derecha del dibujo")
-        self.assertFalse(lista.mask().contains(QPoint(lista.width()-1,lista.height()-1)))
+        """REQ-EDT-09: el panel de errores se abre abajo a la izquierda sobre la pastilla, con cabecera y lista."""
+        w, e = self.editor()
+        d = w.diagrama
+        self.assertFalse(d.tarjeta_diagnosticos.isVisible())
+        e.ed.add_transition("g", "", label="t2", at=(100, 200))
+        e.cambia()
+        QTest.qWait(20)
+        self.assertFalse(d.tarjeta_diagnosticos.isVisible(), "al editar no sale por sí solo")
+        w.a_ver_errores.setChecked(True)
+        QTest.qWait(20)
+        panel = d.tarjeta_diagnosticos
+        lista = d.lista_diagnosticos
+        self.assertTrue(panel.isVisible() and lista.isVisible(), "al abrir, visible con su lista")
+        self.assertTrue(d.barra_integrada, "el zoom va en la cabecera")
+        self.assertRegex(panel.titulo.text(), r"[0-9]+ errores?")
+        self.assertGreater(lista.mapTo(panel, QPoint(0, 0)).y(), panel.cabecera.y())
+        self.assertGreaterEqual(panel.y(), d.height() // 2, "el panel se abre abajo a la izquierda")
+        self.assertLess(panel.x(), 24)
+        panel.b_cerrar.click()
+        QTest.qWait(10)
+        self.assertFalse(panel.isVisible())

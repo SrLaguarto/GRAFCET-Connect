@@ -1,5 +1,5 @@
 """Anchos numéricos compartidos; el espacio sobrante pertenece al formulario."""
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QLocale, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QLineEdit, QSizePolicy, QSpinBox,
                                QStyle, QStyleOptionComboBox, QTableWidget)
@@ -133,7 +133,9 @@ class SpinMedido(_CampoMedido, QSpinBox):
 
 
 class DecimalMedido(_CampoMedido, QDoubleSpinBox):
-    pass
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setLocale(QLocale(QLocale.Language.Spanish, QLocale.Country.Spain))
 
 
 class LineaMedida(_CampoMedido, QLineEdit):

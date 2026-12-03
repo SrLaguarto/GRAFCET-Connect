@@ -1,18 +1,23 @@
 """API HTTP del servidor elegido, sin proxies ni redirecciones."""
 import http.client
 import json
+from decimal import Decimal
 
 
 class ErrorDirecto(ValueError):
     pass
 
 
+class PerdidaDirecta(ErrorDirecto):
+    """Fallo temporal de comunicación con el servidor web."""
+
+
 AVISO_SIN_SERVIDOR = "El simulador de fábricas no responde"
 
 
 def sin_servidor(host, puerto):
-    return (AVISO_SIN_SERVIDOR + f" ({host}:{puerto}): active su servidor web (app.web_server = True en su auto.cfg) "
-            "y ábralo con el driver en «Ninguno».")  # (una línea: los avisos de dos líneas se hacían muy largos)
+    return (AVISO_SIN_SERVIDOR + f" ({host}:{puerto}): activa su servidor web (app.web_server = True en su auto.cfg) "
+            "y abre el simulador con el controlador en «Ninguno».")  # (una línea: los avisos de dos líneas se hacían muy largos)
 
 
 class ClienteDirecto:
@@ -43,13 +48,19 @@ class ClienteDirecto:
             respuesta = self.conexion.getresponse()
             contenido = respuesta.read(4 * 1024 * 1024 + 1)
             if not 200 <= respuesta.status < 300:
-                raise ErrorDirecto(f"HTTP {respuesta.status}: {respuesta.reason}")
-        except (OSError, http.client.HTTPException) as exc:
+                error = PerdidaDirecta if respuesta.status in (502, 503, 504) else ErrorDirecto
+                raise error(f"HTTP {respuesta.status}: {respuesta.reason}")
+        except (OSError, http.client.IncompleteRead) as exc:
             self.cerrar()
-            raise ErrorDirecto(sin_servidor(self.host, self.puerto)) from exc
+            raise PerdidaDirecta(sin_servidor(self.host, self.puerto)) from exc
+        except http.client.HTTPException as exc:
+            self.cerrar()
+            raise ErrorDirecto("El servidor no parece el del simulador: respuesta HTTP inválida") from exc
         try:
             if len(contenido) > 4 * 1024 * 1024:
                 raise ValueError("Respuesta demasiado grande")
+            if metodo == "GET" and ruta == "/api/tag/values":
+                return json.loads(contenido, parse_float=Decimal)
             return json.loads(contenido)
         except (ValueError, UnicodeError) as exc:
             raise ErrorDirecto("El servidor no parece el del simulador: respuesta que no es JSON válido") from exc

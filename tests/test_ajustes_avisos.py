@@ -64,7 +64,7 @@ class AjustesYAvisos(BaseQt):
 
     def test_SAJU02_un_proyecto_nuevo_no_hereda_los_16_8_recordados_de_una_version_anterior(self):
         """REQ-SIM-03, REQ-DAT-02: las preferencias recordadas por una versión anterior (16 digitales y 8 numéricas)
-        ya no imponen sus cantidades a un proyecto sin mapa propio: abre con 32 y 12; sigue heredando el
+        ya no imponen sus cantidades a un proyecto sin mapa propio: abre con 16 y 4; sigue heredando el
         servidor."""
         from escritorio.ventana import Ventana
         ruta = Path(self.tmp.name) / "a.ini"
@@ -82,7 +82,7 @@ class AjustesYAvisos(BaseQt):
         c = p.obtener()
         self.assertEqual((c.host, c.canales), ("10.0.0.7", CANALES_INICIALES))
         areas = ("discrete", "coil", "input-register", "holding")
-        self.assertEqual([p.cantidades[a].value() for a in areas], [32, 32, 12, 12])
+        self.assertEqual([p.cantidades[a].value() for a in areas], [16, 16, 4, 4])
 
     def test_SAJU03_las_cantidades_de_un_proyecto_concreto_se_respetan_y_no_se_recuerdan_globalmente(self):
         """REQ-DAT-02, REQ-SIM-03: un proyecto con su propio mapa conserva sus cantidades; lo que se recuerda para los
@@ -112,10 +112,10 @@ class AjustesYAvisos(BaseQt):
         self.assertEqual(w.options["U-03"], SEMANTIC_OPTIONS["U-03"]["default"])
 
     def test_SAJU05_barra_de_estado_basado_en_iec_60848_y_aviso_de_ajuste_no_habitual(self):
-        """REQ-NOR-02, REQ-SEM-09: la barra de estado dice «Basado en IEC 60848» (sin «conformidad» ni
-        «provisional»); el aviso de un ajuste no habitual va en palabras normales y sin códigos."""
+        """REQ-NOR-02, REQ-SEM-09 (Decisión 2): la barra de estado muestra la pastilla de estado real
+        («Sin errores» o «N errores», sin «provisional»); el aviso de un ajuste no habitual va sin códigos."""
         w = self.w
-        self.assertEqual(w.l_aviso.text(), "Basado en IEC 60848")
+        self.assertEqual(w.l_aviso.text(), "Sin errores")
         w.cargar_ejemplo("bloqueo-u03")
         try:
             w._opciones({**w.options, "U-03": "recorrido"})
@@ -125,14 +125,13 @@ class AjustesYAvisos(BaseQt):
             w._opciones({})
         self.assertEqual(w.l_lect.text(), "")
         for texto in (w.l_aviso.text(), w.l_aviso.toolTip()):
-            self.assertNotRegex(texto.lower(), "conform|provisional")
+            self.assertNotRegex(texto.lower(), "provisional")
 
     # -- 4: avisos sin códigos ---------------------------------------------------------------------------------
     def test_SAJU06_los_avisos_no_llevan_codigos_internos_ni_rojo_agresivo(self):
-        """REQ-EDT-09: la lista de diagnósticos dice «t1: la receptividad está vacía» (sin D-…, U-… ni H-…), con
-        texto de color normal y un icono ámbar; los rechazos y el resumen tampoco muestran códigos, que siguen en
-        el objeto diagnóstico."""
-        from escritorio.diagrama import COL
+        """REQ-EDT-09: la lista de diagnósticos muestra «Transición t1» y «La receptividad está vacía» (sin D-…, U-… ni H-…),
+        con texto de color normal; los rechazos y el resumen tampoco muestran códigos, que siguen en el objeto diagnóstico."""
+        from escritorio.diagrama import COL, ROL_DIAG_DETALLE, ROL_DIAG_GRAVEDAD, ROL_DIAG_TITULO
         w, e = self.vacio()
         w.show()
         s = e.poner_etapa(QPointF(260, 60), inicial=True)
@@ -142,13 +141,14 @@ class AjustesYAvisos(BaseQt):
         diag = next(x for x in e.diagnosticos() if x["code"] == "D-EXP-PENDIENTE")
         self.assertEqual(diag["message"], "la receptividad está vacía")
         textos = [w.lista_diag.item(i).text() for i in range(w.lista_diag.count())]
-        self.assertIn(f"{e.nombre(t)}: la receptividad está vacía", textos)
+        self.assertIn(f"Transición {e.nombre(t)}\nLa receptividad está vacía", textos)
         for i in range(w.lista_diag.count()):
             item = w.lista_diag.item(i)
             self.assertIsNone(CODIGO.search(item.text()), item.text())
             self.assertEqual(item.foreground().color().name(), COL["text"])
-        icono = w.diagrama.indicador_diagnosticos.pixmap().toImage()
-        self.assertEqual(icono.pixelColor(12, 31).name(), COL["aviso"])
+            self.assertTrue(item.data(ROL_DIAG_TITULO))
+            self.assertTrue(item.data(ROL_DIAG_DETALLE))
+            self.assertIn(item.data(ROL_DIAG_GRAVEDAD), ("error", "aviso"))
         self.assertIsNone(CODIGO.search(" ".join(e.resumen(e.diagnosticos()))))
         e.rechazar("D-REF: no existe la etapa (U-03) [jerarquia.macro-inicial]")
         self.assertEqual(e.mensaje, "no existe la etapa")
@@ -180,17 +180,22 @@ class AjustesYAvisos(BaseQt):
             self.app.processEvents()
             w._mostrar_pagina("planos")
             p = w.panel_planos
-            estilo = p.b_hoja.styleSheet()
+            self.assertTrue(p.b_hoja.isHidden())
+            estilo = p.vacio.b_crear_primera.styleSheet()
             self.assertIn(p.ACENTO_HOJA, estilo)
             self.assertIn("color:white", estilo)
+            self.assertTrue(p.scroll_hojas.isAncestorOf(p.b_hoja))
             self.assertTrue(p.t_hoja.isActive(), "parpadea al entrar")
             p.parpadeos_hoja = 1
             p._paso_parpadeo_hoja()
             self.assertFalse(p.t_hoja.isActive(), "son dos o tres parpadeos, no indefinidos")
-            self.assertIn(p.ACENTO_HOJA, p.b_hoja.styleSheet())
+            self.assertIn(p.ACENTO_HOJA, p.vacio.b_crear_primera.styleSheet())
             e.ed.add_plan_page(None, ajustes_lamina({}), "Hoja 1")
             p.mostrar()
+            self.assertEqual(p.vacio.b_crear_primera.styleSheet(), "")
             self.assertEqual(p.b_hoja.styleSheet(), "")
+            self.assertTrue(p.b_hoja.isVisible())
+            self.assertEqual(p.b_hoja.text(), "+ Añadir otra hoja")
             self.assertFalse(p.t_hoja.isActive())
             w._mostrar_pagina(False)
             w._mostrar_pagina("planos")
@@ -202,21 +207,48 @@ class AjustesYAvisos(BaseQt):
 
     # -- 7 y 8: submenú marcado y «Acerca de» ------------------------------------------------------------------
     def test_SAJU09_la_opcion_marcada_del_submenu_tipo_de_etapa_se_distingue(self):
-        """REQ-EDT-09: en «Tipo de etapa» el orden es Etapa, Etapa inicial, Encapsulante, Macroetapa y la fila marcada
-        se distingue con la marca, la negrita y un icono con fondo."""
+        """REQ-EDT-09: en «Tipo de etapa» van Etapa, Encapsulante, Macroetapa (excluyentes con ●), separador y la casilla «Inicial» (✓);
+        solo cambian las filas cuyo estado se alterna."""
+        from PySide6.QtCore import QRect
         w, e = self.vacio()
         s = e.poner_etapa(QPointF(260, 80))
         from escritorio.diagrama import posiciones
         menu = w.diagrama.menu_contextual(e.menu(QPointF(*posiciones(e.M)[s])))
         sub = next(a.menu() for a in menu.actions() if a.text() == "Tipo de etapa")
-        self.assertEqual([a.text() for a in sub.actions()], ["Etapa", "Etapa inicial", "Encapsulante", "Macroetapa"])
-        self.assertEqual([(a.text(), a.isChecked(), a.font().bold()) for a in sub.actions()],
-                         [("Etapa", True, True), ("Etapa inicial", False, False), ("Encapsulante", False, False),
-                          ("Macroetapa", False, False)])
-        normal = sub.actions()[2].icon().pixmap(48, 48).toImage()
-        marcado = sub.actions()[0].icon().pixmap(48, 48).toImage()
-        self.assertEqual(marcado.pixelColor(8, 8).name(), "#cfeee6")
-        self.assertNotEqual(normal.pixelColor(8, 8).name(), "#cfeee6")
+        self.assertEqual([a.text() for a in sub.actions()], ["Etapa", "Encapsulante", "Macroetapa", "", "Inicial"])
+        self.assertTrue(sub.actions()[3].isSeparator())
+        self.assertEqual([(a.text(), a.isCheckable(), a.isChecked(), a.font().bold()) for a in sub.actions() if not a.isSeparator()],
+                         [("Etapa", True, True, False), ("Encapsulante", True, False, False),
+                          ("Macroetapa", True, False, False), ("Inicial", True, False, False)])
+        grupo = sub.actions()[0].actionGroup()
+        self.assertIsNotNone(grupo)
+        self.assertTrue(grupo.isExclusive())
+        self.assertEqual(grupo.actions(), sub.actions()[:3])
+        self.assertIsNone(sub.actions()[4].actionGroup())
+        # La casilla «Inicial» usa ✓ y los tipos excluyentes usan ●: al alternar cada uno solo cambian sus filas
+        sub.ensurePolished()
+        sub.show()
+        self.app.processEvents()
+        inicial = sub.actions()[4]
+        sin_ini = sub.grab().toImage()
+        inicial.setChecked(True)
+        sub.repaint()
+        self.app.processEvents()
+        con_ini = sub.grab().toImage()
+        r_ini = sub.actionGeometry(inicial)
+        self.assertNotEqual(sin_ini.copy(r_ini), con_ini.copy(r_ini), "la casilla «Inicial» dibuja la marca ✓")
+        arriba = QRect(0, 0, sin_ini.width(), r_ini.top())
+        self.assertEqual(sin_ini.copy(arriba), con_ini.copy(arriba), "alternar «Inicial» no altera las demás filas")
+        etapa, macro = sub.actions()[0], sub.actions()[2]
+        macro.setChecked(True)
+        sub.repaint()
+        self.app.processEvents()
+        con_macro = sub.grab().toImage()
+        self.assertTrue(macro.isChecked() and not etapa.isChecked())
+        self.assertNotEqual(con_ini.copy(sub.actionGeometry(etapa)), con_macro.copy(sub.actionGeometry(etapa)))
+        self.assertNotEqual(con_ini.copy(sub.actionGeometry(macro)), con_macro.copy(sub.actionGeometry(macro)))
+        self.assertEqual(con_ini.copy(r_ini), con_macro.copy(r_ini), "cambiar de tipo con ● no altera la casilla «Inicial»")
+        sub.close()
 
     def test_SAJU10_acerca_de_se_abre_desde_el_menu_ayuda_con_version_licencia_y_enlaces(self):
         """REQ-NOR-02: «Ayuda > Acerca de GRAFCET Connect…» abre un diálogo con la versión (la de escritorio.VERSION),

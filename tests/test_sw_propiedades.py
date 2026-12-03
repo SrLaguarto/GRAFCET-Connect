@@ -47,24 +47,18 @@ class PropiedadesW(unittest.TestCase):
         for ancho, alto in ((1366, 768), (2000, 1250), (960, 1032)):
             with self.subTest(ancho=ancho):
                 c, p, v = self.contexto(ancho=ancho, alto=alto)
+                # (E8: sin la casilla «Mostrar etiqueta» no queda casilla en la ventana de la transición: el foco se prueba en la etiqueta)
                 for foco in (False, True):
-                    p.t_mostrar.setProperty("tecl", foco)
-                    p.t_mostrar.style().unpolish(p.t_mostrar)
-                    p.t_mostrar.style().polish(p.t_mostrar)
-                    p.t_mostrar.setFocus()
+                    p.t_etiqueta.setFocus() if foco else p.t_etiqueta.clearFocus()
                     HC._bombear(3)
                     self.assertEqual(regla_C6(v), [])
-                    op = QStyleOptionButton()
-                    p.t_mostrar.initStyleOption(op)
-                    indicador = p.t_mostrar.style().subElementRect(
-                        QStyle.SubElement.SE_CheckBoxIndicator, op, p.t_mostrar,
-                    )
-                    self.assertGreaterEqual(indicador.left(), 1)
-                    etiquetas = [x for x in p.t_mostrar.parentWidget().findChildren(QLabel)
-                                 if x.text() in ("Etiqueta", "Comentario")]
-                    self.assertEqual(len(etiquetas), 2)
-                    self.assertEqual(etiquetas[0].x(), etiquetas[1].x())
-                    self.assertGreater(p.t_mostrar.x(), p.t_etiqueta.geometry().right())
+                    # 2.0.1: «Etiqueta» vive inline en `cabecera` (`caja_etiqueta`) y «Comentario» en `pie` (`.comment-row`)
+                    et_cab = [x for x in v.caja_etiqueta.findChildren(QLabel) if x.text() == "Etiqueta"]
+                    et_pie = [x for x in v.pie.findChildren(QLabel) if x.text() == "Comentario"]
+                    self.assertEqual((len(et_cab), len(et_pie)), (1, 1))
+                    self.assertIs(p.t_etiqueta.parentWidget(), v.caja_etiqueta)
+                    self.assertIs(p.t_comentario.parentWidget(), v.pie)
+                    self.assertGreater(p.t_comentario.mapTo(v, QPoint()).y(), p.t_etiqueta.mapTo(v, QPoint()).y())
                 c.w._mostrar_panel("inferior", False)
 
     def test_SW2_clic_fuera_se_consume(self):
@@ -187,10 +181,13 @@ class PropiedadesW(unittest.TestCase):
             HC._bombear(6)
             self.assertEqual(regla_C6(v), [])
         c.w._mostrar_panel("inferior", False)
-        c.e.seleccionar([c.ids["transiciones"][0]])
-        c.w._abrir_opciones()
-        HC._bombear(6)
-        casilla = p.t_mostrar
+        # (E8: «Mostrar etiqueta» ya no existe y la ventana no deja otra casilla a la vista: se prueba que la regla detecta un indicador desplazado
+        # fuera con una casilla de la propia ventana)
+        from escritorio.interaccion_propiedades import CasillaPropiedades
+        casilla = CasillaPropiedades("Casilla de prueba", v.cuerpo)
+        casilla.move(estilo.E4, estilo.E4)
+        casilla.show()
+        HC._bombear(3)
         self.assertTrue(casilla.isVisible())
         antes = casilla.pos()
         casilla.move(-10, casilla.y())
