@@ -78,7 +78,7 @@
 
   var etapa = movimientoReducido ? 1 : 0;
   var marcha = 0;
-  var paro = 0;
+  var paro = 1;
   var modoAuto = !movimientoReducido;
   var temporizador = null;
   var pasoAuto = 0;
@@ -117,9 +117,9 @@
   }
 
   function evaluar() {
-    if (etapa === 0 && marcha === 1 && paro === 0) {
+    if (etapa === 0 && marcha === 1 && paro === 1) {
       etapa = 1;
-    } else if (etapa === 1 && paro === 1) {
+    } else if (etapa === 1 && paro === 0) {
       etapa = 0;
     }
     render();
@@ -142,26 +142,26 @@
     pasoAuto = 0;
     etapa = 0;
     marcha = 0;
-    paro = 0;
+    paro = 1;
     render();
 
     temporizador = setInterval(function () {
       pasoAuto = (pasoAuto + 1) % 4;
       if (pasoAuto === 1) {
         marcha = 1;
-        paro = 0;
+        paro = 1;
         evaluar();
       } else if (pasoAuto === 2) {
         marcha = 0;
-        paro = 0;
+        paro = 1;
         render();
       } else if (pasoAuto === 3) {
         marcha = 0;
-        paro = 1;
+        paro = 0;
         evaluar();
       } else {
         marcha = 0;
-        paro = 0;
+        paro = 1;
         render();
       }
     }, 1500);
@@ -184,7 +184,7 @@
       detenerAuto();
       etapa = 0;
       marcha = 0;
-      paro = 0;
+      paro = 1;
       render();
     });
   }

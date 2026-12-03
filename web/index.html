@@ -99,7 +99,7 @@
         <div>
           <span class="insignia">
             <span class="piloto" aria-hidden="true"></span>
-            Código abierto GPL-3.0 · Windows 10 y 11
+            Gratis, libre (GPL-3.0) y sin internet · Windows 10 y 11
           </span>
           <h1 id="titulo">Editor y simulador de diagramas <span>GRAFCET</span></h1>
           <p class="entradilla">
@@ -120,8 +120,8 @@
             </a>
           </div>
           <ul class="datos-rapidos">
-            <li>Funciona sin conexión a internet</li>
-            <li>23 ejemplos editables incluidos</li>
+            <li>Gratis, libre (GPL-3.0) y sin internet</li>
+            <li>Conexión directa y Modbus TCP</li>
             <li>Planos en PDF y SVG</li>
           </ul>
         </div>
@@ -148,7 +148,7 @@
             Es una aplicación pensada para aprender, enseñar y practicar automatización industrial. Guarda el dibujo, las hojas de planos y la configuración de entradas y salidas en un único archivo <code>.grafnet</code>.
           </p>
           <p>
-            Dibuja con la notación de la norma IEC 60848, pulsa <strong>Simular</strong> y comprueba al momento cómo evolucionan las etapas activas, las receptividades y las salidas. Prueba aquí un ejemplo «Marcha y paro»:
+            Dibuja con la notación de la norma IEC 60848, pulsa <strong>Simular</strong> y comprueba al momento cómo evolucionan las etapas activas, las receptividades y las salidas. Prueba aquí «Marcha y paro» (paro NC, en reposo a 1):
           </p>
 
           <div class="consola-demo" aria-label="Consola interactiva de demostración">
@@ -164,9 +164,9 @@
                     <span class="var-nombre"><span class="barra-papel papel-entrada" aria-hidden="true"></span>marcha</span>
                     <span class="var-estado"><span class="pastilla-bool">0</span></span>
                   </button>
-                  <button id="var-paro" class="fila-var" type="button" aria-pressed="false">
+                  <button id="var-paro" class="fila-var activa" type="button" aria-pressed="true">
                     <span class="var-nombre"><span class="barra-papel papel-entrada" aria-hidden="true"></span>paro</span>
-                    <span class="var-estado"><span class="pastilla-bool">0</span></span>
+                    <span class="var-estado"><span class="pastilla-bool">1</span></span>
                   </button>
                 </div>
               </div>
@@ -201,7 +201,7 @@
           <svg id="grafcet-demo" class="svg-grafcet" data-estado="e0" viewBox="0 0 380 310" role="img"
                aria-labelledby="titulo-svg-grafcet desc-svg-grafcet">
             <title id="titulo-svg-grafcet">Diagrama GRAFCET de marcha y paro</title>
-            <desc id="desc-svg-grafcet">Etapa inicial 0 con doble cuadro, transición t1 con receptividad marcha y paro negado, etapa 1 con acción motor a la derecha, transición t2 con receptividad paro y retorno hacia la etapa 0.</desc>
+            <desc id="desc-svg-grafcet">Etapa inicial 0 con doble cuadro, transición t1 con receptividad marcha y paro, etapa 1 con acción motor a la derecha, transición t2 con receptividad paro negado y retorno hacia la etapa 0.</desc>
 
             <!-- Retorno desde debajo de t2 hasta arriba de la etapa 0 -->
             <path class="gf-linea" d="M 135 262 L 135 284 L 54 284 L 54 22 L 135 22 L 135 38"/>
@@ -225,7 +225,6 @@
               <line class="gf-trans-barra" x1="126" y1="115" x2="144" y2="115"/>
               <text class="gf-trans-id" x="118" y="119">(t1)</text>
               <text class="gf-receptividad" x="152" y="120">marcha · paro</text>
-              <line class="gf-negacion" x1="218" y1="106" x2="249" y2="106"/>
             </g>
 
             <!-- Etapa 1 -->
@@ -246,6 +245,7 @@
               <line class="gf-trans-barra" x1="126" y1="227" x2="144" y2="227"/>
               <text class="gf-trans-id" x="118" y="231">(t2)</text>
               <text class="gf-receptividad" x="152" y="232">paro</text>
+              <line class="gf-negacion" x1="152" y1="218" x2="183" y2="218"/>
             </g>
           </svg>
         </div>
@@ -266,25 +266,27 @@
           <article class="tarjeta">
             <div class="tarjeta-icono" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M12 20h9"/>
-                <path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z"/>
+                <polygon points="6 3 20 12 6 21 6 3"/>
               </svg>
             </div>
-            <h3>Editor GRAFCET</h3>
+            <h3>Simulación en tiempo real</h3>
             <p>
-              Arrastra los 15 elementos de la barra de favoritos: etapas, transiciones, simultaneidades, acciones, macroetapas, encapsulantes y forzados. Programa condiciones por bloques o a mano y revisa avisos al instante.
+              Mira evolucionar tu GRAFCET al instante desde la situación inicial. Pulsa o enclava entradas, observa temporizadores y contadores en cápsula y sigue la traza en español.
             </p>
           </article>
 
           <article class="tarjeta">
             <div class="tarjeta-icono" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="6 3 20 12 6 21 6 3"/>
+                <path d="M12 22v-5"/>
+                <path d="M9 8V2"/>
+                <path d="M15 8V2"/>
+                <path d="M18 8v5a6 6 0 0 1-12 0V8Z"/>
               </svg>
             </div>
-            <h3>Simulación en tiempo real</h3>
+            <h3>Conexión con terceros</h3>
             <p>
-              Pulsa <code>F5</code> para simular desde la situación inicial. Activa entradas con un clic o enclávalas con <code>Ctrl+clic</code>, observa temporizadores en cápsula y sigue la traza completa en español.
+              Conecta por <strong>conexión directa</strong> con Factory I/O o por <strong>Modbus TCP</strong> con otros simuladores de procesos. Trae las señales de la escena o asígnalas a canales.
             </p>
           </article>
 
@@ -299,17 +301,15 @@
             </div>
             <h3>Planos con cajetín</h3>
             <p>
-              Organiza el diagrama completo, un parcial o un recinto en hojas de A5 a A0. Importa plantillas propias en <strong>DXF, PDF, SVG o JSON</strong> y exporta todas las hojas en PDF o SVG.
+              Usa las plantillas del programa (A5 a A0) o importa plantillas propias en <strong>SVG, DXF, PDF o JSON</strong>. Exporta todas las hojas en PDF o SVG.
             </p>
           </article>
         </div>
 
         <ul class="tira-detalles">
-          <li>Variables Booleanas, Enteras y Decimales</li>
-          <li>Pegado desde Excel en la tabla de variables</li>
-          <li>Atajos <code>Ctrl+Z</code>, <code>Supr</code> y <code>Ctrl+F</code></li>
+          <li>Norma IEC 60848 (no SFC): jerarquías, macroetapas y forzados</li>
+          <li>Variables booleanas, enteras y decimales</li>
           <li>23 ejemplos <code>.grafnet</code> editables</li>
-          <li>Copia de recuperación automática</li>
         </ul>
 
         <div class="capturas-caracteristicas">
@@ -351,9 +351,9 @@
                 <text x="52" y="59" fill="var(--tinta-2)" font-family="IBM Plex Mono, monospace" font-size="9.5">Driver: None (Ninguno)</text>
               </svg>
             </div>
-            <h3>Abre la escena y activa el servidor web</h3>
+            <h3>Abre la escena en Factory I/O</h3>
             <p>
-              Abre Factory I/O con una escena y pon su driver en <strong>«None» (Ninguno)</strong>, con el servidor web activado.
+              Abre Factory I/O con una escena y pon su driver en <strong>«None» (Ninguno)</strong>.
             </p>
             <div class="paso-requisito">
               Requisito: Factory I/O 2.5.2 o superior, Ultimate Edition, con su servidor web activado: el instalador de GRAFCET Connect lo activa automáticamente.
@@ -393,16 +393,13 @@
             </div>
             <div class="paso-ilustracion" aria-hidden="true">
               <svg viewBox="0 0 220 96" fill="none">
-                <rect x="18" y="18" width="32" height="32" fill="var(--sim-suave)" stroke="var(--sim-vivo)" stroke-width="2"/>
-                <text x="34" y="38" text-anchor="middle" fill="var(--bool-1-texto)" font-family="IBM Plex Sans, sans-serif" font-size="13" font-weight="700">1</text>
-                <line x1="50" y1="34" x2="72" y2="34" stroke="var(--sim-vivo)" stroke-width="2"/>
-                <rect x="72" y="18" width="62" height="32" fill="var(--sim-suave)" stroke="var(--sim-vivo)" stroke-width="2"/>
-                <text x="103" y="38" text-anchor="middle" fill="var(--bool-1-texto)" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="600">cinta</text>
-                <path d="M34 50v22M26 62h16" stroke="var(--tinta)" stroke-width="2" stroke-linecap="round"/>
-                <text x="48" y="66" fill="var(--tinta)" font-family="IBM Plex Sans, sans-serif" font-size="10.5">sensor_fin</text>
-                <circle cx="176" cy="34" r="14" fill="var(--sim-suave)" stroke="var(--sim)" stroke-width="1.8"/>
-                <circle cx="176" cy="34" r="5" fill="var(--sim-vivo)"/>
-                <text x="176" y="66" text-anchor="middle" fill="var(--tinta-2)" font-family="IBM Plex Mono, monospace" font-size="9.5">En línea</text>
+                <rect x="44" y="14" width="132" height="28" rx="6" fill="var(--superficie)" stroke="var(--borde-fuerte)" stroke-width="1.5"/>
+                <circle cx="64" cy="28" r="8" fill="var(--sim-vivo)"/>
+                <path d="M60 28l3 3 5-6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <text x="80" y="32" fill="var(--tinta)" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="600">E/S externas</text>
+                <rect x="20" y="54" width="180" height="26" rx="13" fill="var(--sim-suave)" stroke="var(--sim-borde)" stroke-width="1.2"/>
+                <circle cx="35" cy="67" r="3.5" fill="var(--sim-vivo)"/>
+                <text x="45" y="70.5" fill="var(--sim-vivo)" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="600">Conectado · localhost:7410</text>
               </svg>
             </div>
             <h3>Controla la escena en tu GRAFCET</h3>
@@ -414,6 +411,19 @@
             </div>
           </li>
         </ol>
+
+        <div class="capturas-caracteristicas">
+          <figure class="captura">
+            <img src="./img/captura_directa_traer.png" width="1600" height="900" loading="lazy"
+                 alt="Diálogo Traer E/S del simulador de fábricas en GRAFCET Connect con 33 señales leídas de la escena y adaptación automática de nombres.">
+            <figcaption>Paso 02 · «Traer E/S» lee las señales de la escena y crea las variables</figcaption>
+          </figure>
+          <figure class="captura">
+            <img src="./img/captura_directa_conectado.png" width="1600" height="900" loading="lazy"
+                 alt="Pestaña E/S externas de GRAFCET Connect en modo Conexión directa con 16 sensores y 17 actuadores unidos y el indicador Conectado.">
+            <figcaption>Paso 03 · Señales unidas y estado «Conectado» en E/S externas</figcaption>
+          </figure>
+        </div>
 
         <div class="conexion-inferior">
           <div class="nota-conexion">
@@ -450,7 +460,7 @@
             <span class="epigrafe">Instalador para Windows</span>
             <h2 id="titulo-descarga">Descarga GRAFCET Connect</h2>
             <p>
-              Abre cualquiera de los 23 ejemplos editables incluidos o crea un proyecto nuevo desde cero. Sin registro y sin necesidad de internet para trabajar.
+              Gratis, libre (GPL-3.0) y sin internet. Abre cualquiera de los 23 ejemplos editables incluidos o crea un proyecto nuevo desde cero.
             </p>
             <div class="enlaces">
               <a class="boton boton-primario"
@@ -542,6 +552,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261203" defer></script>
+  <script src="./app.js?v=20261203b" defer></script>
 </body>
 </html>
