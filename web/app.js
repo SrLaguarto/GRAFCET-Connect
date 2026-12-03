@@ -96,6 +96,8 @@
 
   function render() {
     svg.setAttribute("data-estado", etapa === 1 ? "e1" : "e0");
+    svg.setAttribute("data-marcha", marcha === 1 ? "1" : "0");
+    svg.setAttribute("data-paro", paro === 1 ? "1" : "0");
     actualizarPastilla(btnMarcha, marcha);
     actualizarPastilla(btnParo, paro);
     actualizarPastilla(filaMotor, etapa === 1 ? 1 : 0);

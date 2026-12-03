@@ -28,7 +28,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
         href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
-  <link rel="stylesheet" href="./estilos.css?v=20261203">
+  <link rel="stylesheet" href="./estilos.css?v=20261203c">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
@@ -198,18 +198,19 @@
             <strong>Marcha y paro (IEC 60848)</strong>
             <span>Etapa inicial 0 · Acción continua en etapa 1</span>
           </div>
-          <svg id="grafcet-demo" class="svg-grafcet" data-estado="e0" viewBox="0 0 380 310" role="img"
+          <svg id="grafcet-demo" class="svg-grafcet" data-estado="e0" data-marcha="0" data-paro="1" viewBox="0 0 380 310" role="img"
                aria-labelledby="titulo-svg-grafcet desc-svg-grafcet">
             <title id="titulo-svg-grafcet">Diagrama GRAFCET de marcha y paro</title>
             <desc id="desc-svg-grafcet">Etapa inicial 0 con doble cuadro, transición t1 con receptividad marcha y paro, etapa 1 con acción motor a la derecha, transición t2 con receptividad paro negado y retorno hacia la etapa 0.</desc>
 
             <!-- Retorno desde debajo de t2 hasta arriba de la etapa 0 -->
-            <path class="gf-linea" d="M 135 262 L 135 284 L 54 284 L 54 22 L 135 22 L 135 38"/>
+            <path class="gf-linea" d="M 135 227 L 135 284 L 54 284 L 54 22 L 135 22 L 135 38"/>
             <polygon class="gf-flecha" points="54,142 48,154 60,154"/>
 
             <!-- Enlaces verticales entre etapas y transiciones -->
-            <line id="enlace-t1" class="gf-linea" x1="135" y1="82" x2="135" y2="148"/>
-            <line id="enlace-t2" class="gf-linea" x1="135" y1="192" x2="135" y2="262"/>
+            <line id="enlace-t1" class="gf-linea" x1="135" y1="82" x2="135" y2="115"/>
+            <line id="enlace-t1-etapa1" class="gf-linea" x1="135" y1="115" x2="135" y2="148"/>
+            <line id="enlace-t2" class="gf-linea" x1="135" y1="192" x2="135" y2="227"/>
             <line id="enlace-motor" class="gf-linea" x1="157" y1="170" x2="188" y2="170"/>
 
             <!-- Etapa inicial 0 -->
@@ -224,7 +225,7 @@
             <g id="tr-1">
               <line class="gf-trans-barra" x1="126" y1="115" x2="144" y2="115"/>
               <text class="gf-trans-id" x="118" y="119">(t1)</text>
-              <text class="gf-receptividad" x="152" y="120">marcha · paro</text>
+              <text class="gf-receptividad" x="152" y="120"><tspan id="rec-t1-marcha" class="gf-var">marcha</tspan> · <tspan id="rec-t1-paro" class="gf-var">paro</tspan></text>
             </g>
 
             <!-- Etapa 1 -->
@@ -244,8 +245,8 @@
             <g id="tr-2">
               <line class="gf-trans-barra" x1="126" y1="227" x2="144" y2="227"/>
               <text class="gf-trans-id" x="118" y="231">(t2)</text>
-              <text class="gf-receptividad" x="152" y="232">paro</text>
-              <line class="gf-negacion" x1="152" y1="218" x2="183" y2="218"/>
+              <text class="gf-receptividad" x="152" y="232"><tspan id="rec-t2-paro" class="gf-var">paro</tspan></text>
+              <line id="rec-t2-paro-barra" class="gf-negacion" x1="152" y1="218" x2="183" y2="218"/>
             </g>
           </svg>
         </div>
@@ -393,13 +394,10 @@
             </div>
             <div class="paso-ilustracion" aria-hidden="true">
               <svg viewBox="0 0 220 96" fill="none">
-                <rect x="44" y="14" width="132" height="28" rx="6" fill="var(--superficie)" stroke="var(--borde-fuerte)" stroke-width="1.5"/>
-                <circle cx="64" cy="28" r="8" fill="var(--sim-vivo)"/>
-                <path d="M60 28l3 3 5-6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-                <text x="80" y="32" fill="var(--tinta)" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="600">E/S externas</text>
-                <rect x="20" y="54" width="180" height="26" rx="13" fill="var(--sim-suave)" stroke="var(--sim-borde)" stroke-width="1.2"/>
-                <circle cx="35" cy="67" r="3.5" fill="var(--sim-vivo)"/>
-                <text x="45" y="70.5" fill="var(--sim-vivo)" font-family="IBM Plex Mono, monospace" font-size="9.5" font-weight="600">Conectado · localhost:7410</text>
+                <rect x="44" y="34" width="132" height="28" rx="6" fill="var(--superficie)" stroke="var(--borde-fuerte)" stroke-width="1.5"/>
+                <circle cx="64" cy="48" r="8" fill="var(--sim-vivo)"/>
+                <path d="M60 48l3 3 5-6" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                <text x="80" y="52" fill="var(--tinta)" font-family="IBM Plex Sans, sans-serif" font-size="11" font-weight="600">E/S externas</text>
               </svg>
             </div>
             <h3>Controla la escena en tu GRAFCET</h3>
@@ -552,6 +550,6 @@
     </div>
   </footer>
 
-  <script src="./app.js?v=20261203b" defer></script>
+  <script src="./app.js?v=20261203c" defer></script>
 </body>
 </html>

@@ -785,6 +785,11 @@ button.fila-var:hover {
 .gf-negacion {
   stroke: var(--tinta);
   stroke-width: 1.4;
+  transition: stroke 0.2s ease;
+}
+
+.gf-var {
+  transition: fill 0.2s ease;
 }
 
 .gf-accion-caja {
@@ -837,6 +842,16 @@ button.fila-var:hover {
   stroke: var(--acento-enlace);
 }
 
+.svg-grafcet[data-marcha="1"] #rec-t1-marcha,
+.svg-grafcet[data-paro="1"] #rec-t1-paro,
+.svg-grafcet[data-paro="0"] #rec-t2-paro {
+  fill: var(--bool-1-texto);
+}
+
+.svg-grafcet[data-paro="0"] #rec-t2-paro-barra {
+  stroke: var(--bool-1-texto);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -847,6 +862,8 @@ button.fila-var:hover {
   .gf-etapa-num,
   .gf-token,
   .gf-trans-barra,
+  .gf-negacion,
+  .gf-var,
   .gf-accion-caja,
   .gf-accion-texto,
   .boton {
