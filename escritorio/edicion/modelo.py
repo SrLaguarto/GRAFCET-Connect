@@ -18,7 +18,7 @@ from ..geometria.receptividades import buscar_colocacion
 from ..anotaciones import importar_imagen, editar_texto
 from ..diagrama import H, SX, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones, vista_con_comentarios
 from .constantes import MARGEN_SUELTA, MAX_ETIQUETA_ETAPA, RECINTO_DX, RECINTO_PASO
-from .utilidades import quitar_comillas_vista
+from .utilidades import etiqueta_etapa_nueva, quitar_comillas_vista
 
 
 class _Modelo:
@@ -270,9 +270,60 @@ class _Modelo:
         """Las etapas y las macroetapas: lo que se enlaza con las transiciones como una etapa."""
         return {s["id"] for s in self.M["steps"]} | {x["id"] for x in self.M.get("macros", [])}
 
+    def _referencia_etapa_en(self, p: QPointF, parcial: str) -> list[str] | None:
+        """Etapas de referencia para numerar una etapa suelta en `p`: las del recinto/parcial si no es el raíz, o las
+        del GRAFCET conexo cuyo entorno contiene `p` en el raíz; None si cae en un sitio vacío."""
+        m = self.ed.model
+        if parcial != self.raiz:
+            return [s["id"] for s in m["steps"] if s["partialRef"] == parcial]
+        pasos_raiz = {s["id"] for s in m["steps"] if s["partialRef"] == parcial}
+        trans_raiz = [t for t in m["transitions"] if t["partialRef"] == parcial]
+        macros_raiz = {x["id"] for x in m["hierarchy"]["macros"] if x["partialRef"] == parcial}
+        nodos = pasos_raiz | {t["id"] for t in trans_raiz} | macros_raiz
+        if not nodos:
+            return None
+        vecinos: dict[str, set[str]] = {nid: set() for nid in nodos}
+        for t in trans_raiz:
+            tid = t["id"]
+            for ref in t["preRefs"] + t["postRefs"]:
+                if ref in nodos:
+                    vecinos[tid].add(ref)
+                    vecinos[ref].add(tid)
+        for d in m.get("draftLinks", []):
+            a, b = d["fromRef"], d["toRef"]
+            if a in nodos and b in nodos:
+                vecinos[a].add(b)
+                vecinos[b].add(a)
+        pos = posiciones(self.M)
+        vistos: set[str] = set()
+        candidatas: list[tuple[float, list[str]]] = []
+        x, y, margen = p.x(), p.y(), H + MARGEN_SUELTA
+        for inicio in nodos:
+            if inicio in vistos:
+                continue
+            comp, pila = [], [inicio]
+            vistos.add(inicio)
+            while pila:
+                actual = pila.pop()
+                comp.append(actual)
+                for vec in vecinos[actual]:
+                    if vec not in vistos:
+                        vistos.add(vec)
+                        pila.append(vec)
+            pts = [pos[i] for i in comp if i in pos]
+            if not pts:
+                continue
+            x0, x1 = min(pt[0] for pt in pts) - margen, max(pt[0] for pt in pts) + margen
+            y0, y1 = min(pt[1] for pt in pts) - margen, max(pt[1] for pt in pts) + margen
+            if x0 <= x <= x1 and y0 <= y <= y1:
+                candidatas.append(((x1 - x0) * (y1 - y0), [i for i in comp if i in pasos_raiz]))
+        return min(candidatas, key=lambda item: item[0])[1] if candidatas else None
+
     def poner_etapa(self, p: QPointF, inicial: bool = False, tipo: str = "ordinary") -> str:
         """Una etapa (o, con `tipo` «enclosing», una encapsulante) en el punto dado, en el parcial de su marco."""
-        sid = self.ed.add_step(self.parcial_en(p), self.ed.next_label("step"), inicial, tipo, at=self._modelo(p))
+        parcial = self.parcial_en(p)
+        etiqueta = etiqueta_etapa_nueva(self.ed.model, self._referencia_etapa_en(p, parcial))
+        sid = self.ed.add_step(parcial, etiqueta, inicial, tipo, at=self._modelo(p))
         self.sel = [sid]
         self.cambia()
         return sid

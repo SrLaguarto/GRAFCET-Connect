@@ -1173,7 +1173,10 @@ class GestorFlotantes(QObject):
             elif not self.arrastre.movida:
                 lugar.moveCenter(area.center())
             if lugar != v.geometry():
-                v.setGeometry(lugar)
+                if lugar.size() == v.size():
+                    self.arrastre.limitar(lugar.topLeft())
+                else:
+                    v.setGeometry(lugar)
             v.layout().activate()
             v.cuerpo.layout().activate()
             self._componer()

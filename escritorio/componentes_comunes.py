@@ -380,6 +380,11 @@ class PieDialogo(QFrame):
         """Añade un control auxiliar en el extremo izquierdo del pie (por ejemplo, «Probar conexión»)."""
         self._zona_izquierda.addWidget(widget)
 
+    def agregar_antes_aceptar(self, widget: QWidget) -> None:
+        """Añade un botón secundario inmediatamente antes del botón de aceptar."""
+        indice = self._fila.indexOf(self.boton_aceptar)
+        self._fila.insertWidget(indice, widget)
+
     def conectar(self, dialogo: QDialog) -> PieDialogo:
         """Conecta `aceptado` y `rechazado` a `dialogo.accept` y `dialogo.reject`."""
         self.aceptado.connect(dialogo.accept)

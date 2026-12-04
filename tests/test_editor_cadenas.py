@@ -1649,16 +1649,28 @@ class GrafcetParcialSuelto(BaseQt):
         e.pedir_texto = lambda titulo, etiqueta, actual: actual
         self.soltar_ficha("parcial", QPointF(500, 560))
         self.assertEqual(sorted(self.libres(e)), ["G1", "G2", "Lavado"])
-        # encima de un elemento o de otro marco: no crea nada y avisa
-        e.colocar("etapa", QPointF(1100, 600))
+        # encima de otro marco: no crea nada y avisa
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        for nombre, punto in (("encima de una etapa", QPointF(1130, 600)), ("encima de otro marco", QPointF(560, 320))):
-            e.mensaje = ""
-            self.assertFalse(e.sobrevolar("parcial", punto), nombre)
-            self.assertTrue(w.diagrama.prohibidos, f"{nombre}: la caja, en rojo")
-            self.soltar_ficha("parcial", punto)
-            self.assertEqual((self.estado(e), len(e.ed.undo_stack), e.mensaje, e.mensaje_info),
-                             (antes, n, MSG_SOLAPE_PARCIAL, True), nombre)
+        e.mensaje = ""
+        punto_marco = QPointF(560, 320)
+        self.assertFalse(e.sobrevolar("parcial", punto_marco), "encima de otro marco")
+        self.assertTrue(w.diagrama.prohibidos, "encima de otro marco: la caja, en rojo")
+        self.soltar_ficha("parcial", punto_marco)
+        self.assertEqual((self.estado(e), len(e.ed.undo_stack), e.mensaje, e.mensaje_info),
+                         (antes, n, MSG_SOLAPE_PARCIAL, True), "encima de otro marco")
+        # encima de una etapa suelta (E25): la encierra en el nuevo parcial
+        e.colocar("etapa", QPointF(1100, 600))
+        sid = e.sel[0]
+        punto_etapa = QPointF(1130, 600)
+        self.assertTrue(e.sobrevolar("parcial", punto_etapa), "encima de una etapa")
+        self.assertEqual(w.diagrama.prohibidos, [], "encima de una etapa: sin rojo")
+        self.assertIsNotNone(w.diagrama.destino, "encima de una etapa: marca el marco de destino")
+        n = len(e.ed.undo_stack)
+        self.soltar_ficha("parcial", punto_etapa)
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        self.assertIn("G3", self.libres(e))
+        self.assertEqual(e.parcial_de(e.ed.model["steps"][0]["id"]), self.libres(e)["G3"])
+        self.assertNotEqual(e.parcial_de(e.ed.model["steps"][0]["id"]), sid)
 
     def test_SEDI282_el_marco_vacio_se_selecciona_se_mueve_se_rellena_y_se_renombra(self):
         """REQ-EDT-02, REQ-JER-02, REQ-EDT-05: el marco vacío de un parcial suelto se agarra por su borde (dentro no hay nada que

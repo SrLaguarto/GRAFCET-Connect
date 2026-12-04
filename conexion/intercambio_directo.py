@@ -16,6 +16,7 @@ class TransporteDirecto(ClienteDirecto):
         self.ultimos = {}
         self.ultimo_envio = None
         self.senales = {}
+        self._catalogo_pendiente = False
 
     def preparar(self, adaptador, documento=None):
         if documento is None:
@@ -23,6 +24,7 @@ class TransporteDirecto(ClienteDirecto):
         self.config = adaptador.config
         catalogo = self.catalogo()
         self.senales = {s["id"]: s for s in catalogo}
+        self._catalogo_pendiente = False
         self.avisos.extend(reconciliar(adaptador.config, documento, catalogo))
         adaptador.entradas[:] = activas(adaptador.config, documento, "input")
         salidas = activas(adaptador.config, documento, "output")
@@ -30,6 +32,41 @@ class TransporteDirecto(ClienteDirecto):
             adaptador.salidas_control[:] = salidas
         else:
             adaptador.salidas[:] = salidas
+
+    @staticmethod
+    def _firma_senales(senales):
+        return tuple((s["id"], s["name"], s["type"], s["kind"]) for s in senales)
+
+    def actualizar_catalogo(self, adaptador, documento, catalogo):
+        """Reconcilia un catálogo recién leído en vivo y actualiza entradas, salidas y avisos."""
+        self._catalogo_pendiente = False
+        if self._firma_senales(catalogo) == self._firma_senales(self.senales.values()):
+            return False
+        previos = {u.variable: (u.id, u.nombre, u.motivo) for u in adaptador.config.uniones}
+        variables = {v["id"]: v for v in documento["variables"]}
+        self.senales = {s["id"]: s for s in catalogo}
+        avisos = reconciliar(adaptador.config, documento, catalogo)
+        for union in adaptador.config.uniones:
+            anterior_id, anterior_nombre, anterior_motivo = previos.get(union.variable, ("", "", ""))
+            if anterior_id and (anterior_id != union.id or (anterior_motivo and not union.motivo)):
+                self.ultimos.pop(anterior_id, None)
+                self.ultimo_envio = None
+            if anterior_motivo and not union.motivo:
+                nombre_var = variables.get(union.variable, {}).get("name", union.nombre)
+                prefijos = (f"«{anterior_nombre}»: {anterior_motivo}", f"«{nombre_var}»: {anterior_motivo}")
+                self.avisos[:] = [a for a in self.avisos if a not in prefijos]
+        for aviso in avisos:
+            if aviso not in self.avisos:
+                self.avisos.append(aviso)
+        adaptador.entradas[:] = activas(adaptador.config, documento, "input")
+        salidas = activas(adaptador.config, documento, "output")
+        if adaptador.sesion is None:
+            adaptador.salidas_control[:] = salidas
+        else:
+            adaptador.salidas[:] = salidas
+        if hasattr(adaptador, "sincronizar_lecturas"):
+            adaptador.sincronizar_lecturas(documento)
+        return True
 
     def permitida(self, union, papel):
         senal = self.senales.get(union.id)
@@ -39,9 +76,12 @@ class TransporteDirecto(ClienteDirecto):
     def perder(self, union):
         """Una señal unida ya no está en el simulador: su unión queda marcada y la conexión sigue con las demás."""
         self.senales.pop(union.id, None)
+        self._catalogo_pendiente = True
         if union.motivo != "señal no encontrada":
             union.motivo = "señal no encontrada"
-            self.avisos.append(f"«{union.nombre}»: {union.motivo}")
+            aviso = f"«{union.nombre}»: {union.motivo}"
+            if aviso not in self.avisos:
+                self.avisos.append(aviso)
 
     def leer(self, uniones):
         validas = [u for u in uniones if self.permitida(u, "input")]
@@ -88,6 +128,10 @@ class TransporteDirecto(ClienteDirecto):
         if not isinstance(datos, list):
             raise ErrorDirecto("Respuesta de escritura inválida")
         self.ultimo_envio = ahora
+        confirmados = {
+            d.get("id") for d in datos
+            if isinstance(d, dict) and not (d.get("error") or d.get("code", 200) >= 400)
+        }
         errores = {d.get("id"): d for d in datos if d.get("error") or d.get("code", 200) >= 400}
         for union in cambios:
             if union.id in errores:
@@ -97,7 +141,16 @@ class TransporteDirecto(ClienteDirecto):
                     self.perder(union)
                     continue
                 union.motivo = "HTTP 406: unión mal hecha; una entrada no puede usarse como salida"
-                self.avisos.append(f"«{union.nombre}»: {union.motivo}")
+                aviso = f"«{union.nombre}»: {union.motivo}"
+                if aviso not in self.avisos:
+                    self.avisos.append(aviso)
+            elif union.id not in confirmados:
+                self.perder(union)
             else:
                 self.ultimos[union.id] = valores[union.variable]
-        return {u.variable: valores[u.variable] for u in validas if u.id not in errores}
+        cambios_ids = {u.id for u in cambios}
+        return {
+            u.variable: valores[u.variable]
+            for u in validas
+            if u.id not in cambios_ids or u.id in confirmados
+        }

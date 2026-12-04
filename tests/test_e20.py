@@ -98,10 +98,10 @@ class Capsulas(BaseQt):
     @unittest.skipUnless(sys.platform == "win32", "la referencia gráfica del banco usa las fuentes de Windows")
     def test_gemma_etapa_recupera_la_imagen_anterior_a_e18b(self):
         referencia = (
-            RAIZ / "artifacts/v2_cierre/imagenes_1.2.0_3dic/fixtures/referencia/guia_gemma/etapa.png"
+            RAIZ / "artifacts/v2_cierre/imagenes_1.2.0_4dic/fixtures/referencia/guia_gemma/etapa.png"
         )
         if not referencia.is_file():
-            self.skipTest("falta la referencia gráfica del 3-dic")
+            self.skipTest("falta la referencia gráfica del 4-dic")
         with TemporaryDirectory() as directorio:
             tmp = Path(directorio)
             _capturas(Fuente("guia_gemma", ruta=GEMMA), tmp, ("etapa",), None, tmp)

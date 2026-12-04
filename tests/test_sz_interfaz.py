@@ -121,13 +121,18 @@ class InterfazZ(unittest.TestCase):
         self.assertGreater(d.x(), original.x())
         self.assertEqual(d.size(), original.size())
 
-        for ancho in (960, 683):
-            c.w.resize(ancho, c.w.height())
-            HC._bombear(5)
-            cliente = QRect(c.w.mapToGlobal(QPoint()), c.w.size())
-            self.assertTrue(cliente.contains(d.frameGeometry()), (cliente, d.frameGeometry()))
-            self.assertTrue(d.mask().isEmpty())
-            self.assertTrue(d.b_leer.isVisible() and d.b_traer.isVisible())
+        cliente = QRect(c.w.mapToGlobal(QPoint()), c.w.size())
+        self.assertGreater(d.frameGeometry().right(), cliente.right())
+        self.assertFalse(d.mask().isEmpty())
+        cabecera_global = QRect(d.cabecera.mapToGlobal(QPoint()), d.cabecera.size())
+        self.assertTrue(cliente.intersects(cabecera_global))
+
+        c.w.resize(683, c.w.height())
+        HC._bombear(5)
+        cliente = QRect(c.w.mapToGlobal(QPoint()), c.w.size())
+        self.assertTrue(cliente.contains(d.frameGeometry()), (cliente, d.frameGeometry()))
+        self.assertTrue(d.mask().isEmpty())
+        self.assertTrue(d.b_leer.isVisible() and d.b_traer.isVisible())
 
         d.arrastre.limitar(original.topLeft())
         c.w.resize(960, c.w.height())

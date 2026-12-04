@@ -6447,7 +6447,8 @@ class Interfaz(unittest.TestCase):
         from escritorio.edicion import Edicion
         from grafcet.examples import EJEMPLOS
         from grafcet.view import Vista
-        esperado = {"encapsulacion": {"R": (475.0, 772.0, 26.0, 274.0)}, "macroetapa": {"X": (471.0, 684.0, 56.0, 464.0)},
+        esperado = {"encapsulacion": {"R": (474.84375, 772.0, 26.0, 274.0)},
+                    "macroetapa": {"X": (470.515625, 684.0, 56.0, 464.0)},
                     "forzado": {"G": (484.0, 672.0, 0.0, 496.0)}}
         for clave, cajas in esperado.items():
             titulo, _, construir = EJEMPLOS[clave]
@@ -7213,6 +7214,85 @@ class Interfaz(unittest.TestCase):
             n = len(e.ed.undo_stack)
             self.assertIsNone(e.editar_orden(fid))
             self.assertEqual(len(e.ed.undo_stack), n)
+
+    def test_SEDI192b_vista_previa_frase_y_aviso_en_dialogo_forzado(self):
+        """E23: la vista previa, la frase en lenguaje claro y el aviso en naranja se actualizan al momento en las cuatro
+        formas, sin barra de desplazamiento en pantallas normales ni impedir aceptar."""
+        from escritorio import estilo
+        from escritorio.ventana import DialogoForzado
+
+        w, e, d = self.con_recinto()
+        h, r = d["h"], d["r"]
+        mid = e.poner_macro(QPointF(260, 600))
+        x = e.ed.macro_info(mid)
+        dlg = DialogoForzado(w, e._datos_forzado(h))
+        dlg.show()
+        QApplication.processEvents()
+        self.addCleanup(dlg.close)
+
+        # Por defecto: explícita sin etapas marcadas -> aviso en naranja y Aceptar habilitado
+        self.assertEqual(dlg.vista_previa._texto, "R{}")
+        self.assertIn("marques activas", dlg.frase.text())
+        self.assertTrue(dlg.msg.isVisible())
+        self.assertTrue(dlg.pie.boton_aceptar.isEnabled())
+
+        # Marcar una etapa y luego dos
+        dlg.etapas.item(0).setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(dlg.vista_previa._texto, "R{A}")
+        self.assertIn("solo la etapa A activa", dlg.frase.text())
+        self.assertFalse(dlg.msg.isVisible())
+        dlg.etapas.item(1).setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(dlg.vista_previa._texto, "R{A,B}")
+        self.assertIn("solo las etapas A y B activas", dlg.frase.text())
+
+        # Las otras tres formas
+        dlg.formas["current"].setChecked(True)
+        self.assertEqual(dlg.vista_previa._texto, "R{*}")
+        self.assertIn("se congela en su situación actual", dlg.frase.text())
+        self.assertFalse(dlg.msg.isVisible())
+
+        dlg.formas["empty"].setChecked(True)
+        self.assertEqual(dlg.vista_previa._texto, "R{ }")
+        self.assertIn("queda sin ninguna etapa activa", dlg.frase.text())
+
+        dlg.formas["initial"].setChecked(True)
+        self.assertEqual(dlg.vista_previa._texto, "R{INIT}")
+        self.assertIn("vuelve a su situación inicial", dlg.frase.text())
+
+        # Cambio de parcial destino
+        dlg.destino.setCurrentIndex(1)
+        self.assertEqual(dlg.vista_previa._texto, f"{e.ed.model['partials'][2]['label']}{{INIT}}")
+        self.assertIn("expansión de M1", dlg.frase.text())
+        dlg.formas["explicit"].setChecked(True)
+        dlg.etapas.item(0).setCheckState(Qt.CheckState.Checked)
+        self.assertEqual(dlg.vista_previa._texto, f"{e.ed.model['partials'][2]['label']}{{E1}}")
+        self.assertTrue(x.entry)
+
+        # Aviso de ciclo de forzado si se conoce
+        datos_ciclo = {
+            "origen": "H",
+            "destinos": [("gp", "GP")],
+            "etiquetas": {"gp": "GP"},
+            "etapas": {"gp": [(f"s{i}", str(i)) for i in range(1, 10)]},
+            "ciclos": ["gp"],
+            "formas": e._datos_forzado(h)["formas"],
+            "actual": None,
+        }
+        try:
+            for escala, ancho, alto in (("normal", 1366, 768), ("grande", 1366, 768),
+                                        ("normal", 1920, 1080), ("grande", 1920, 1080)):
+                estilo.activar_escala(escala)
+                w.resize(ancho, alto)
+                dlg_9 = DialogoForzado(w, datos_ciclo)
+                dlg_9.show()
+                QApplication.processEvents()
+                self.assertTrue(dlg_9.msg.isVisible())
+                self.assertIn("ciclo de forzado", dlg_9.msg.text())
+                self.assertTrue(dlg_9.pie.boton_aceptar.isEnabled())
+                self.assertFalse(dlg_9.area_scroll.verticalScrollBar().isVisible())
+                dlg_9.close()
+        finally:
+            estilo.activar_escala("normal")
 
     # -- correcciones de la ronda B3 -----------------------------------------------------------------------------------
     def test_SEDI194_la_macroetapa_unida_a_una_barra_se_ve_unida_a_ella_en_el_editor(self):

@@ -533,7 +533,11 @@ class _Gestos:
         if ficha == "accion" or ficha.startswith("accion:") or ficha == "forzado":
             x, y = self._modelo(p)
             iman = self._buscar_iman([], x, y, ACT_MIN)
-        malas = self._huella_ficha(ficha, p)
+        caja_destino = None
+        if ficha == "parcial":
+            _, _, caja_destino, malas = self._destino_parcial(p)
+        else:
+            malas = self._huella_ficha(ficha, p)
         aviso = MSG_SOLAPE_PARCIAL if ficha == "parcial" else MSG_SOLAPE
         if malas and self.mensaje != aviso:
             self.informar(aviso)
@@ -542,8 +546,11 @@ class _Gestos:
             self.mensaje = ""
             self.cambiado.emit()
         if hasattr(self.diagrama, "marcar_destino"):  # lo que tiene parcial se recuadra en el marco donde caería (no en el raíz)
-            cae = ficha in ("etapa", "encapsulante", "macroetapa", "transicion") and not malas
-            self.diagrama.marcar_destino(cajas_parciales(self.M).get(self.parcial_en(p)) if cae else None)
+            if ficha == "parcial":
+                self.diagrama.marcar_destino(caja_destino if not malas else None)
+            else:
+                cae = ficha in ("etapa", "encapsulante", "macroetapa", "transicion") and not malas
+                self.diagrama.marcar_destino(cajas_parciales(self.M).get(self.parcial_en(p)) if cae else None)
         self.diagrama.marcar_iman(iman["linea"] if iman else None)
         if hasattr(self.diagrama, "marcar_prohibido"):
             self.diagrama.marcar_prohibido(malas or None)

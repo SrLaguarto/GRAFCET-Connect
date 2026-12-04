@@ -263,14 +263,7 @@ class _Pintor:
         if not segs:
             return 0.0
         def medir() -> float:
-            font = QFont(FONT)
-            font.setPixelSize(size)
-            font.setBold(bold)
-            item = QGraphicsTextItem()
-            item.document().setDocumentMargin(0)
-            item.setFont(font)
-            item.setHtml(_html(segs, False))
-            return item.boundingRect().width()
+            return texto_nuevo(_html(segs, False), QColor(), _fuente(size, bold, False)).boundingRect().width()
         clave = (tuple((s["t"], bool(s.get("s"))) for s in segs), size, bold, _CLAVES_LETRA.get((size, bold, False)) or _letra(size, bold, False)[1])
         if Memoria.activa:  # (la ruta caliente: los marcos piden esto a cada movimiento del ratón)
             ancho = _ANCHOS.datos.get(clave)
@@ -291,13 +284,7 @@ class _Pintor:
         contenido = _html(segs, False)
 
         def medir() -> list[float]:
-            font = QFont(FONT)
-            font.setPixelSize(size)
-            font.setBold(bold)
-            item = QGraphicsTextItem()
-            item.document().setDocumentMargin(0)
-            item.setFont(font)
-            item.setHtml(contenido)
+            item = texto_nuevo(contenido, QColor(), _fuente(size, bold, False))
             item.boundingRect()  # compone el texto
             return _Pintor._limites(item, segs)
         return list(_LIMITES_TEXTO.obtener(("sin dibujar", contenido, size, bold, _letra(size, bold, False)[1], tuple(len(sg["t"]) for sg in segs)), medir))
@@ -333,6 +320,7 @@ def _letra(size: int, bold: bool = False, mono: bool = False) -> tuple[QFont, st
             font.setFixedPitch(True)
         font.setPixelSize(size)
         font.setBold(bold)
+        font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
         letra = _LETRAS[clave] = (font, font.key())
         _CLAVES_LETRA[clave] = letra[1]
     return letra
@@ -367,6 +355,7 @@ def _letra_comentario() -> QFont:
     font = QFont(FONT)
     font.setPixelSize(12)
     font.setItalic(True)
+    font.setHintingPreference(QFont.HintingPreference.PreferNoHinting)
     return font
 
 
@@ -375,6 +364,7 @@ def _item_comentario(texto: str, ancho: float = ANCHO_COMENTARIO) -> QGraphicsTe
     item = QGraphicsTextItem()
     item.setData(DATO_COMENTARIO, True)
     item.document().setDocumentMargin(0)
+    item.document().setUseDesignMetrics(True)
     item.setFont(_letra_comentario())
     item.setDefaultTextColor(QColor(COL["muted"]))
     item.setPlainText(f"“{texto}”")

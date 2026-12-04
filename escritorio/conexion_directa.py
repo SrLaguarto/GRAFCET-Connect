@@ -1,9 +1,9 @@
 """Selector de modo y lista de uniones de la vista de E/S."""
-from copy import deepcopy
+from copy import copy, deepcopy
 from dataclasses import dataclass
 
-from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, Signal
-from PySide6.QtWidgets import QDialog, QLabel, QHBoxLayout, QLineEdit, QListWidgetItem, QPushButton
+from PySide6.QtCore import QEvent, QObject, QSignalBlocker, Qt, QTimer, Signal
+from PySide6.QtWidgets import QDialog, QLabel, QHBoxLayout, QLineEdit, QListWidgetItem, QMainWindow, QPushButton
 from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
 
 from conexion.configuracion import Configuracion, Senal
@@ -11,7 +11,7 @@ from conexion.uniones import Union
 from grafcet.diagnostics import DiagnosticError
 from . import estilo
 from .campos_medidos import ComboMedido
-from .entradas_salidas import DialogoES, ListaDentroDeVentana
+from .entradas_salidas import ListaDentroDeVentana
 
 AYUDA_MODBUS = "Arrastra una variable a su canal o haz clic en la variable y luego en el canal."
 PAPELES_MODBUS = (
@@ -76,6 +76,7 @@ class PanelDirecto(QObject):
         self.editable = None
         self._borrados: list[_BorradoVariables] = []
         self.dialogo_traer = None
+        self.dialogo_arreglar = None
         self.dialogo_resumen = None
         self.firma_catalogo = None
         self.catalogo_leido = False
@@ -83,6 +84,17 @@ class PanelDirecto(QObject):
         self.reunidas_lectura = 0
         self.avisos_lectura = []
         self.dialogo_otra_escena = None
+        self.en_play = None
+        self.lectura_pendiente = None
+        self._nombres_recientes = {}
+        self._resumen_temporal = ""
+        self._avisos_importantes = []
+        self._ultimos_motivos = []
+        self._reloj_resumen = QTimer(self)
+        self._reloj_resumen.setSingleShot(True)
+        self._reloj_resumen.timeout.connect(self._expirar_resumen)
+        from .refresco_nombres_directo import RefrescoNombresDirecto
+        self.refresco_nombres = RefrescoNombresDirecto(self)
         from .traer_modelo import HistorialUniones
         self.historial = HistorialUniones()
         self.traer.connect(self.abrir_traer)
@@ -214,6 +226,7 @@ class PanelDirecto(QObject):
             self._uniones_pendientes = None
             self.resumen_escena.hide()
             self.b_quitar_sin_senal.hide()
+        self.refresco_nombres.sincronizar()
 
     def eventFilter(self, objeto, evento):
         if evento.type() == QEvent.Type.Resize and objeto is self.viewport:
@@ -229,6 +242,32 @@ class PanelDirecto(QObject):
             contenedor.setMaximumHeight(alto)
         else:
             contenedor.setMaximumHeight(16777215)
+
+    def reiniciar(self):
+        """Descarta el catálogo, las señales, los valores y los mapas en memoria del proyecto anterior."""
+        self.catalogo = []
+        self.catalogo_leido = False
+        self.firma_catalogo = None
+        self.cliente_catalogo = None
+        self.reunidas_lectura = 0
+        self.avisos_lectura = []
+        self._uniones_pendientes = None
+        self._nombres_recientes.clear()
+        self._resumen_temporal = ""
+        self._avisos_importantes = []
+        self._ultimos_motivos = []
+        self._reloj_resumen.stop()
+        self._valores_presentados.clear()
+        self._clave_variables = None
+        self._firma_dibujo = None
+        self.dibujo._limpiar_terminales()
+        self.dibujo.terminales.clear()
+        self.dibujo._clave_layout = None
+        self.dibujo._eleccion = None
+        self.resumen_escena.hide()
+        self.b_quitar_sin_senal.hide()
+        self.config_modbus = None
+        self.config_directa = Configuracion(host="localhost", puerto=7410, modo="directo")
 
     def cargar(self, doc, config):
         if self.edicion is not None:
@@ -250,8 +289,10 @@ class PanelDirecto(QObject):
                 tuple((u.variable, u.id, u.nombre, u.tipo, u.papel, u.motivo) for u in uniones))
 
     def actualizar(self, doc):
-        if self.edicion is not None:
-            self.historial.sincronizar(self.edicion.ed, self.panel.config)
+        if self.edicion is not None and self.historial.sincronizar(self.edicion.ed, self.panel.config):
+            resultado = self.cargar(doc, self.panel.config)
+            self.aplicar()
+            return resultado
         if self._firma(doc) == self._firma_dibujo:
             self.panel.doc = doc
             return []
@@ -271,7 +312,10 @@ class PanelDirecto(QObject):
             self.panel.estado.setText(str(exc))
             return
         if self.firma_catalogo is not None and self.panel.config.modo == "directo":
-            firma_u = tuple((u.variable, u.id, u.nombre, u.motivo) for u in self.panel.config.uniones)
+            firma_u = tuple(
+                (u.variable, u.id, u.nombre, u.tipo, u.papel, u.motivo)
+                for u in self.panel.config.uniones
+            )
             self._uniones_pendientes = firma_u
             self.firma_catalogo = (self.firma_catalogo[0], firma_u)
         self.panel.aplicar.emit(self.panel.config)
@@ -334,17 +378,52 @@ class PanelDirecto(QObject):
                 lista.addItem(item)
                 self.panel.indicadores_listas[variable["id"]] = item
 
+    def resolver_senal(self, senal_id):
+        """Busca una señal por id en el catálogo actual o por nombre/papel si su unión quedó con un id antiguo."""
+        senal = next((s for s in self.catalogo if s["id"] == senal_id), None)
+        if senal is not None:
+            return senal
+        union = next((u for u in self.panel.config.uniones if u.id == senal_id), None)
+        if union is None:
+            return None
+        candidatas = [
+            s for s in self.catalogo
+            if s["name"] == union.nombre and s["kind"].lower() == union.papel
+        ]
+        return candidatas[0] if len(candidatas) == 1 else None
+
+    def aviso_incompatibilidad(self, variable_id, senal_id):
+        variable = next((v for v in self.panel.variables if v["id"] == variable_id), None)
+        senal = self.resolver_senal(senal_id)
+        if variable is None:
+            return
+        if senal is None:
+            self.panel.estado.setText("La señal ya no está en el simulador; pulsa «Traer E/S» para actualizar.")
+            return
+        from .textos import nombre_tipo
+        from conexion.uniones import TIPOS
+        tipo_var = nombre_tipo(variable["type"]["kind"])
+        tipo_sig = nombre_tipo(TIPOS.get(senal["type"].lower(), senal["type"].lower()))
+        self.panel.estado.setText(
+            f"«{variable['name']}» ({tipo_var}) no es compatible con «{senal['name']}» ({tipo_sig})."
+        )
+
     def unir(self, variable_id, senal_id):
         variable = next((v for v in self.panel.variables if v["id"] == variable_id), None)
-        senal = next((s for s in self.catalogo if s["id"] == senal_id), None)
+        senal = self.resolver_senal(senal_id)
         if variable is None or senal is None:
+            if variable is not None:
+                self.aviso_incompatibilidad(variable_id, senal_id)
             return
-        union = Union(variable_id, senal_id, senal["name"], senal["type"], senal["kind"].lower())
+        actual_id = senal["id"]
+        union = Union(variable_id, actual_id, senal["name"], senal["type"], senal["kind"].lower())
         if not union.compatible(variable):
-            self.panel.estado.setText("La señal y la variable deben tener el mismo papel y tipo")
+            self.aviso_incompatibilidad(variable_id, actual_id)
             return
-        self.panel.config.uniones = [u for u in self.panel.config.uniones
-                                     if u.variable != variable_id and u.id != senal_id] + [union]
+        self.panel.config.uniones = [
+            u for u in self.panel.config.uniones
+            if u.variable != variable_id and u.id not in (senal_id, actual_id)
+        ] + [union]
         self.aplicar()
         self.dibujar()
 
@@ -379,6 +458,14 @@ class PanelDirecto(QObject):
         from .traer_dialogo import DialogoTraer
         self.dialogo_traer = DialogoTraer(self)
         self.dialogo_traer.open()
+
+    def abrir_arreglar(self):
+        if self.edicion is None:
+            self.panel.estado.setText("Abre un proyecto editable para arreglar las señales")
+            return
+        from .traer_dialogo import DialogoArreglar
+        self.dialogo_arreglar = DialogoArreglar(self)
+        self.dialogo_arreglar.open()
 
     def mostrar_valores(self, valores):
         from decimal import Decimal
@@ -518,18 +605,63 @@ class PanelDirecto(QObject):
         actuales.extend(deepcopy(s) for s in retiradas
                         if s.variable not in variables and (s.area, s.direccion) not in destinos)
 
-    def mostrar_resumen(self, texto):
-        cuadro = DialogoES(self.panel, titulo="Traer E/S", solo_cerrar=True)
-        resumen = QLabel(texto)
-        resumen.setTextFormat(Qt.TextFormat.PlainText)
-        resumen.setWordWrap(True)
-        cuadro.cuerpo.addWidget(resumen)
-        self.dialogo_resumen = cuadro
-        cuadro.open()
+    def _expirar_resumen(self):
+        self._resumen_temporal = ""
+        self.avisar_escena(self._ultimos_motivos)
+
+    def mostrar_resumen(self, texto, importantes=None, duracion_ms=8000):
+        self.dialogo_resumen = None
+        linea = " · ".join(p.strip() for p in texto.splitlines() if p.strip())
+        self._resumen_temporal = linea
+        self._avisos_importantes = list(importantes) if importantes else []
+        if linea:
+            self._reloj_resumen.start(max(50, int(duracion_ms)))
+        else:
+            self._reloj_resumen.stop()
+        ventana = self.panel.window()
+        if isinstance(ventana, QMainWindow) and linea:
+            ventana.statusBar().showMessage(linea, max(50, int(duracion_ms)))
+        self.avisar_escena(self._ultimos_motivos)
+
+    def aplicar_nombres_catalogo(self, nuevo_catalogo):
+        """Actualiza solo nombres de señales de mismo id (SCD22) y repinta si hubo cambios."""
+        from .refresco_nombres_directo import actualizar_nombres_catalogo
+        cambios = actualizar_nombres_catalogo(self.panel.config, self.catalogo, nuevo_catalogo)
+        if not cambios:
+            return False
+        if self.cliente_catalogo is not None:
+            self._nombres_recientes.update(cambios)
+        if self.firma_catalogo is not None:
+            firma_senales = tuple((s["id"], s["name"], s["type"], s["kind"]) for s in self.catalogo)
+            firma_uniones = tuple(
+                (u.variable, u.id, u.nombre, u.tipo, u.papel, u.motivo) for u in self.panel.config.uniones
+            )
+            if self._uniones_pendientes is not None:
+                self._uniones_pendientes = firma_uniones
+            self.firma_catalogo = (firma_senales, firma_uniones)
+        self.dibujar()
+        if self.panel.conectado and self.panel._ultimos_valores:
+            self.mostrar_valores(self.panel._ultimos_valores)
+        return True
+
+    def _aplicar_nombres_recientes(self, uniones_origen, senales_lista):
+        if not self._nombres_recientes:
+            return uniones_origen, senales_lista
+        uniones = [copy(u) for u in uniones_origen]
+        senales = [dict(s) for s in senales_lista]
+        for union in uniones:
+            dato = self._nombres_recientes.get(union.id)
+            if dato is not None and dato[:2] == (union.tipo.lower(), union.papel):
+                union.nombre = dato[2]
+        for senal in senales:
+            dato = self._nombres_recientes.get(senal["id"])
+            if dato is not None and dato[:2] == (senal["type"].lower(), senal["kind"].lower()):
+                senal["name"] = dato[2]
+        return uniones, senales
 
     def refrescar_catalogo(self, origen):
         from conexion.intercambio_directo import TransporteDirecto
-        if self.panel.config.modo != "directo":
+        if self.panel.doc is None or self.panel.config.modo != "directo":
             return
         if isinstance(origen, dict):
             cliente = origen["cliente"]
@@ -537,25 +669,31 @@ class PanelDirecto(QObject):
             uniones_origen = origen["uniones"]
             senales_lista = origen["senales"]
             avisos_origen = origen["avisos"]
+            mapa_pendiente = origen.get("mapa_pendiente", False)
         elif isinstance(origen, TransporteDirecto):
             cliente = origen
             modelo = origen.config.modelo
             uniones_origen = origen.config.uniones
             senales_lista = list(origen.senales.values())
             avisos_origen = list(origen.avisos)
+            mapa_pendiente = True
         else:
             return
+        if cliente is not self.cliente_catalogo:
+            self._nombres_recientes.clear()
+        else:
+            uniones_origen, senales_lista = self._aplicar_nombres_recientes(uniones_origen, senales_lista)
         anteriores = {u.variable: u.id for u in self.panel.config.uniones}
         mismo_modelo = modelo == self.panel.doc["id"]
         uniones = uniones_origen if mismo_modelo else self.panel.config.uniones
-        firma_u = tuple((u.variable, u.id, u.nombre, u.motivo) for u in uniones)
+        firma_u = tuple((u.variable, u.id, u.nombre, u.tipo, u.papel, u.motivo) for u in uniones)
         if self._uniones_pendientes is not None:
-            if firma_u == self._uniones_pendientes:
-                self._uniones_pendientes = None
-            else:
+            if mapa_pendiente and firma_u != self._uniones_pendientes:
                 uniones = self.panel.config.uniones
                 firma_u = self._uniones_pendientes
                 mismo_modelo = False
+            else:
+                self._uniones_pendientes = None
         firma = (tuple((s["id"], s["name"], s["type"], s["kind"]) for s in senales_lista), firma_u)
         lectura = cliente is not self.cliente_catalogo or self.firma_catalogo is None
         lectura = lectura or firma[0] != self.firma_catalogo[0]
@@ -576,15 +714,31 @@ class PanelDirecto(QObject):
 
     def avisar_escena(self, motivos):
         from .escena_modelo import de_otra_escena, resumen_lectura
+        self._ultimos_motivos = list(motivos)
         config = self.panel.config
         ausentes = de_otra_escena(config, self.catalogo) if self.catalogo_leido else []
         self.b_quitar_sin_senal.setVisible(bool(ausentes) and self.edicion is not None)
-        mostrar = self.catalogo_leido and bool(motivos or self.reunidas_lectura)
+        reunidas = [a for a in self.avisos_lectura if "vuelto a unir" in a.lower()]
+        importantes = list(dict.fromkeys([*self._avisos_importantes, *reunidas]))
+        detalles = list(dict.fromkeys([*importantes, *motivos]))
+        mostrar = bool(self._resumen_temporal) or bool(importantes) or (
+            self.catalogo_leido and bool(motivos or self.reunidas_lectura)
+        )
         self.resumen_escena.setVisible(mostrar)
-        if mostrar:
-            reunidas = [a for a in self.avisos_lectura if "se ha vuelto a unir" in a]
+        if not mostrar:
+            return
+        if self._resumen_temporal:
+            texto = self._resumen_temporal
+        elif self.catalogo_leido:
             texto = resumen_lectura(config, self.catalogo, self.reunidas_lectura)
-            self.resumen_escena.fijar(texto, reunidas + motivos)
+            if importantes and not self.reunidas_lectura:
+                texto = " · ".join([texto, *importantes])
+        else:
+            texto = " · ".join(importantes)
+        self.resumen_escena.fijar(texto, detalles)
+        if any("ya está unida" in a for a in importantes):
+            self.resumen_escena.detalle.show()
+            self.resumen_escena._actualizar()
 
     @staticmethod
     def preparar_limpieza(grupo):

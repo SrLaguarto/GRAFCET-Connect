@@ -107,12 +107,12 @@ class Intercambio(unittest.TestCase):
         m, servidor, config, c = self.preparar()
         servidor.senales = []
         c.iniciar(config, session(m.compile()))
-        esperar(c, lambda: c.estado == "conectado")
-        c.tick()
-        self.assertIn("no encontrada", c.mensaje)
+        esperar(c, lambda: c.estado == "error")
+        self.assertTrue(c.requiere_arreglar)
+        self.assertIn("Han cambiado señales en el simulador", c.mensaje)
         self.assertEqual(servidor.peticiones, [("GET", "/api/tags", None)])
-        self.assertEqual(c.adaptador.entradas, [])
-        self.assertEqual(c.adaptador.salidas, [])
+        self.assertEqual(config.uniones[0].motivo, "señal no encontrada")
+        self.assertEqual(config.uniones[1].motivo, "señal no encontrada")
 
     def test_SCD34_cambio_id_al_conectar(self):
         m, servidor, config, c = self.preparar()

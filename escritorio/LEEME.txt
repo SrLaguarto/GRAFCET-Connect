@@ -1,12 +1,25 @@
-GRAFCET Connect (versión portable 1.2.0)
+GRAFCET Connect (versión portable 1.2.1)
 ====================================================
 
 Abrir: doble clic en «GRAFCET Connect.exe». No necesita instalación ni conexión a la red. La carpeta entera es el
 programa: puede copiarse a otro sitio o a un USB, pero «GRAFCET Connect.exe» no funciona separado de ella.
 
-Instalador (alternativa): «GRAFCET-Connect-1.2.0-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
+Instalador (alternativa): «GRAFCET-Connect-1.2.1-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
 acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .grafnet si lo dejas marcado y se desinstala desde
 Configuración > Aplicaciones. Contiene la misma carpeta que la versión portable (P-IMP-103).
+
+Novedades 1.2.1
+- Si en el simulador de fábricas sustituyes o reconfiguras una pieza y alguna variable se queda sin señal, la conexión
+  se corta con un aviso claro y el botón «Arreglar», que propone la señal nueva de cada variable para volver a unirla
+  y conectar. «Traer E/S» empieza por ese mismo paso cuando hay señales que arreglar.
+- Los nombres que cambies en el simulador se actualizan solos en la pestaña E/S, sin pulsar «Traer E/S».
+- Al terminar «Traer E/S» ya no sale una ventana que haya que cerrar: el resumen aparece en una línea.
+- Nuevo proyecto y Abrir cierran la conexión y dejan la pestaña E/S limpia; vuelve a pulsar «Traer E/S».
+- Las ventanas de E/S y de configuración se pueden arrastrar hasta el borde como las de Propiedades, sin parpadeo.
+- Al estirar una etapa nueva desde la 10, sale la 11 (el siguiente número libre de ese GRAFCET).
+- Al soltar un recinto G encima de un GRAFCET, lo encierra entero.
+- La orden de forzado tiene vista previa, como el resto de acciones.
+- Los nombres dentro de las acciones ya no se recortan al final.
 
 Novedades 1.2.0
 - Haz clic en «Sin errores», «Avisos» o «Errores», abajo, para revisar el dibujo. Pulsa una fila para ir al elemento.

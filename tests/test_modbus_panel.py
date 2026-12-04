@@ -456,10 +456,10 @@ class PanelTests(unittest.TestCase):
             return b"\x02\x01\x01" if p[0] == 2 else p[:5]
         return responder
 
-    def test_SFIO27_la_conexion_sobrevive_a_play_pausa_edicion_reinicio_y_abrir(self):
-        """REQ-SIM-02, REQ-SIM-03: una vez conectado, ni Play, Pausa, editar, Reiniciar ni abrir otro ejemplo cierran
-        Modbus; Pausa conserva el TCP pero deja las salidas a cero, Play vincula una sesión nueva al mismo TCP y solo
-        Desconectar cierra."""
+    def test_SFIO27_la_conexion_sobrevive_a_play_pausa_edicion_y_reinicio_y_cierra_al_abrir(self):
+        """REQ-SIM-02, REQ-SIM-03: una vez conectado, ni Play, Pausa, editar ni Reiniciar cierran Modbus; Pausa conserva
+        el TCP pero deja las salidas a cero y Play vincula una sesión nueva al mismo TCP. Al abrir otro ejemplo o proyecto
+        con la conexión viva, se cierra limpiamente (poniendo a cero las salidas del modelo anterior)."""
         from PySide6.QtWidgets import QMessageBox
         from test_modbus import servidor
         app = QApplication.instance() or QApplication([])
@@ -512,22 +512,19 @@ class PanelTests(unittest.TestCase):
                 self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.modbus.estado), (False, "editar", "conectado"))
                 self.assertIsNone(w.modbus.adaptador.sesion)
                 self.assertIs(w.modbus.cliente._socket, socket)
-                # Abrir otro ejemplo: la conexión sigue; lo que escribía el modelo anterior pasa a cero y el mapa es el nuevo
+                # Abrir otro ejemplo: cierra la conexión limpiamente tras poner a cero lo que escribía el modelo anterior
                 w.a_ejecutar.setChecked(True)
                 esperar(lambda: not w.modbus.reiniciando and w.modbus.escritos.get("motor") is True)
                 with mock.patch("escritorio.ventana.QMessageBox.question") as pregunta:
                     pregunta.return_value = QMessageBox.StandardButton.Discard  # «otra» quedó sin guardar
                     w.cargar_ejemplo("temporizada")
                 self.assertEqual(pregunta.call_count, 1)
-                esperar(lambda: w.modbus.escritos == {"motor": False} and escrituras[-1] == (0, 0))
-                self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.modbus.estado), (False, "editar", "conectado"))
-                self.assertIs(w.modbus.cliente._socket, socket)
+                esperar(lambda: not w.modbus.activo and w.modbus.estado == "desconectado")
+                self.assertEqual(escrituras[-1], (0, 0))
+                self.assertEqual((w.a_ejecutar.isChecked(), w.modo, w.modbus.estado), (False, "editar", "desconectado"))
+                self.assertFalse(w.modbus.activo)
                 self.assertEqual(w.panel_es.doc["id"], w.v.doc["id"])
-                self.assertEqual(w.modbus.adaptador.entradas, [], "mapa vacío del ejemplo nuevo")
-                # Solo Desconectar cierra
-                w._desconectar_modbus()
-                esperar(lambda: not w.modbus.activo)
-                self.assertEqual(w.modbus.estado, "desconectado")
+                self.assertEqual(w.panel_es.config.senales, [], "mapa vacío del ejemplo nuevo")
             finally:
                 w.edicion.ed.dirty = False  # el cierre no pregunta
                 if w.edicion is not None:w.edicion.ed.dirty=False
@@ -638,10 +635,10 @@ class PanelTests(unittest.TestCase):
                 w.deleteLater()
                 app.processEvents()
 
-    def test_SFIO31_abrir_otro_proyecto_pone_a_cero_aunque_la_escritura_siguiera_en_vuelo(self):
-        """REQ-SIM-02, REQ-SIM-03 (P-IMP-60): Play y Pausa con una escritura de salidas en vuelo descartan su respuesta
-        (modbus.escritos sigue como lo dejó Conectar: el cero) pero la planta ya ha recibido el valor; al abrir otro proyecto se
-        ponen a cero las salidas del mapa anterior igualmente."""
+    def test_SFIO31_abrir_otro_proyecto_pone_a_cero_y_cierra_aunque_la_escritura_siguiera_en_vuelo(self):
+        """REQ-SIM-02, REQ-SIM-03: Play y Pausa con una escritura de salidas en vuelo descartan su respuesta (modbus.escritos
+        sigue como lo dejó Conectar: el cero) pero la planta ya ha recibido el valor; al abrir otro proyecto se ponen a
+        cero las salidas del mapa anterior igualmente y se cierra la conexión limpiamente."""
         import threading
         from PySide6.QtWidgets import QMessageBox
         from test_modbus import servidor
@@ -674,9 +671,10 @@ class PanelTests(unittest.TestCase):
                 with mock.patch("escritorio.ventana.QMessageBox.question") as pregunta:
                     pregunta.return_value = QMessageBox.StandardButton.Discard
                     w.cargar_ejemplo("temporizada")
-                puerta.set()  # la planta responde; la petición de cero va detrás
-                esperar(lambda: w.modbus.escritos == {"motor": False} and escrituras[-1] == (0, 0))
-                self.assertTrue(w.modbus.activo)
+                puerta.set()  # la planta responde; la petición de cero va detrás antes de cerrar el TCP
+                esperar(lambda: not w.modbus.activo and w.modbus.estado == "desconectado")
+                self.assertEqual(escrituras[-1], (0, 0))
+                self.assertFalse(w.modbus.activo)
             finally:
                 puerta.set()
                 w.edicion.ed.dirty = False
@@ -1750,11 +1748,10 @@ class PanelTests(unittest.TestCase):
             finally:
                 self._cerrar(app, w)
 
-    def test_SFIO63_abrir_otro_proyecto_con_la_conexion_viva_pone_a_cero_tambien_las_salidas_del_mapa_nuevo(self):
-        """REQ-SIM-02, REQ-SIM-03 (P-IMP-60): al abrir otro proyecto con la conexión viva se pone a cero lo del mapa anterior y
-        también las salidas asignadas del mapa del proyecto nuevo (la planta podía tenerlas a 1 por su cuenta). Cada canal
-        recibe un solo cero aunque lo compartan los dos mapas, y dos variables del mismo ID (una booleana y otra de registro)
-        no se estorban; el panel enseña lo del mapa nuevo y la conexión no se cierra."""
+    def test_SFIO63_abrir_otro_proyecto_con_la_conexion_viva_cierra_y_pone_a_cero_solo_el_mapa_anterior(self):
+        """REQ-SIM-02, REQ-SIM-03: al abrir otro proyecto con la conexión viva se ponen a cero las salidas del mapa anterior
+        y se cierra la conexión limpiamente (sin tocar las salidas del proyecto nuevo ni conservar el TCP); el panel
+        enseña la configuración del proyecto nuevo en estado desconectado."""
         from collections import Counter
         from conexion.configuracion import ARCHIVO
         from escritorio.edicion import Edicion
@@ -1776,24 +1773,21 @@ class PanelTests(unittest.TestCase):
             esperar = lambda c: self._esperar(app, w, c)  # noqa: E731
             try:
                 esperar(lambda: w.modbus.estado == "conectado" and w.modbus.escritos == {"motor": False, "bomba": False})
-                socket = w.modbus.cliente._socket
                 planta_antes = {**propio, **{(t, d): v for t, d, v in escrituras}}
                 self.assertEqual((planta_antes[("coil", 5)], planta_antes[("holding", 3)]), (1, 150), "aún sin tocar")
                 n = len(escrituras)
                 self.assertTrue(w.abrir_ruta(fixture_grafnet(ruta / "manifest.json")))
-                esperar(lambda: w.modbus.escritos == {"luz": False, "motor": 0, "otra": False})
+                esperar(lambda: not w.modbus.activo and w.modbus.estado == "desconectado")
                 fin = time.monotonic() + .15
                 esperar(lambda: time.monotonic() >= fin)
                 nuevas = escrituras[n:]
                 self.assertEqual(Counter((t, d) for t, d, _ in nuevas),
-                                 Counter({("coil", 0): 1, ("coil", 2): 1, ("coil", 5): 1, ("holding", 3): 1}),
-                                 f"un cero por canal de los dos mapas: {nuevas}")
+                                 Counter({("coil", 0): 1, ("coil", 2): 1}),
+                                 f"un cero por canal solo del mapa anterior: {nuevas}")
                 self.assertEqual({v for _, _, v in nuevas}, {0})
-                self.assertEqual((w.modbus.estado, w.modo, w.a_ejecutar.isChecked()), ("conectado", "editar", False))
-                self.assertIs(w.modbus.cliente._socket, socket, "la conexión sigue")
+                self.assertEqual((w.modbus.estado, w.modo, w.a_ejecutar.isChecked()), ("desconectado", "editar", False))
+                self.assertFalse(w.modbus.activo)
                 self.assertEqual(sorted(s.variable for s in w.panel_es.config.senales), ["luz", "motor", "otra", "sensor"])
-                w._desconectar_modbus()
-                esperar(lambda: not w.modbus.activo)
             finally:
                 self._cerrar(app, w)
 

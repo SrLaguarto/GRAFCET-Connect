@@ -44,31 +44,29 @@ class SenalBorradaDirecta(unittest.TestCase):
         return m, servidor, config, c
 
     def test_SF119_01_entrada_borrada_marca_la_union_y_sigue_conectado(self):
-        """REQ-CON-01: borrar en el simulador una entrada unida no tira la conexión: la unión queda «señal no encontrada»."""
+        """E28: al desaparecer una entrada unida en vivo y no resolverse por nombre exacto, corta limpio (salidas a cero)."""
         m, servidor, config, c = self.preparar()
         c.iniciar(config, session(m.compile()))
         esperar(c, lambda: c.estado == "conectado")
+        esperar(c, lambda: servidor.senales[2]["value"] is True, True)
         servidor.senales = [s for s in servidor.senales if s["id"] != "otra"]
-        esperar(c, lambda: config.uniones[1].motivo == "señal no encontrada")
-        for _ in range(20):
-            c.tick(True)
-            time.sleep(0.002)
-        self.assertEqual(c.estado, "conectado", c.mensaje)
-        self.assertEqual(c.cliente.avisos.count("«Otro»: señal no encontrada"), 1)
+        esperar(c, lambda: c.estado == "error", True)
+        self.assertTrue(c.requiere_arreglar)
+        self.assertEqual(config.uniones[1].motivo, "señal no encontrada")
         self.assertFalse(config.uniones[0].motivo)
-        self.assertIn("señal no encontrada", c.mensaje)
-        esperar(c, lambda: c.escritos.get("motor") is True, True)
+        self.assertIn("Han cambiado señales en el simulador", c.mensaje)
+        self.assertFalse(servidor.senales[1]["value"])
 
     def test_SF119_02_salida_borrada_marca_la_union_y_sigue_conectado(self):
-        """REQ-CON-01: lo mismo al escribir una salida cuyo id ya no existe (404)."""
+        """E28: lo mismo al escribir una salida cuyo id ya no existe (404) y no se resuelve por nombre exacto."""
         m, servidor, config, c = self.preparar()
         c.iniciar(config, session(m.compile()))
         esperar(c, lambda: c.estado == "conectado")
         servidor.senales = [s for s in servidor.senales if s["id"] != "salida"]
-        esperar(c, lambda: config.uniones[2].motivo == "señal no encontrada", True)
-        self.assertEqual(c.estado, "conectado")
-        self.assertEqual(c.cliente.avisos.count("«Motor»: señal no encontrada"), 1)
-        self.assertEqual(c.muestra.get("sensor"), True)
+        esperar(c, lambda: c.estado == "error", True)
+        self.assertTrue(c.requiere_arreglar)
+        self.assertEqual(config.uniones[2].motivo, "señal no encontrada")
+        self.assertIn("Han cambiado señales en el simulador", c.mensaje)
 
     def test_SF119_03_id_ausente_de_la_respuesta_de_lectura(self):
         """REQ-CON-01: un id unido que falta en la respuesta (sin error) se trata igual."""

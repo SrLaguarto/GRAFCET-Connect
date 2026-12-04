@@ -115,6 +115,21 @@ class LecturasDirectas:
         self.redondeos = {}
         self.avisos_entrada = {}
 
+    def sincronizar_lecturas(self, documento=None):
+        """Actualiza los descriptores de entrada tras releer el catálogo sin perder valores válidos."""
+        if documento is not None:
+            self.documento = documento
+        unidas = {u.variable for u in self.config.uniones if u.papel == "input" and not u.motivo}
+        nuevas = {v["id"]: Entrada.de_variable(v) for v in self.documento["variables"] if v["id"] in unidas}
+        for vid in list(self._ultimas):
+            previa = self._entradas.get(vid)
+            actual = nuevas.get(vid)
+            if actual is None or previa is None or (actual.tipo, actual.limites) != (previa.tipo, previa.limites):
+                self._ultimas.pop(vid, None)
+                self.avisos_entrada.pop(vid, None)
+                self.redondeos.pop(vid, None)
+        self._entradas = nuevas
+
     def conservar_lecturas(self, anterior):
         if not isinstance(anterior, LecturasDirectas) or anterior.documento["id"] != self.documento["id"]:
             return

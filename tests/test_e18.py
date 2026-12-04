@@ -238,7 +238,7 @@ class E18(BaseQt):
 
     def test_P12_trazos_y_etapa_ganan_a_receptividad_larga(self):
         _, e = self.vacio()
-        a, _ = e.ed.add_transition("g", "true AND true AND true AND true AND true", at=(100, 180))
+        a, _ = e.ed.add_transition("g", "true AND true AND true AND true AND true AND true", at=(100, 180))
         b, _ = e.ed.add_transition("g", "false", at=(190, 180))
         s = e.ed.add_step("g", "1", True, at=(270, 200))
         e.cambia()

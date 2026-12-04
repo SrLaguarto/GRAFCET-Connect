@@ -23,6 +23,11 @@ def resumen_lectura(config, catalogo, reunidas=0):
     if ausentes:
         mensaje = "1 unión no está en esta escena" if ausentes == 1 else f"{ausentes} uniones no están en esta escena"
         partes.append(mensaje)
+    presentes = {s["id"] for s in catalogo}
+    incompatibles = sum(1 for u in config.uniones if u.motivo and u.id in presentes)
+    if incompatibles:
+        mensaje = "1 unión incompatible" if incompatibles == 1 else f"{incompatibles} uniones incompatibles"
+        partes.append(mensaje)
     return " · ".join(partes)
 
 

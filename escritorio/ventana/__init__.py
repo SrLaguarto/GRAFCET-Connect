@@ -177,6 +177,8 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
             app._foco_teclado = _FocoTeclado(app)
             app.installEventFilter(app._foco_teclado)
         self.panel_es = PanelES()
+        self.panel_es.directa.en_play = lambda: self.modo == "simular" or self.a_ejecutar.isChecked()
+        self.panel_es.directa.lectura_pendiente = lambda: self.refresco_conexion.catalogo_pendiente
         self._parametros_recordados = self._leer_parametros_recordados()
         self._conexion_recordada = tuple(self._parametros_recordados[k] for k in ("host", "puerto", "unidad"))
         self.panel_es.conexion_defecto = self._conexion_recordada
@@ -231,7 +233,11 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         fila=QHBoxLayout(self.aviso_traer);fila.setContentsMargins(12,estilo.E2,12,estilo.E2);fila.setSpacing(estilo.E2);fila.addWidget(QLabel('PLANOS · Selecciona el GRAFCET para la hoja'))
         self.b_confirmar_traer=QPushButton('Añadir selección a la hoja');self.b_confirmar_traer.setObjectName('confirmarSeleccionHoja');fila.addWidget(self.b_confirmar_traer);cancelar=QPushButton('Cancelar');fila.addWidget(cancelar);fila.addStretch(1)
         self.b_confirmar_traer.clicked.connect(self.confirmar_traer);cancelar.clicked.connect(self.cancelar_traer)
-        self.destino_traer=None;self.aviso_traer.hide();disposicion.addWidget(self.paginas_es,1);disposicion.addWidget(self.aviso_traer)
+        self.destino_traer=None;self.aviso_traer.hide()
+        from ..traer_dialogo import AvisoSenalesCambiadas
+        self.aviso_senales = AvisoSenalesCambiadas(self.panel_es.directa.abrir_arreglar, contenedor)
+        disposicion.addWidget(self.aviso_senales)
+        disposicion.addWidget(self.paginas_es,1);disposicion.addWidget(self.aviso_traer)
         self.setCentralWidget(contenedor)
         self.pestanas_vistas.currentChanged.connect(lambda i:self.mostrar_es() if i==2 else self._mostrar_pagina('planos' if i==1 else False))
         self.panel_es.volver.connect(lambda: self._mostrar_pagina(False))

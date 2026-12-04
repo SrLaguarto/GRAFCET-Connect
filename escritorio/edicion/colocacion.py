@@ -8,7 +8,7 @@ from ..geometria import acciones as geo_acciones, choques as geo_choques, marcos
 from ..geometria import equidistancia as geo_equidistancia, textos as geo_textos
 from ..geometria.base import Rect, esquina_parcial, rect_marco
 from ..geometria.choques import DESPLAZA_PASADAS, MARGEN_SOLAPE
-from ..diagrama import ACT_MIN, H, REJILLA, _Pintor, cajas_parciales, medida_comentario
+from ..diagrama import ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, medida_comentario, posiciones
 from .constantes import DY, MSG_EQUIDISTANCIA
 
 
@@ -146,8 +146,104 @@ class _Colocacion:
     def _hay_solape(self, a: dict[str, Any]) -> bool:
         return bool(self._malas_arrastre(a))
 
+    def _caja_parcial_prevista(self, grupo_nodos: set[str]) -> dict[str, float] | None:
+        """Rectángulo que tendría un parcial nuevo si contuviera `grupo_nodos`."""
+        m_prev = dict(self.M)
+        m_prev["partials"] = list(self.M.get("partials") or []) + [{"id": "__preview__", "kind": "partial"}]
+        for clave in ("steps", "transitions", "macros"):
+            m_prev[clave] = [
+                {**item, "partial": "__preview__"} if item["id"] in grupo_nodos else item
+                for item in self.M.get(clave, [])
+            ]
+        return cajas_parciales(m_prev).get("__preview__")
+
+    def _componente_raiz(self, semillas: set[str]) -> tuple[set[str], set[str]]:
+        """Nodos y barras conexos en el parcial raíz a partir de `semillas`."""
+        adyacentes: dict[str, set[str]] = {}
+        for t in self.ed.model["transitions"]:
+            tid = t["id"]
+            if self.parcial_de(tid) != self.raiz:
+                continue
+            for nid in t.get("preRefs", []) + t.get("postRefs", []):
+                if self.parcial_de(nid) == self.raiz:
+                    adyacentes.setdefault(tid, set()).add(nid)
+                    adyacentes.setdefault(nid, set()).add(tid)
+        for lnk in self.ed.model.get("draftLinks", []):
+            a, b = lnk.get("fromRef"), lnk.get("toRef")
+            if a and b and self.parcial_de(a) == self.raiz and self.parcial_de(b) == self.raiz:
+                adyacentes.setdefault(a, set()).add(b)
+                adyacentes.setdefault(b, set()).add(a)
+        for bar in self.M.get("bars", []):
+            extremos = [i for i in bar.get("arriba", []) + bar.get("abajo", []) if self.parcial_de(i) == self.raiz]
+            for a in extremos:
+                adyacentes.setdefault(a, set()).update(extremos)
+        visitados: set[str] = set(semillas)
+        pendientes = list(semillas)
+        while pendientes:
+            actual = pendientes.pop()
+            for vecino in adyacentes.get(actual, ()):
+                if vecino not in visitados:
+                    visitados.add(vecino)
+                    pendientes.append(vecino)
+        barras = {
+            b["id"]
+            for b in self.M.get("bars", [])
+            if any(i in visitados for i in b.get("arriba", []) + b.get("abajo", []))
+        }
+        return visitados, barras
+
+    def _destino_parcial(self, p: QPointF) -> tuple[set[str], set[str], dict[str, float] | None, list[QRectF]]:
+        """Evalúa soltar un parcial G en `p`: `(nodos, barras, caja_prevista, zonas_prohibidas)`."""
+        x, y = self._esquina_parcial(p)
+        caja_vacia = geo_choques.huella_ficha("parcial", x, y)
+        if geo_choques.solapa_marcos([caja_vacia], cajas_parciales(self.M), margen=MARGEN_SOLAPE):
+            return set(), set(), None, [QRectF(*caja_vacia)]
+        rect_cubierta = Rect(x + SX, y, VACIO_W, VACIO_H)
+        pos = posiciones(self.M)
+        barras_por_id = {b["id"]: b for b in self.M.get("bars", [])}
+        semillas: set[str] = set()
+        for eid, r, etapa in self._elementos_geometricos():
+            if not rect_cubierta.intersects(r):
+                continue
+            if eid in pos:
+                semillas.add(eid)
+            elif etapa and etapa in pos:
+                semillas.add(etapa)
+            elif eid in barras_por_id:
+                extremos = [i for i in barras_por_id[eid].get("arriba", []) + barras_por_id[eid].get("abajo", [])
+                            if i in pos]
+                if not extremos:
+                    return set(), set(), None, [QRectF(*caja_vacia)]
+                semillas.update(extremos)
+            else:
+                return set(), set(), None, [QRectF(*caja_vacia)]
+        if not semillas:
+            return set(), set(), None, self._solapa([QRectF(*caja_vacia)], set())
+        if any(self.parcial_de(nid) != self.raiz for nid in semillas):
+            return set(), set(), None, [QRectF(*caja_vacia)]
+        grupo_nodos, grupo_barras = self._componente_raiz(semillas)
+        caja_destino = self._caja_parcial_prevista(grupo_nodos)
+        if caja_destino is None:
+            return set(), set(), None, [QRectF(*caja_vacia)]
+        rect_dest = Rect(
+            caja_destino["x0"], caja_destino["y0"],
+            caja_destino["x1"] - caja_destino["x0"], caja_destino["y1"] - caja_destino["y0"] + 20,
+        )
+        if geo_choques.solapa_marcos([rect_dest], cajas_parciales(self.M), margen=MARGEN_SOLAPE):
+            return set(), set(), None, [QRectF(*rect_dest)]
+        qt_dest = QRectF(
+            caja_destino["x0"], caja_destino["y0"],
+            caja_destino["x1"] - caja_destino["x0"], caja_destino["y1"] - caja_destino["y0"],
+        )
+        malas_dest = self._solapa([qt_dest], grupo_nodos | grupo_barras)
+        if malas_dest:
+            return set(), set(), None, malas_dest
+        return grupo_nodos, grupo_barras, caja_destino, []
+
     def _huella_ficha(self, tipo: str, p: QPointF) -> list[QRectF]:
-        x, y = self._esquina_parcial(p) if tipo == "parcial" else self._modelo(p)
+        if tipo == "parcial":
+            return self._destino_parcial(p)[3]
+        x, y = self._modelo(p)
         caja = geo_choques.huella_ficha(tipo, x, y)
         if caja is None:
             return []
@@ -157,11 +253,7 @@ class _Colocacion:
         ):
             return []
         qt = QRectF(*caja)
-        malas = self._solapa([qt], set())
-        if not malas and tipo == "parcial":
-            if geo_choques.solapa_marcos([caja], cajas_parciales(self.M), margen=MARGEN_SOLAPE):
-                return [qt]
-        return malas
+        return self._solapa([qt], set())
 
     def _libre(self, zona: QRectF, parcial: str | None = None) -> bool:
         """Comprueba los elementos y los marcos ajenos al parcial indicado."""

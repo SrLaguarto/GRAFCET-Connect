@@ -7,7 +7,7 @@ from ..edicion import Edicion, aviso_valores_iniciales, quitar_valores_iniciales
 from ..mensajes import amable
 from pathlib import Path
 from typing import Any
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 from conexion.configuracion import Configuracion
 from grafcet.diagnostics import DiagnosticError
 from grafcet.examples import EJEMPLOS
@@ -77,19 +77,38 @@ class Archivos:
         if ruta:
             self.abrir_ruta(Path(ruta))
 
+    def _cerrar_conexion_proyecto(self) -> None:
+        """Al abrir otro proyecto o empezar uno nuevo, cierra limpiamente la conexión externa si estaba activa."""
+        with self.candado:
+            self.refresco_conexion.descartar_cliente(self.modbus.cliente)
+            activo = self.modbus.activo
+            if not activo:
+                self.modbus.estado = "desconectado"
+                self.modbus.mensaje = "Desconectado"
+        if activo:
+            self._desconectar_modbus()
+        else:
+            self.panel_es.mostrar_estado("desconectado", "Desconectado", reintentar=False)
+        QToolTip.hideText()
+        self.statusBar().clearMessage()
+
     def _cargar(self) -> None:
         """Carga la fuente (ejemplo, modelo o lo que se edita) y deja el programa en Pausa: parado y editable, y sin estado
-        (como tras Play y Pausa: ni etapas activas ni valores en las tablas; Play arranca la sesión). La conexión Modbus, si
-        la hay, no se cierra: se conserva el TCP y las salidas pasan a 0 (Pausa)."""
+        (como tras Play y Pausa: ni etapas activas ni valores en las tablas; Play arranca la sesión). Si se carga otro
+        proyecto o ejemplo, cierra antes la conexión externa si estaba activa."""
         self._generacion_encuadre = getattr(self, "_generacion_encuadre", 0) + 1
-        with self.candado:
-            self.modbus.pausar()
+        f = self.fuente
+        if f["tipo"] != "editor":
+            self._cerrar_conexion_proyecto()
+            self._proyecto_modbus = None
+        else:
+            with self.candado:
+                self.modbus.pausar()
         self._marcar_play(False)
         self._aviso_inestable_sesion = None
         self._avisos_ejecucion = []
         if self._errores_auto:
             self._marcar_errores(False, False)  # (lo marcó un Play fallido: otra fuente, otro aviso; lo que marcó el usuario se queda)
-        f = self.fuente
         try:
             if f["tipo"] == "ejemplo":
                 title, help_text, build = EJEMPLOS[f["clave"]]
@@ -118,6 +137,8 @@ class Archivos:
         self._poner_modo()
         self._sin_estado()  # la Vista nace con la sesión en la situación inicial: en Pausa no se enseña nada de ella
         self.refrescar()
+        QToolTip.hideText()
+        self.statusBar().clearMessage()
         if not self.modbus.activo:
             self.rt.stop()
 
@@ -161,8 +182,22 @@ class Archivos:
     def nuevo(self) -> None:
         if not self._salir_de_edicion():
             return
-        self._empezar_edicion(Edicion.nuevo())
-        self._cargar_config_modbus(self.edicion.ed.model)
+        self._cerrar_conexion_proyecto()
+        self._proyecto_modbus = None
+        self._marcar_play(False)
+        self._aviso_inestable_sesion = None
+        self._avisos_ejecucion = []
+        e = Edicion.nuevo()
+        self.fuente = {"tipo": "editor"}
+        self.v = None
+        self._limpiar_entradas()
+        self._empezar_edicion(e)
+        self._cargar_config_modbus(e.ed.model)
+        self._titulo_ventana()
+        QToolTip.hideText()
+        self.statusBar().clearMessage()
+        if not self.modbus.activo:
+            self.rt.stop()
 
     def _edicion_desde_fuente(self) -> Edicion:
         """Copia editable de lo que se está simulando (un ejemplo o un modelo abierto)."""

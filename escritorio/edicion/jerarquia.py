@@ -54,19 +54,54 @@ class _Jerarquia:
         self.cambiado.emit()
         return ids.macro
 
+    def _poner_parcial_con_contenido(
+        self, nombre: str, grupo_nodos: set[str], grupo_barras: set[str],
+    ) -> str | None:
+        """Crea el parcial `nombre` y mueve a él `grupo_nodos` y `grupo_barras` en una sola operación de deshacer."""
+        ids = sorted(grupo_nodos) + sorted(grupo_barras)
+        n, rehacer, sucio = len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
+        previo = (list(self.sel), self.accion, self.ver_accion)
+        pid = None
+        hecho = False
+        try:
+            with self.ed.group("colocar grafcet parcial"):
+                pid = self.ed.add_partial(nombre)
+                frag = self.copiar_fragmento(ids)
+                x0, y0 = self._esquina_fragmento(frag)
+                self.sel, self.accion = list(ids), None
+                hecho = self.borrar() and self.pegar_fragmento(frag, QPointF(x0 + SX, y0), pid)
+        except DiagnosticError:
+            hecho = False
+        if not hecho or pid is None:
+            while len(self.ed.undo_stack) > n:
+                self.ed.undo()
+            self.ed.redo_stack[:] = rehacer
+            self.ed.dirty = sucio
+            self.sel, self.accion, self.ver_accion = previo
+            self.reconstruir()
+            self.cambiado.emit()
+            return None
+        self.sel, self.accion = [pid], None
+        self.informar(f"Grafcet parcial {nombre} creado con el grafcet cubierto; una orden de "
+                      "forzado de otra etapa puede forzarlo («Forzado» en la paleta).")
+        self.cambiado.emit()
+        return pid
+
     def poner_parcial(self, p: QPointF) -> str | None:
-        """La ficha «Grafcet parcial» soltada en un hueco del dibujo (o «Nuevo grafcet parcial aquí» del botón derecho): un
-        grafcet parcial nuevo y vacío (`add_partial`, fuera de toda jerarquía), con el primer nombre libre G1, G2… y su marco vacío
-        centrado en el punto (su posición se guarda en la presentación, como la de un recinto vacío); se rellena soltando etapas
-        y transiciones dentro de él. Encima de un elemento o de otro marco no crea nada y avisa. Una sola operación de deshacer.
-        Devuelve el ID del parcial, o None."""
-        if self._huella_ficha("parcial", p):
+        """La ficha «Grafcet parcial» soltada en un hueco o encima de un grafcet suelto: si cubre elementos sueltos del
+        parcial raíz, crea el grafcet parcial nuevo (`add_partial`, primer nombre libre G1, G2…) y mete dentro ese grafcet
+        conexo; si cae en un hueco, crea el marco vacío centrado en el punto. Encima de otro marco (o si solaparía otro) no
+        crea nada y avisa. Una sola operación de deshacer. Devuelve el ID del parcial, o None."""
+        grupo_nodos, grupo_barras, _, malas = self._destino_parcial(p)
+        if malas:
             self.informar(MSG_SOLAPE_PARCIAL)
             self.cambiado.emit()
             return None
-        x, y = self._esquina_parcial(p)
         m = self.ed.model
         nombre = self._etiqueta_libre("G", {label_key(a["label"]) for a in m["hierarchy"]["macros"] + m["partials"]})
+        if grupo_nodos:
+            return self._poner_parcial_con_contenido(nombre, grupo_nodos, grupo_barras)
+        x, y = self._esquina_parcial(p)
         hecho: list[str] = []
 
         def hacer() -> None:

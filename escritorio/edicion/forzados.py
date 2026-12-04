@@ -76,6 +76,45 @@ class _Forzados:
             return vistos
         return [(q, self.nombre(q)) for q in todos if any(p != q and p not in alcanza(q) for p in todos)]
 
+    def _ciclos_forzado(
+        self,
+        sid: str | None,
+        destinos: list[tuple[str, str]],
+        orden: dict[str, Any] | None = None,
+    ) -> list[str]:
+        """Parciales destino que formarían un ciclo de forzado o jerarquía si la etapa `sid` los forzase."""
+        if not sid:
+            return []
+        m = self.ed.model
+        propio = self.parcial_de(sid)
+        de = {s["id"]: s["partialRef"] for s in m["steps"]}
+        fuerza: dict[str, set[str]] = {}
+        for f in m["forces"]:
+            if orden is not None and f["id"] == orden.get("id"):
+                continue
+            if f["sourceStepRef"] in de:
+                fuerza.setdefault(de[f["sourceStepRef"]], set()).add(f["targetPartialRef"])
+        for enc in m["hierarchy"]["enclosures"]:
+            if enc["ownerStepRef"] in de:
+                fuerza.setdefault(de[enc["ownerStepRef"]], set()).add(enc["partialRef"])
+        macros = {x["id"]: x.get("partialRef") for x in m["hierarchy"]["macros"]}
+        for exp in m["hierarchy"]["expansions"]:
+            mp = macros.get(exp["ownerMacroRef"])
+            if mp:
+                fuerza.setdefault(mp, set()).add(exp["partialRef"])
+
+        def alcanza(q: str) -> set[str]:
+            vistos: set[str] = set()
+            pila = [q]
+            while pila:
+                for r in fuerza.get(pila.pop(), ()):
+                    if r not in vistos:
+                        vistos.add(r)
+                        pila.append(r)
+            return vistos
+
+        return [pid for pid, _ in destinos if propio in alcanza(pid)]
+
     def _datos_forzado(self, sid: str | None, orden: dict[str, Any] | None = None,
                        borrador: dict[str, Any] | None = None) -> dict[str, Any]:
         """Lo que se le enseña al diálogo de la orden (con nombres; los ID solo para devolver la elección): la etapa de
@@ -83,14 +122,18 @@ class _Forzados:
         `orden` o los de lo ya elegido en la orden sin completar `borrador`; sin nada elegido, `actual` es None)."""
         m = self.ed.model
         destinos = self._destinos_forzado(sid)
+        ids_destino = {pid for pid, _ in destinos}
+        etiquetas = {p["id"]: p["label"] for p in m["partials"] if p["id"] in ids_destino}
         etapas = {pid: [(s["id"], self.nombres.get(s["id"], s["label"])) for s in m["steps"] if s["partialRef"] == pid]
                   for pid, _ in destinos}
+        ciclos = self._ciclos_forzado(sid, destinos, orden)
         actual = None
         if orden is not None:
             actual = {"destino": orden["targetPartialRef"], "forma": orden["targetKind"], "etapas": list(orden.get("targetSteps", []))}
         elif borrador is not None and any(borrador.get(k) for k in ("destino", "forma", "etapas")):
             actual = {"destino": borrador.get("destino"), "forma": borrador.get("forma"), "etapas": list(borrador.get("etapas", []))}
-        return {"origen": self._nom(sid) if sid else "a la que se una", "destinos": destinos, "etapas": etapas,
+        return {"origen": self._nom(sid) if sid else "a la que se una", "destinos": destinos,
+                "etiquetas": etiquetas, "etapas": etapas, "ciclos": ciclos,
                 "formas": list(FORMAS_FORZADO), "actual": actual}
 
     def forzar(self, sid: str) -> str | None:

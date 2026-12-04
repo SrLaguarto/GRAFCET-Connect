@@ -80,6 +80,7 @@ class ConexionES:
         self._proyecto_modbus = self._proyecto
         if cambio:
             self.panel_es.directa.modo_pendiente = None
+            self.panel_es.reiniciar()
         if not cambio and anterior.modelo == doc["id"]:
             config = anterior
             origen = "Configuración de este proyecto en memoria"
@@ -105,6 +106,8 @@ class ConexionES:
         self.panel_es.host.setToolTip(f"{origen}. Copia la dirección que muestra el software del servidor Modbus.")
         if fallo:
             self.panel_es.mostrar_estado("error", fallo, reintentar=False)
+        elif not self.modbus.activo:
+            self.panel_es.mostrar_estado("desconectado", "Desconectado", reintentar=False)
         if self.modbus.activo and self.modbus.estado != "cerrando" and cambio:
             self._cambiar_modelo_modbus(doc)
 
@@ -295,6 +298,11 @@ class ConexionES:
         self.a_dependencias.setEnabled(not planos) if hasattr(self,"a_dependencias") else None
         self._actualizar_portapapeles()
         self._seleccion_para_hoja(indice==0 and pendiente)
+        self.aviso_senales.actualizar(
+            self.panel_es._requiere_arreglar and indice != 1,
+            self.panel_es.estado._texto,
+            self.panel_es.b_arreglar.isEnabled(),
+        )
 
     def _sincronizar_planos(self) -> None:
         simula = self.modo == "simular"
@@ -416,8 +424,15 @@ class ConexionES:
         estilo.boton_icono(self.luz_es, tam=estilo.ICONO_MENU)
         etiqueta = "E/S" if getattr(self, "_muy_estrecho", False) else "E/S externas"
         self.luz_es.setText(f"{etiqueta}: error" if texto == "error" else etiqueta)
-        self.luz_es.setToolTip((mensaje + "\n" if mensaje else "") + f"E/S externas: {texto} · clic para abrir")
+        detalle = "" if texto == "desconectada" and mensaje == "Desconectado" else mensaje
+        self.luz_es.setToolTip((detalle + "\n" if detalle else "") + f"E/S externas: {texto} · clic para abrir")
         self.luz_es.setAccessibleName(f"E/S externas: {texto}")
         estilo.poner(self.luz_es, estadoLuz=texto)
+        if hasattr(self, "aviso_senales"):
+            self.aviso_senales.actualizar(
+                self.panel_es._requiere_arreglar and self.paginas_es.currentIndex() != 1,
+                mensaje,
+                self.panel_es.b_arreglar.isEnabled(),
+            )
         if hasattr(self, "_ubica_modo"):
             self._ubica_modo.ajustar()

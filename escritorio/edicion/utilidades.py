@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Iterable
 from grafcet.diagnostics import DiagnosticError
+from grafcet.ids import label_key
 from grafcet.values import format_value, parse_type, parse_value, zero
 from ..bloques import sin_comillas
 from .constantes import CODIGOS
@@ -59,3 +60,34 @@ def quitar_valores_iniciales(doc: dict[str, Any]) -> list[str]:
 def aviso_valores_iniciales(quitadas: list[str]) -> str:
     return (f"Valores iniciales quitados: {'; '.join(quitadas)}. En GRAFCET Connect todas las variables empiezan en 0; "
             "si la condición necesita un número, escríbelo en la receptividad (por ejemplo C = 3).")
+
+
+def _numero_etapa(etiqueta: str) -> int | None:
+    if etiqueta.isascii() and etiqueta.isdigit():
+        return int(etiqueta)
+    return None
+
+
+def etiqueta_etapa_nueva(modelo: dict[str, Any], referencia: str | Iterable[str] | None = None) -> str:
+    """Etiqueta libre para una etapa nueva: si alguna etapa de referencia tiene etiqueta numérica, el primer entero
+    libre mayor que la más alta de ellas; si no, el primer entero libre desde 0 (como `Editor.next_label`)."""
+    etapas = modelo.get("steps", [])
+    usadas = {label_key(s["label"]) for s in etapas if s.get("label")} | {s["id"] for s in etapas}
+    if isinstance(referencia, str):
+        refs = (referencia,)
+    elif referencia is None:
+        refs = ()
+    else:
+        refs = tuple(referencia)
+    por_id = {s["id"]: s for s in etapas}
+    numeros = [
+        num
+        for rid in refs
+        if rid in por_id
+        for num in (_numero_etapa(por_id[rid].get("label", "")),)
+        if num is not None
+    ]
+    n = max(numeros) + 1 if numeros else 0
+    while str(n) in usadas:
+        n += 1
+    return str(n)

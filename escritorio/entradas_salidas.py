@@ -8,7 +8,9 @@ si la señal está activa."""
 from dataclasses import replace
 import json
 import copy
-from PySide6.QtCore import Signal, Qt, QMimeData, QObject, QPoint, QSize, QRect, QEvent, QRegularExpression, QTimer
+from PySide6.QtCore import (
+    QEvent, QMimeData, QObject, QPoint, QRect, QRectF, QRegularExpression, QSize, Qt, QTimer, Signal,
+)
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtGui import QRegularExpressionValidator
 from fractions import Fraction
@@ -18,10 +20,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QStackedWidget
                                QBoxLayout, QToolButton, QListWidget, QListWidgetItem,
                                QAbstractItemView, QHeaderView, QApplication, QGridLayout, QStyle,
                                QStyledItemDelegate, QScrollBar)
+from shiboken6 import isValid
 
 from . import estilo
 from .componentes_comunes import MenuGrafcet, acotar_desplegable
 from .dialogo_base import DialogoBase, ajustar_a_pantalla
+from .interaccion_propiedades import ArrastrePropiedades
 from . import textos
 from .estilo_config_es import crear_tarjeta, hoja_dialogo_es
 from .campos_medidos import LineaMedida, SpinMedido
@@ -1081,16 +1085,133 @@ class CampoIPv4(QWidget):
 
 
 class DialogoES(DialogoBase):
-    """Acota el contenido al cliente de la ventana inclusive con un marco nativo."""
+    """Ventana emergente sin marco nativo, arrastrable y recortada al cliente como `VentanaFlotante`."""
+
+    def __init__(self, parent=None, *, color_borde=estilo.BORDE_MEDIO, margen_marco=1, **kwargs):
+        kwargs["mostrar_cerrar_cabecera"] = True
+        super().__init__(parent, **kwargs)
+        self._color_borde = color_borde
+        self._margen_marco = int(margen_marco)
+        self._anfitrion_instalado = None
+        self.setObjectName("dialogoFlotanteES")
+        banderas = Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
+        self.setWindowFlags(banderas)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        m = self._margen_marco
+        self.layout().setContentsMargins(m, m, m, m)
+        if m <= 2:
+            radio = max(0, estilo.R_M - m)
+            self.cabecera.setStyleSheet(
+                self.cabecera.styleSheet()
+                + f" QFrame#cabeceraDialogoComun {{ border-top-left-radius:{radio}px;"
+                f" border-top-right-radius:{radio}px; }}"
+            )
+            self.pie.setStyleSheet(
+                self.pie.styleSheet()
+                + f" QFrame#pieDialogoComun {{ border-bottom-left-radius:{radio}px;"
+                f" border-bottom-right-radius:{radio}px; }}"
+            )
+        self.setStyleSheet(self.styleSheet())
+        self.titulo = self.cabecera.etiqueta_titulo
+        zonas = tuple(
+            z
+            for z in (
+                self.cabecera,
+                self.cabecera.etiqueta_titulo,
+                self.cabecera.etiqueta_subtitulo,
+                self.cabecera.barra,
+            )
+            if z is not None
+        )
+        self.arrastre = ArrastrePropiedades(self, self._anfitrion, zonas=zonas)
+
+    def setStyleSheet(self, hoja):  # noqa: N802
+        regla = f"QDialog#dialogoFlotanteES {{ background:transparent; color:{estilo.TINTA}; }}"
+        if regla not in hoja:
+            hoja = f"{hoja}\n{regla}" if hoja else regla
+        super().setStyleSheet(hoja)
+
+    def _anfitrion(self):
+        padre = self.parentWidget()
+        return padre.window() if padre is not None else None
+
     def ajustar_tamano(self, preferido=None):
-        madre = self.parentWidget().window()
-        marco = madre.frameGeometry().width() - madre.width()
-        return ajustar_a_pantalla(self, preferido or self._preferido, margen=2 * estilo.E4 + marco)
+        madre = self._anfitrion()
+        marco = max(0, madre.frameGeometry().width() - madre.width()) if madre is not None else 0
+        res = ajustar_a_pantalla(self, preferido or self._preferido, margen=2 * estilo.E4 + marco)
+        self.arrastre.limitar()
+        return res
+
+    def _instalar_filtro_anfitrion(self, activar):
+        if activar:
+            anfitrion = self._anfitrion()
+            if self._anfitrion_instalado is anfitrion:
+                return
+            self._instalar_filtro_anfitrion(False)
+            if anfitrion is not None and anfitrion is not self:
+                anfitrion.installEventFilter(self)
+                self._anfitrion_instalado = anfitrion
+        elif self._anfitrion_instalado is not None:
+            if isValid(self._anfitrion_instalado):
+                self._anfitrion_instalado.removeEventFilter(self)
+            self._anfitrion_instalado = None
+
+    def _al_redimensionar_anfitrion(self):
+        self.ajustar_tamano()
+
+    def paintEvent(self, evento):  # noqa: N802
+        pintor = QPainter(self)
+        pintor.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pintor.setPen(QPen(QColor(self._color_borde), 1))
+        pintor.setBrush(QColor(estilo.FONDO))
+        marco = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
+        pintor.drawRoundedRect(marco, estilo.R_M, estilo.R_M)
+        pintor.end()
+
+    def showEvent(self, evento):  # noqa: N802
+        if not self._ajustado_inicial:
+            self._ajustado_inicial = True
+            self.ajustar_tamano()
+        self._instalar_filtro_anfitrion(True)
+        self.arrastre.limitar()
+        super().showEvent(evento)
+
+    def hideEvent(self, evento):  # noqa: N802
+        self._instalar_filtro_anfitrion(False)
+        self.arrastre.movida = False
+        self.arrastre.inicio = None
+        super().hideEvent(evento)
+
+    def resizeEvent(self, evento):  # noqa: N802
+        super().resizeEvent(evento)
+        if self.isVisible():
+            self.arrastre.limitar()
+
+    def eventFilter(self, objeto, evento):  # noqa: N802
+        if objeto is self._anfitrion_instalado:
+            tipo = evento.type()
+            if tipo == QEvent.Type.Resize:
+                self.arrastre.movida = False
+                self._al_redimensionar_anfitrion()
+            elif tipo == QEvent.Type.Move:
+                if self.arrastre.movida:
+                    self.arrastre.limitar()
+                else:
+                    self._al_redimensionar_anfitrion()
+        return super().eventFilter(objeto, evento)
 
 
 class DialogoConfiguracion(DialogoES):
     def accept(self):
         self.close()  # closeEvent comprueba y aplica la configuración antes de cerrar.
+
+    def _al_redimensionar_anfitrion(self):
+        panel = self.parent()
+        if hasattr(panel, "_colocar_dialogo"):
+            panel._colocar_dialogo()
+            self.arrastre.limitar()
+        else:
+            super()._al_redimensionar_anfitrion()
 
     def showEvent(self, evento):  # noqa: N802
         """Al abrirse, la anchura fija y la posición (centrado, borde superior quieto) las pone el panel."""
@@ -1098,6 +1219,7 @@ class DialogoConfiguracion(DialogoES):
         panel = self.parent()
         if not evento.spontaneous() and hasattr(panel, "_colocar_dialogo"):
             panel._colocar_dialogo()
+            self.arrastre.limitar()
 
     def closeEvent(self, evento):
         panel = self.parent()
@@ -1180,6 +1302,7 @@ class PanelES(QWidget):
         self.terminales = {}
         self.bloqueado = False
         self.conectado = False
+        self._requiere_arreglar = False
         self._copiando_marco = False
         self.extras = {a: set() for a in AREAS}
         raiz = QVBoxLayout(self)
@@ -1237,6 +1360,11 @@ class PanelES(QWidget):
         self.b_reintentar.clicked.connect(self.conectar)
         self.b_reintentar.hide()
         fe.addWidget(self.b_reintentar)
+        self.b_arreglar = QPushButton("Arreglar")
+        self.b_arreglar.setProperty("primario", True)
+        self.b_arreglar.clicked.connect(self._abrir_arreglar)
+        self.b_arreglar.hide()
+        fe.addWidget(self.b_arreglar)
         self.tiempos = QLabel()
         self.tiempos.setTextFormat(Qt.TextFormat.PlainText)
         self.tiempos.hide()
@@ -1491,10 +1619,17 @@ class PanelES(QWidget):
         if self.bloqueado:
             return
         e = self._eleccion
-        if e is not None and e[0] == "canal" and self.admite(vid, e[1]):
-            self.cancelar_eleccion()
-            self.asignar(vid, e[1], e[2])
-            return
+        if e is not None and e[0] == "canal":
+            if self.config.modo == "directo":
+                if self.directa.dibujo.encaja(vid, e[2]):
+                    self.cancelar_eleccion()
+                    self.directa.dibujo.asignar(vid, e[1], e[2])
+                    return
+                self.directa.aviso_incompatibilidad(vid, e[2])
+            elif self.admite(vid, e[1]):
+                self.cancelar_eleccion()
+                self.asignar(vid, e[1], e[2])
+                return
         self._poner_eleccion(("variable", vid))
 
     def clic_canal(self, area, direccion):
@@ -1795,8 +1930,9 @@ class PanelES(QWidget):
         cuerpo = d.cuerpo
         cuerpo.invalidate()
         cuerpo.activate()
+        margen_v = d.layout().contentsMargins().top() + d.layout().contentsMargins().bottom()
         alto = max(cuerpo.minimumSize().height(), cuerpo.totalHeightForWidth(d.width()))
-        pedido = alto + d.cabecera.sizeHint().height() + d.pie.sizeHint().height()
+        pedido = alto + d.cabecera.sizeHint().height() + d.pie.sizeHint().height() + margen_v
         d.resize(d.width(), min(d.maximumHeight(), pedido))
         if not self.avanzado.isHidden():
             self.zona_config.ensureWidgetVisible(self.tabla)
@@ -1862,7 +1998,10 @@ class PanelES(QWidget):
         self.tiempos.setToolTip("\n".join(lineas))
         # La línea queda oculta: la medida se conserva (texto y detalle), pero no se enseña al alumno.
 
-    def mostrar_estado(self, estado, mensaje, *, reintentar=True):
+    def _abrir_arreglar(self):
+        self.directa.abrir_arreglar()
+
+    def mostrar_estado(self, estado, mensaje, *, reintentar=True, arreglar=False):
         texto = self.directa.ayuda_servidor.mostrar(mensaje, self.config.modo == "directo" and estado == "error")
         aviso_salidas = "Salidas no garantizadas."
         if aviso_salidas in mensaje and aviso_salidas not in texto:
@@ -1873,6 +2012,7 @@ class PanelES(QWidget):
         conectado = estado == "conectado"
         self._hubo_conexion |= conectado
         fallo = estado in ("error", "diagnostico")
+        self._requiere_arreglar = bool(estado == "error" and arreglar)
         estilo.poner(self.fila_estado, fallo=fallo)
         if conectado:
             host = self.config.host
@@ -1895,7 +2035,13 @@ class PanelES(QWidget):
         )
         self.check.setToolTip(mensaje)
         self._pintar_color_estado(estado)
-        self.b_reintentar.setVisible(estado == "error" and reintentar and not mensaje.startswith("Desconectado"))
+        self.b_arreglar.setVisible(self._requiere_arreglar)
+        self.b_arreglar.setEnabled(
+            self.doc is not None and not self.conectado and self.directa.edicion is not None
+        )
+        self.b_reintentar.setVisible(
+            estado == "error" and reintentar and not self._requiere_arreglar and not mensaje.startswith("Desconectado")
+        )
         self.b_reintentar.setEnabled(self.doc is not None and not self.conectado)
         self.fila_estado.setVisible(bool(self.estado.text()) if conectado else
                                    estado != "desconectado" or mensaje != "Desconectado")
@@ -1998,6 +2144,9 @@ class PanelES(QWidget):
         if config is not None and config.modo == "directo":
             return self.directa.cargar(doc, config)
         self.directa.seleccionar("modbus")
+        if self.doc is None or self.doc["id"] != doc["id"]:
+            self.cancelar_eleccion()
+            self.tabla.clearSelection()
         self._cargando = True
         aviso_previo=self.aviso if self.doc is not None and self.doc["id"]==doc["id"] else ""
         nombres = {v["id"]: v["name"] for v in self.variables}
@@ -2092,6 +2241,18 @@ class PanelES(QWidget):
         self._cargando = False
         self._sincronizar_marco()
         return quitadas
+
+    def reiniciar(self):
+        """Limpia la selección, los avisos de lectura y el estado de la vista directa al cambiar de proyecto."""
+        self.cancelar_eleccion()
+        self.tabla.clearSelection()
+        self.mostrar_redondeos({}, {})
+        self.mostrar_tiempos({}, None)
+        self.aviso = ""
+        self._requiere_arreglar = False
+        self.b_arreglar.hide()
+        self._pintar_nota()
+        self.directa.reiniciar()
 
     def actualizar(self, doc):
         """El modelo ha cambiado (variables nuevas, renombradas, de otro tipo o papel, o borradas): vuelve a poner listas,
@@ -2352,6 +2513,7 @@ class PanelES(QWidget):
         self.b_desconectar.setVisible(on)
         self._ajustar_cabecera(self.width())
         self.b_reintentar.setEnabled(self.doc is not None and not on)
+        self.b_arreglar.setEnabled(self.doc is not None and not on and self.directa.edicion is not None)
         self.config_widget.setEnabled(not on)
         for b in (self.b_conectar,):
             b.setEnabled(not on)

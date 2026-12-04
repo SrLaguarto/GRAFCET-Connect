@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 
 from . import estilo
 from .textos import nombre_tipo
-from .dialogo_base import DialogoBase
+from .entradas_salidas import DialogoES
 from .escena_modelo import de_otra_escena, quitar_uniones
 from .estilo_dialogos import ajustar_dialogo_al_contenido
 from .paleta_variables import TituloGrupo
@@ -141,7 +141,7 @@ class OtraEscena(QWidget):
         self.limpiada.emit()
 
 
-class DialogoOtraEscena(DialogoBase):
+class DialogoOtraEscena(DialogoES):
     """Ventana independiente para quitar uniones de otra escena, con las acciones alineadas en el mismo pie."""
 
     ANCHO_PREFERIDO = 660
@@ -166,5 +166,8 @@ class DialogoOtraEscena(DialogoBase):
 
     def ajustar_tamano(self, preferido=None):
         if preferido is not None:
-            return super().ajustar_tamano(preferido)
-        return ajustar_dialogo_al_contenido(self, self.ANCHO_PREFERIDO, self.ALTO_MINIMO)
+            res = super().ajustar_tamano(preferido)
+        else:
+            res = ajustar_dialogo_al_contenido(self, self.ANCHO_PREFERIDO, self.ALTO_MINIMO)
+        self.arrastre.limitar()
+        return res

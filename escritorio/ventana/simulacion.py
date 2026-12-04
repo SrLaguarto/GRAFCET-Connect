@@ -670,7 +670,7 @@ class Simulacion:
                 self.aviso.setVisible(True)
         self.refrescar()
 
-    def _entradas(self) -> None:
+    def _limpiar_entradas(self) -> None:
         while self.rejilla.count():
             w = self.rejilla.takeAt(0).widget()
             if w is not None:
@@ -680,6 +680,10 @@ class Simulacion:
         self.botones, self.campos, self.avisos_campos = {}, {}, {}
         self.rejilla.setHorizontalSpacing(estilo.E1)
         self.rejilla.setVerticalSpacing(estilo.E1)
+        self._bajo_raton = None
+
+    def _entradas(self) -> None:
+        self._limpiar_entradas()
         if hasattr(self, "l_ayuda_entradas"):
             self.l_ayuda_entradas.setText("Clic: pulsar · Ctrl+clic: enclavar · Clic derecho: tipo")
             self.l_ayuda_entradas.setToolTip("Clic: pulsar · Ctrl+clic: enclavar · Clic derecho: tipo")

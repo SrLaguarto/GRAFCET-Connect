@@ -145,11 +145,12 @@ class MarcoDirecto(LienzoPLC):
 
     def encaja(self, variable, identidad):
         v = next((v for v in self.controlador.panel.variables if v["id"] == variable), None)
-        s = next((s for s in self.controlador.catalogo if s["id"] == identidad), None)
-        return s is not None and Union(variable, identidad, s["name"], s["type"], s["kind"].lower()).compatible(v)
+        s = self.controlador.resolver_senal(identidad)
+        return s is not None and Union(variable, s["id"], s["name"], s["type"], s["kind"].lower()).compatible(v)
 
     def asignar(self, variable, area, identidad):
         if not self.encaja(variable, identidad):
+            self.controlador.aviso_incompatibilidad(variable, identidad)
             return False
         self.controlador.unir(variable, identidad)
         return True
@@ -161,9 +162,12 @@ class MarcoDirecto(LienzoPLC):
 
     def clic_canal(self, area, identidad):
         panel = self.controlador.panel
-        if panel._eleccion and panel._eleccion[0] == "variable":
-            self.asignar(panel._eleccion[1], area, identidad)
-            panel.cancelar_eleccion()
+        e = panel._eleccion
+        if e and e[0] == "variable":
+            if self.asignar(e[1], area, identidad):
+                panel.cancelar_eleccion()
+            return
+        panel._poner_eleccion(None if e == ("canal", area, identidad) else ("canal", area, identidad))
 
     def _senales_visibles(self):
         panel = self.controlador.panel

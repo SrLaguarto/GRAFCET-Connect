@@ -10,6 +10,7 @@ import re
 from time import perf_counter
 
 from .adaptador import Adaptador, ErrorConversion, MonitorEntradas, escribir_salidas, leer_entradas, salidas_asignadas, valores_cero
+from .emparejar import MENSAJE_SENALES_CAMBIADAS, SenalesCambiadasError, uniones_perdidas
 from .http_directo import PerdidaDirecta
 from .modbus import ClienteModbus, PerdidaModbus
 
@@ -88,6 +89,9 @@ class Coordinador:
         self._mensaje_caida = ""
         self._fallos_entrada_vistos = set()
         self._fallos_entrada_pendientes = []
+        self._avisos_en_mensaje = ""
+        self.requiere_arreglar = False
+        self._estado_al_cerrar = "desconectado"
 
     def solicitar_ejecucion(self, ejecutar):
         if ejecutar != self._ejecutar:
@@ -258,6 +262,9 @@ class Coordinador:
         self._tcp_abierto = False
         self._limite_reconexion = 0
         self._mensaje_caida = ""
+        self._avisos_en_mensaje = ""
+        self.requiere_arreglar = False
+        self._estado_al_cerrar = "desconectado"
         self.en_marcha = self._ejecutar = self._descartar_lectura = False
         # Calcular valores del motor en el hilo propietario, antes de encolar red.
         cero = self.adaptador.valores_salida(cero=True)
@@ -266,6 +273,14 @@ class Coordinador:
             self.cliente.conectar()
             if config.modo == "directo":
                 self.cliente.preparar(self.adaptador, documento)
+                if not prueba:
+                    from .adaptador_directo import documento_sesion
+                    doc_actual = documento if documento is not None else documento_sesion(
+                        self.adaptador.config, self.adaptador.sesion
+                    )
+                    if uniones_perdidas(self.adaptador.config, doc_actual, list(self.cliente.senales.values())):
+                        self.cliente.cerrar()
+                        raise SenalesCambiadasError(MENSAJE_SENALES_CAMBIADAS)
             self._tcp_abierto = True
             try:
                 if not prueba:
@@ -295,6 +310,8 @@ class Coordinador:
         self._texto_cierre = ("Desconectado · salidas no garantizadas" if self.adaptador is not None
                               and salidas_asignadas(self.adaptador) else "Desconectado")
         self.estado = "cerrando"
+        self.requiere_arreglar = False
+        self._estado_al_cerrar = "desconectado"
         self.mensaje = "Desconectando · salidas a cero…" if self._cero_al_cerrar else "Desconectando…"
         self._limite_reconexion = 0
         self._mensaje_caida = ""
@@ -382,6 +399,21 @@ class Coordinador:
                 self._fallos_entrada_pendientes.append(fallo)
         return visibles, valores
 
+    def _cortar_por_senales_perdidas(self):
+        self._mapa_pendiente = None
+        self._cero_al_cerrar = self._cero_de_cierre()
+        self._salidas_seguras = None
+        self.en_marcha = False
+        self._ejecutar = False
+        self.reiniciando = False
+        self.requiere_arreglar = True
+        self._estado_al_cerrar = "error"
+        self._texto_cierre = MENSAJE_SENALES_CAMBIADAS
+        self.estado = "cerrando"
+        self.mensaje = "Desconectando · salidas a cero…" if self._cero_al_cerrar else "Desconectando…"
+        self._limite_reconexion = 0
+        self._mensaje_caida = ""
+
     def tomar_fallos_entrada(self):
         """Entrega al escritorio las incidencias nuevas, incluso si la señal ya se recuperó."""
         fallos, self._fallos_entrada_pendientes = self._fallos_entrada_pendientes, []
@@ -414,9 +446,22 @@ class Coordinador:
                     self.muestra={};self.escritos={};self.proxima=0
                     self._documento=documento
                     self._generacion+=1
+                elif fase == "catalogo" and self.estado != "cerrando" and generacion == self._generacion:
+                    doc_actual = self._documento or self.adaptador.documento
+                    if self.cliente.actualizar_catalogo(self.adaptador, doc_actual, resultado):
+                        activos = {u.variable for u in self.adaptador.config.uniones if not u.motivo}
+                        self.muestra = {k: v for k, v in self.muestra.items() if k in activos}
+                        self.escritos = {k: v for k, v in self.escritos.items() if k in activos}
+                        sufijo = " · " + self._avisos_en_mensaje
+                        if self._avisos_en_mensaje and self.mensaje.endswith(sufijo):
+                            self.mensaje = self.mensaje[:-len(sufijo)]
+                            self._avisos_en_mensaje = ""
+                    if uniones_perdidas(self.adaptador.config, doc_actual, resultado):
+                        self._cortar_por_senales_perdidas()
                 elif fase == "cero-cierre":
                     self.escritos = resultado
-                    self._texto_cierre = "Desconectado · salidas a cero"
+                    if self._estado_al_cerrar != "error":
+                        self._texto_cierre = "Desconectado · salidas a cero"
                 elif fase == "reconexion" and self.estado == "reconectando":
                     if marcas["fin"] < self._limite_reconexion:
                         self._recuperar_intercambio()
@@ -487,6 +532,14 @@ class Coordinador:
                         self._salidas_seguras = self._seguras_en_vuelo = None
                 self._confirmar_recuperacion(fase)
             except Exception as exc:
+                if isinstance(exc, SenalesCambiadasError):
+                    self.estado, self.mensaje = "error", str(exc)
+                    self.requiere_arreglar = True
+                    self.en_marcha = False
+                    self.reiniciando = False
+                    self._cero_al_cerrar = None
+                    self.cliente.cerrar()
+                    return
                 if (isinstance(exc, (PerdidaModbus, PerdidaDirecta))
                         and self.estado in ("conectado", "diagnostico", "reconectando")):
                     if mapa is not None and generacion == self._generacion and self._mapa_pendiente is None:
@@ -499,6 +552,8 @@ class Coordinador:
                 if isinstance(exc, ErrorConversion):  # ya viene redactado para el usuario: sin detalle técnico detrás
                     frase = str(exc).rstrip(".")
                 if self.estado == "cerrando":  # el usuario acaba de desconectar: se le dice eso, no que reconecte
+                    self.requiere_arreglar = False
+                    self._estado_al_cerrar = "desconectado"
                     detalle = f" Detalle: {exc}" if frase and not isinstance(exc, ErrorConversion) else ""
                     motivo = f"{frase or exc}.{detalle}"
                     if fase in ("inicio", "prueba") and not self._tcp_abierto:  # nunca hubo conexión: no se intentó ningún cero
@@ -517,7 +572,8 @@ class Coordinador:
         if self.estado == "cerrando":
             if self.futuro is None:
                 if self.fase == "cerrar":
-                    self.estado, self.mensaje = "desconectado", self._texto_cierre
+                    self.estado, self.mensaje = self._estado_al_cerrar, self._texto_cierre
+                    self._estado_al_cerrar = "desconectado"
                 elif self._cero_al_cerrar is not None:
                     senales, valores = self._cero_al_cerrar
                     self._cero_al_cerrar = None
@@ -566,6 +622,10 @@ class Coordinador:
         if self.cero_pendiente:
             self.cero_pendiente = False
             self._enviar("cero", self._escribir, self.adaptador.valores_salida(cero=True), list(self.adaptador.salidas))
+        elif (self.adaptador.config.modo == "directo" and not self.fallo_motor
+              and getattr(self.cliente, "_catalogo_pendiente", False)):
+            self.cliente._catalogo_pendiente = False
+            self._enviar("catalogo", self.cliente.catalogo)
         elif not self.fallo_motor and perf_counter() >= self.proxima:
             self.proxima = perf_counter() + self.adaptador.config.periodo_ms / 1000
             self._enviar("leer", self._leer, self.cliente, self.adaptador.entradas)
@@ -641,7 +701,13 @@ class Coordinador:
     def tick(self, ejecutar=False):
         self._tick_red(ejecutar)
         from .intercambio_directo import TransporteDirecto
-        if self.estado != "reconectando" and isinstance(self.cliente, TransporteDirecto) and self.cliente.avisos:
+        if (self.estado != "reconectando" and not self.requiere_arreglar
+                and isinstance(self.cliente, TransporteDirecto) and self.cliente.avisos):
             avisos = " · ".join(dict.fromkeys(self.cliente.avisos))
+            if self._avisos_en_mensaje and avisos != self._avisos_en_mensaje:
+                sufijo = " · " + self._avisos_en_mensaje
+                if self.mensaje.endswith(sufijo):
+                    self.mensaje = self.mensaje[:-len(sufijo)]
             if avisos not in self.mensaje:
                 self.mensaje += " · " + avisos
+            self._avisos_en_mensaje = avisos

@@ -11,6 +11,7 @@ from ..geometria.enlaces import IMAN
 from ..geometria.orientacion import orientacion_automatica
 from ..diagrama import SX, anclas, enlaces, posiciones
 from .constantes import DY, RADIO_UNION, RADIO_UNION_MAX
+from .utilidades import etiqueta_etapa_nueva
 
 
 class _Enlaces:
@@ -207,8 +208,12 @@ class _Enlaces:
                 if abajo:
                     self._centrar_rama(base, nuevo, (x, y))
             else:
-                nuevo = ed.add_step(parcial, ed.next_label("step"), at=(x, y))
-                ed.connect(base, nuevo) if abajo else ed.connect(nuevo, base)
+                refs = t["preRefs"] if abajo else t["postRefs"]
+                nuevo = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y))
+                if abajo:
+                    ed.connect(base, nuevo)
+                else:
+                    ed.connect(nuevo, base)
             # y, si su otro punto queda muy cerca de uno libre compatible, también se une (P-IMP-114)
             unido = self._unir_cercanos({nuevo})  # (ya rehízo la vista con el elemento en su sitio: si no unió nada, esa es la de ahora)
         self.sel = [nuevo]
@@ -271,7 +276,10 @@ class _Enlaces:
             x = next(candidato for candidato in candidatos if not self._ocupado(candidato, y))
         def insertar():
             if crear_etapa:
-                nuevo = ed.add_step(parcial, ed.next_label("step"), at=(x, y))
+                t_orig = next(t for t in ed.model["transitions"] if t["id"] == origen)
+                t_dest = next(t for t in ed.model["transitions"] if t["id"] == destino)
+                refs = t_orig["preRefs"] or t_dest["postRefs"]
+                nuevo = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y))
                 ed.connect(origen, nuevo)
                 ed.connect(nuevo, destino)
                 self._ajustar_orientacion((destino,) if salidas else (origen, destino))
@@ -546,16 +554,17 @@ class _Enlaces:
             with ed.group("añadir debajo"):
                 tid, _ = ed.add_transition(parcial, "", [ident], at=(x, y + DY))
                 self.etiqueta_como_las_demas(tid, visibles, (x, y + DY))
-                nid = ed.add_step(parcial, ed.next_label("step"), at=(x, y + 2 * DY))
+                nid = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + 2 * DY))
                 ed.connect(tid, nid)
                 if salidas:
                     self._centrar_rama(ident, tid, (x, y + DY))
             self.sel = [nid]
             self.cambia()
             return nid
-        if any(t["id"] == ident for t in self.M["transitions"]):
+        t_orig = next((t for t in self.ed.model["transitions"] if t["id"] == ident), None)
+        if t_orig is not None:
             with ed.group("añadir debajo"):
-                nid = ed.add_step(parcial, ed.next_label("step"), at=(x, y + DY))
+                nid = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y + DY))
                 ed.connect(ident, nid)
             self.sel = [nid]
             self.cambia()
