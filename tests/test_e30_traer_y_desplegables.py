@@ -23,6 +23,7 @@ from escritorio import estilo
 from escritorio.acciones import _ComboVariable
 from escritorio.conexion_directa import _SelectorModo
 from escritorio.diagrama import SelectorAccion
+from escritorio.entradas_salidas import _ComboConfiguracion
 from escritorio.menu_variable import ROL_PAPEL, ROL_TIPO
 from escritorio.traer_dialogo import DialogoTraer
 from escritorio.traer_modelo import Propuestas, traer
@@ -227,5 +228,32 @@ class PruebasE30TraerYDesplegables(BaseQt):
             hueco_abajo = pantalla.bottom() - caja_abajo + 1
             self.assertEqual(marco.geometry().top(), caja_abajo)
             self.assertEqual(marco.geometry().height(), hueco_abajo)
+            combo.hidePopup()
+        ventana.hide()
+
+    def test_E33_combo_configuracion_dentro_de_ventana_cerca_del_borde_inferior(self):
+        pantalla = QRect(0, 0, 1200, 900)
+        ventana = QWidget()
+        ventana.resize(420, 320)
+        ventana.move(40, 40)
+        lay = QVBoxLayout(ventana)
+        lay.setContentsMargins(20, 20, 20, 10)
+        lay.addStretch(1)
+        combo = _ComboConfiguracion()
+        for i in range(15):
+            combo.addItem(f"opcion_{i:02d}", i)
+        lay.addWidget(combo)
+        ventana.show()
+        QApplication.processEvents()
+        with patch.object(QWidget, "screen", return_value=_PantallaFalsa(pantalla)):
+            combo.showPopup()
+            QApplication.processEvents()
+            marco = combo.view().window()
+            self.assertTrue(marco.isVisible())
+            ventana_global = QRect(ventana.mapToGlobal(QPoint(0, 0)), ventana.size())
+            geo = marco.geometry()
+            self.assertTrue(ventana_global.contains(geo))
+            caja_top = combo.mapToGlobal(QPoint(0, 0)).y()
+            self.assertEqual(geo.bottom() + 1, caja_top)
             combo.hidePopup()
         ventana.hide()

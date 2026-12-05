@@ -22,6 +22,7 @@ except ImportError:
 
 if QT:
     from escritorio import bloques, estilo
+    from escritorio.bloques import superficie as bloques_superficie
     from escritorio.bloques import (
         AVISO_FLANCO_TEMP, COLORES, MIME, MIME_FORMULA, AreaBloques, Motor, Programador,
         _Caja, arbol_a_texto, faltan, nuevo, texto_a_arbol, texto_a_arbol_valor, var,
@@ -107,7 +108,10 @@ class FormuladorFichas(unittest.TestCase):
         self.assertEqual(a._ruta_arrastre((0, "a", "a")), (0,), "la ruta que se lleva es la de la ficha entera")
         self.assertFalse([x for x in a._piezas if x[1] == "drop"], "ficha booleana sin ▾ en el carril")
         mime = {}
-        with mock.patch.object(bloques, "QDrag") as qdrag, mock.patch.object(bloques, "ejecutar_arrastre"):
+        with (
+            mock.patch.object(bloques_superficie, "QDrag") as qdrag,
+            mock.patch.object(bloques_superficie, "ejecutar_arrastre"),
+        ):
             a._arrastrar(a._ruta_arrastre((0, "a", "a")))
             mime["datos"] = json.loads(bytes(qdrag.return_value.setMimeData.call_args.args[0].data(MIME)))
         self.assertEqual(arbol_a_texto(mime["datos"]["nodo"]), "NOT ↑marcha")
@@ -459,8 +463,15 @@ class FormuladorFichas(unittest.TestCase):
             visto["fondo"] = estilo.ERROR_FONDO in p._zona_borrado.styleSheet()
             a.dragLeaveEvent(mock.Mock())
             visto["fuera"] = a._fuera
-        with mock.patch.object(bloques, "ejecutar_arrastre", arrastre), mock.patch.object(bloques, "QDrag"), \
-                mock.patch.object(bloques.QCursor, "pos", return_value=a.mapToGlobal(a.rect().bottomRight()) + QPoint(500, 500)):
+        with (
+            mock.patch.object(bloques_superficie, "ejecutar_arrastre", arrastre),
+            mock.patch.object(bloques_superficie, "QDrag"),
+            mock.patch.object(
+                bloques_superficie.QCursor,
+                "pos",
+                return_value=a.mapToGlobal(a.rect().bottomRight()) + QPoint(500, 500),
+            ),
+        ):
             a._arrastrar((0, "a"))
         self.assertEqual((visto["visible"], visto["fondo"], visto["fuera"]), (True, True, True))
         self.assertIn("fuera", visto["texto"])

@@ -1975,6 +1975,7 @@ class Interfaz(unittest.TestCase):
         bloques y su área aceptan el arrastre."""
         from PySide6.QtWidgets import QAbstractItemView, QListView
         from escritorio import bloques, propiedades
+        from escritorio.bloques import superficie as bloques_superficie
         w = self.w
         e, ids, ts = self.secuencial()
         w.resize(1360, 860)
@@ -2020,7 +2021,10 @@ class Interfaz(unittest.TestCase):
         self.assertTrue(prog.lienzo.acceptDrops())
         self.assertNotIn("papelera", vars(prog))
         capturados.clear()
-        with mock.patch.object(bloques, "QDrag", FalsoDrag), mock.patch.object(bloques.QDrag, "exec", create=True):
+        with (
+            mock.patch.object(bloques_superficie, "QDrag", FalsoDrag),
+            mock.patch.object(bloques_superficie.QDrag, "exec", create=True),
+        ):
             prog.paleta._arrastrar((0,))
         self.assertEqual(len(capturados), 1)
 
@@ -7936,11 +7940,13 @@ class Bloques(unittest.TestCase):
         self.assertEqual(p.texto(), "2s/marcha AND CT >= 3")
         menus = []
 
+        from escritorio.bloques import superficie as bloques_superficie
+
         class Menu(bloques.QMenu):  # el menú real se queda esperando: se elige la tercera opción
             def exec(self, *args):
                 menus.append([x.text() for x in self.actions()])
                 self.actions()[2].trigger()
-        with mock.patch.object(bloques, "QMenu", Menu):
+        with mock.patch.object(bloques_superficie, "QMenu", Menu):
             QTest.mouseClick(a, Qt.MouseButton.LeftButton, pos=pieza("op", "drop")[0].center().toPoint())
         self.assertEqual((menus, p.texto()), ([["=", "≠", "<", "≤", ">", "≥"]], "2s/marcha AND CT < 3"))
         # pulsar y mover sobre un bloque lo arrastra (el arrastre en sí no se puede simular)
@@ -8088,7 +8094,7 @@ class Bloques(unittest.TestCase):
         area._calcular(area.width())
         self.assertTrue(area.hueco_quitable((0, "c")))
         self.assertFalse(area.hueco_quitable((0, "a")), "ocupado: no es un hueco")
-        with mock.patch("escritorio.bloques.QMenu") as menu:
+        with mock.patch("escritorio.bloques.area.QMenu") as menu:
             area.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, hueco("c").center().toPoint(),
                                                     area.mapToGlobal(hueco("c").center().toPoint())))
             texto, accion = menu.return_value.addAction.call_args[0]

@@ -131,14 +131,16 @@ class InterfazP(unittest.TestCase):
             self.assertIn("arrástralo fuera", p.lienzo.toolTip())
 
     def test_SP115_arrastrar_fuera_quita_el_bloque(self):
-        from escritorio import bloques
+        from escritorio.bloques import superficie as bloques_superficie
         p = Programador(lambda: ({"marcha": ("input", "bool")}, []))
         self.addCleanup(p.close)
         p.poner("marcha")
         a = p.lienzo
         fuera = a.mapToGlobal(QPoint(a.width() + 50, a.height() + 50))
-        with patch.object(bloques, "QDrag", return_value=MagicMock()), \
-                patch.object(bloques.QCursor, "pos", return_value=fuera):
+        with (
+            patch.object(bloques_superficie, "QDrag", return_value=MagicMock()),
+            patch.object(bloques_superficie.QCursor, "pos", return_value=fuera),
+        ):
             a._arrastrar((0,))
         self.assertEqual(p.texto(), "")
 

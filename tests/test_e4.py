@@ -12,6 +12,7 @@ except ImportError:
     QT = False
 else:
     from escritorio import bloques
+    from escritorio.bloques import area as bloques_area
     from tools import hoja_contactos as hc
 
     QT = True
@@ -114,7 +115,7 @@ class EdicionAccionesE4(unittest.TestCase):
             def exec(self, _):
                 return next(a for a in self.actions() if a.text() == "Editar…")
 
-        with patch.object(bloques, "QMenu", MenuDePrueba):
+        with patch.object(bloques_area, "QMenu", MenuDePrueba):
             QApplication.sendEvent(lienzo, evento)
         self.assertIsNotNone(lienzo._editor)
         QTest.keyClicks(lienzo._editor, "7")

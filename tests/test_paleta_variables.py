@@ -18,6 +18,7 @@ if QT:
     from PySide6.QtGui import QFontMetrics
 
     from escritorio import bloques, estilo
+    from escritorio.bloques import superficie as bloques_superficie
     from escritorio.paleta_variables import GRUPOS, MENSAJE_VACIO
 
 
@@ -105,7 +106,7 @@ class PaletaVariables(unittest.TestCase):
         p = self.programador(variables, ["X2"])
         for indice, nodo in enumerate(p.paleta.bloques()):
             drag = mock.Mock()
-            with mock.patch.object(bloques, "QDrag", return_value=drag):
+            with mock.patch.object(bloques_superficie, "QDrag", return_value=drag):
                 p.paleta._arrastrar((indice,))
             mime = drag.setMimeData.call_args.args[0]
             datos = json.loads(bytes(mime.data(bloques.MIME)))

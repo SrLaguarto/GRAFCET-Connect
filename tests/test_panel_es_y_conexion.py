@@ -1,4 +1,4 @@
-"""Pruebas de regresión del Ciclo 4 (paridad visual v2: C2, C7, C8, C9, C9b, C10, C13, C15, C17a-c)."""
+"""Pruebas del panel de E/S, terminales, diálogo Traer y conexión Modbus/directa."""
 from __future__ import annotations
 
 import os
@@ -24,22 +24,19 @@ from grafcet.builder import M
 from test_editor_cadenas import BaseQt, QT
 
 if QT:
-    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication, QDialog, QPushButton
-    from conexion.configuracion import Configuracion
+    from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton
+    from conexion.configuracion import Configuracion, Senal
+    from conexion.intercambio_directo import TransporteDirecto
+    from conexion.uniones import Union
     from escritorio import estilo
     from escritorio.edicion import Edicion
-    from escritorio.entradas_salidas import PanelES
+    from escritorio.entradas_salidas import DelegadoVariable, NIVEL_ACTIVO, PanelES, ROL_ASIGNADA
     from escritorio.filtro_senales import ConfiguracionDirecta
-    from escritorio.hojas import CrearHoja
     from escritorio.paleta_variables import TituloGrupo
-    from escritorio.paneles import ANCHO_MARCADOR, CajaSeccion, TituloSeccion
-    from escritorio.partes_propiedades import ConmutadorPartes
-    from escritorio.planos import MesaVaciaPlanos
     from escritorio.traer_celdas import ROL_AUTO
     from escritorio.traer_dialogo import DialogoTraer
-    from escritorio.ventana.widgets import TablaConsola
     from grafcet.editor import Editor, new_grafcet_document
     from servidor_directo_falso import ServidorDirecto, senal
 
@@ -51,7 +48,7 @@ def _bombear(n: int = 5) -> None:
 
 
 @unittest.skipUnless(QT, "requiere PySide6")
-class PulidoCiclo4Qt(BaseQt):
+class PanelESYConexionQt(BaseQt):
     def setUp(self):
         self._docs = tempfile.TemporaryDirectory()
         self.addCleanup(self._docs.cleanup)
@@ -61,122 +58,148 @@ class PulidoCiclo4Qt(BaseQt):
         super().setUp()
         self.addCleanup(self.w.hide)
 
-    def test_PC4_01_c2_boton_simular_en_edicion_y_stop_al_simular(self):
-        w, e = self.vacio()
-        e.ed.add_variable("marcha", "input", {"kind": "bool"})
-        s0 = e.ed.add_step("g", "0", True, at=(100, 80))
-        s1 = e.ed.add_step("g", "1", False, at=(100, 220))
-        e.ed.add_transition("g", "marcha", [s0], [s1], at=(100, 150))
-        e.cambia()
-        w.resize(1366, 768)
-        w.show()
-        _bombear()
-        self.assertEqual(w.a_ejecutar.text(), "Simular")
-        self.assertIn("Simular", w.a_ejecutar.toolTip())
-        boton = w.tb_sim.widgetForAction(w.a_ejecutar)
-        ancho = boton.width()
-        w.a_ejecutar.setChecked(True)
-        w.rt.stop()
-        _bombear()
-        self.assertEqual(w.modo, "simular")
-        self.assertEqual(w.a_ejecutar.text(), "Detener")
-        self.assertEqual(boton.width(), ancho)
-        w.a_ejecutar.setChecked(False)
-        _bombear()
-        self.assertEqual(w.a_ejecutar.text(), "Simular")
+    def test_PC2_01_tarjetas_es_sin_subtitulos_repetidos(self):
+        p = PanelES()
+        self.addCleanup(p.deleteLater)
+        p.cargar(M().var("s1").var("q1", "output").step("0", True).doc)
+        from PySide6.QtWidgets import QLabel
+        self.assertEqual(p.findChildren(QLabel, "subtituloTarjetaES"), [])
 
-    def test_PC4_02_c7_consola_simulacion_estilo_tarjetas_y_cuatro_columnas(self):
-        w, e = self.vacio()
-        e.nueva_variable("marcha", "input", {"kind": "bool"})
-        e.nueva_variable("paro", "input", {"kind": "bool"})
-        e.nueva_variable("motor", "output", {"kind": "bool"})
-        e.nueva_variable("ct", "internal", {"kind": "int"})
-        s0 = e.poner_etapa(QPointF(140, 80))
-        e.tipo_etapa(s0, True)
-        t1 = e.poner_transicion(QPointF(140, 160))
-        s1 = e.poner_etapa(QPointF(140, 240))
-        t2 = e.poner_transicion(QPointF(140, 320))
-        e.conectar(s0, t1)
-        e.conectar(t1, s1)
-        e.conectar(s1, t2)
-        e.conectar(t2, s0)
-        e.poner_condicion(t1, "2s/X0 AND marcha")
-        e.poner_condicion(t2, "paro")
-        e.poner_accion(s1, {"variable": "motor", "tipo": "continua"})
-        e.cambia()
-        w.resize(1366, 768)
-        w.show()
-        w.a_ejecutar.setChecked(True)
-        w.rt.stop()
-        _bombear()
+    def test_PC2_02_terminales_hueco_cable_y_quitar_junto_al_nombre(self):
+        p = PanelES()
+        self.addCleanup(p.deleteLater)
+        self.addCleanup(p.hide)
+        doc = M().var("a").var("b", "output").var("sensor_muy_largo_de_estacion_principal_01").step("0", True).doc
+        cfg = Configuracion(senales=[
+            Senal("a", "discrete", 0),
+            Senal("sensor_muy_largo_de_estacion_principal_01", "discrete", 1),
+            Senal("b", "coil", 0),
+        ])
+        p.cargar(doc, cfg)
+        p.resize(1300, 720)
+        p.show()
+        QApplication.processEvents()
+        tin = p.terminales[("discrete", 0)]
+        tout = p.terminales[("coil", 0)]
+        wire_in_left = tin.interior.geometry().left() - 10
+        self.assertGreaterEqual(wire_in_left - tin.nombre.geometry().right(), 3)
+        wire_out_right = tout.interior.geometry().right() + 11
+        self.assertGreaterEqual(tout.nombre.geometry().left() - wire_out_right, 3)
+        tin.b_quitar.show()
+        tout.b_quitar.show()
+        QApplication.processEvents()
+        self.assertLessEqual(tin.nombre.geometry().left() - tin.b_quitar.geometry().right(), 12)
+        self.assertLessEqual(tout.b_quitar.geometry().left() - tout.nombre.geometry().right(), 12)
+        tlong = p.terminales[("discrete", 1)]
+        tlong.b_quitar.show()
+        QApplication.processEvents()
+        self.assertGreaterEqual(tlong.b_quitar.x(), 0)
+        self.assertGreater(tlong.nombre.width(), 0)
 
-        self.assertEqual(w.modo, "simular")
-        self.assertEqual(w.titulo_sim.text(), "Consola de simulación")
-        self.assertEqual(w.l_cont_sim.text(), "4")
-        self.assertIsInstance(w.t_vars, TablaConsola)
-        self.assertIsInstance(w.t_temp, TablaConsola)
-        for t in (w.t_vars, w.t_temp):
-            hoja = t.styleSheet()
-            self.assertIn("gridline-color: transparent", hoja)
-            self.assertIn("background: transparent", hoja)
-            self.assertIn("item:selected", hoja)
-            self.assertEqual(t.verticalHeader().defaultSectionSize(), estilo.ALTO_FILA + 2)
-        self.assertEqual([w.t_vars.isColumnHidden(c) for c in range(4)], [False] * 4)
-        self.assertEqual([w.t_temp.isColumnHidden(c) for c in range(4)], [False] * 4)
-        self.assertEqual(
-            [w.t_vars.horizontalHeaderItem(c).text() for c in range(4)],
-            ["Variable", "Modo", "Valor", "Etapas"],
+    def test_PC2_09_indicador_c_en_modbus_y_directa(self):
+        p = PanelES()
+        self.addCleanup(p.deleteLater)
+        doc = M().var("sensor_muy_largo_10").var("sensor_muy_largo_20").step("0", True).doc
+        p.cargar(doc, Configuracion(senales=[Senal("sensor_muy_largo_10", "discrete", 0)]))
+        self.assertTrue(p.lista_entradas.item(0).data(ROL_ASIGNADA))
+        self.assertFalse(p.lista_entradas.item(1).data(ROL_ASIGNADA))
+        delegado = p.lista_entradas.itemDelegate()
+        self.assertIsInstance(delegado, DelegadoVariable)
+        w1 = delegado.texto_visible(p.lista_entradas.model().index(0, 0), 140)
+        w2 = delegado.texto_visible(p.lista_entradas.model().index(1, 0), 140)
+        self.assertLess(len(w1), len(w2))
+        cfg_d = Configuracion(modo="directo", uniones=[Union("sensor_muy_largo_10", "id1", "Sensor 1", "Bit", "input")])
+        p.cargar(doc, cfg_d)
+        self.assertTrue(p.lista_entradas.item(0).data(ROL_ASIGNADA))
+        self.assertFalse(p.lista_entradas.item(1).data(ROL_ASIGNADA))
+
+    def test_PC3_04_conexion_directa_sin_parpadeo_y_protege_pendiente(self):
+        p = PanelES()
+        self.addCleanup(p.deleteLater)
+        doc = M().var("s1").var("s2").var("q1", "output").step("0", True).doc
+        u1 = Union("s1", "sig1", "Sensor 1", "Bit", "input")
+        cfg = Configuracion(modo="directo", modelo=doc["id"], uniones=[u1])
+        p.cargar(doc, cfg)
+        cliente = TransporteDirecto(Configuracion(modo="directo", modelo=doc["id"], uniones=[u1]))
+        cliente.senales = {
+            "sig1": {"id": "sig1", "name": "Sensor 1", "type": "Bit", "kind": "Input"},
+            "sig2": {"id": "sig2", "name": "Actuador 1", "type": "Bit", "kind": "Output"},
+        }
+        p.directa.refrescar_catalogo(cliente)
+        _bombear()
+        t1_antes = p.directa.dibujo.terminales["sig1"]
+        t2_antes = p.directa.dibujo.terminales["sig2"]
+        item_s1_antes = p.lista_entradas.item(0)
+
+        p.directa.unir("q1", "sig2")
+        _bombear()
+        self.assertIs(p.directa.dibujo.terminales["sig1"], t1_antes)
+        self.assertIs(p.directa.dibujo.terminales["sig2"], t2_antes)
+        self.assertIs(p.lista_entradas.item(0), item_s1_antes)
+        self.assertTrue(p.lista_salidas.item(0).data(ROL_ASIGNADA))
+        self.assertEqual(t2_antes.nombre.text(), "q1")
+        self.assertIsNotNone(p.directa._uniones_pendientes)
+
+        # Un catálogo retrasado con el estado anterior [u1] no revierte q1 <-> sig2.
+        cliente_viejo = TransporteDirecto(Configuracion(modo="directo", modelo=doc["id"], uniones=[u1]))
+        cliente_viejo.senales = cliente.senales
+        p.directa.refrescar_catalogo(cliente_viejo)
+        _bombear()
+        self.assertEqual(len(p.config.uniones), 2)
+        self.assertEqual(p.directa.dibujo.terminales["sig2"].nombre.text(), "q1")
+
+        # Cuando el cliente confirma la misma firma pendiente, _uniones_pendientes se limpia.
+        cliente_ok = TransporteDirecto(
+            Configuracion(
+                modo="directo",
+                modelo=doc["id"],
+                uniones=[u1, Union("q1", "sig2", "Actuador 1", "Bit", "output")],
+            )
         )
+        cliente_ok.senales = cliente.senales
+        p.directa.refrescar_catalogo(cliente_ok)
+        self.assertIsNone(p.directa._uniones_pendientes)
 
-        # Ctrl+clic sigue enclavando la entrada y pintando sin errores
-        vid_marcha = next(v["id"] for v in e.ed.model["variables"] if v["name"] == "marcha")
-        QTest.mouseClick(w.botones[vid_marcha], Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ControlModifier)
-        self.assertTrue(w.botones[vid_marcha].isChecked())
-        self.assertEqual(w.botones[vid_marcha].text(), "marcha = 1")
-        w._act("avanzar", us=2_000_000)
+        # Actualización de nivel en tiempo real en TerminalDirecto mantiene el mismo widget.
+        p.mostrar_valores({"s1": True})
+        self.assertEqual(t1_antes.led.nivel, NIVEL_ACTIVO)
+        self.assertIs(p.directa.dibujo.terminales["sig1"], t1_antes)
+
+    def test_PC3_10_alternar_directo_modbus_directo_repuebla_terminales(self):
+        from escritorio.directa_marco import TerminalDirecto
+
+        p = PanelES()
+        self.addCleanup(p.deleteLater)
+        doc = M().var("s1").var("q1", "output").step("0", True).doc
+        u1 = Union("s1", "sig1", "Sensor 1", "Bit", "input")
+        cfg_dir = Configuracion(modo="directo", modelo=doc["id"], uniones=[u1])
+        cliente = TransporteDirecto(Configuracion(modo="directo", modelo=doc["id"], uniones=[u1]))
+        cliente.senales = {
+            "sig1": {"id": "sig1", "name": "Sensor 1", "type": "Bit", "kind": "Input"},
+            "sig2": {"id": "sig2", "name": "Actuador 1", "type": "Bit", "kind": "Output"},
+        }
+        p.cargar(doc, cfg_dir)
+        p.directa.refrescar_catalogo(cliente)
         _bombear()
-        fila_motor = next(r for r in range(w.t_vars.rowCount()) if w.t_vars.item(r, 0).text() == "motor")
-        self.assertEqual(w.t_vars.item(fila_motor, 2).text(), "1")
-        self.assertEqual(w.t_vars.item(fila_motor, 3).text(), "X1")
-        self.assertFalse(w.derecho.grab().isNull())
+        self.assertIn("s1", p.indicadores_listas)
 
-    def test_PC4_03_c8_c9_c9b_planos_vacio_barra_y_hojas_sin_duplicar(self):
-        w, _ = self.vacio()
-        w.resize(1366, 768)
-        w.show()
+        # Cambiar a Modbus y redibujar (destruye widgets Modbus al reconstruir o cambiar) y volver a Directo.
+        p.directa.selector.setCurrentIndex(0)
         _bombear()
-        tabs = w.pestanas_vistas
-        QTest.mouseClick(tabs, Qt.MouseButton.LeftButton, pos=tabs.tabRect(1).center())
-        _bombear(8)
-        p = w.panel_planos
-
-        self.assertTrue(p.titulo.isHidden())
-        self.assertTrue(p.scroll_hojas.isAncestorOf(p.b_hoja))
-        self.assertTrue(p.b_hoja.isHidden())
-        self.assertEqual(p.b_hoja.text(), "+ Añadir otra hoja")
-        self.assertFalse(any("hoja" in a.text().lower() for a in p.barra.actions()))
-        self.assertEqual(p.vacio.text(), "Todavía no hay hojas de plano")
-        self.assertEqual([b for b in p.scroll_hojas.findChildren(QPushButton) if b.isVisible()], [])
-        self.assertTrue(p.caja_zoom.isHidden())
-
-        with mock.patch.object(CrearHoja, "exec", lambda d: (d.accept() or QDialog.DialogCode.Accepted)):
-            p.vacio.b_crear_primera.click()
-        _bombear(6)
-        self.assertFalse(p.barra.isAncestorOf(p.caja_zoom))
-        self.assertTrue(p.editor.area.isAncestorOf(p.caja_zoom))
-        self.assertTrue(p.b_encajar_zoom.isVisible())
-        self.assertTrue(p.b_cajetin.isVisible())
-        self.assertEqual(p.l_cont_hojas.text(), "1")
-        self.assertFalse(p.l_sin_hojas.isVisible())
-        self.assertTrue(p.vacio.isHidden())
-        self.assertTrue(p.b_hoja.isVisible())
-
-        p.lista.setCurrentRow(0)
-        p.eliminar_hoja()
-        _bombear(6)
-        self.assertEqual(p.l_cont_hojas.text(), "0")
-        self.assertTrue(p.b_hoja.isHidden())
-        self.assertTrue(p.vacio.isVisible())
+        self.assertIsNone(p.directa.dibujo._clave_layout)
+        p.directa.selector.setCurrentIndex(1)
+        _bombear()
+        p.cargar(doc, cfg_dir)
+        _bombear()
+        self.assertTrue(p.terminales)
+        self.assertTrue(all(isinstance(t, TerminalDirecto) for t in p.terminales.values()))
+        self.assertIn("s1", p.indicadores_listas)
+        # Simular cambio de estado ocupado y selección de clic sin RuntimeError en objetos C++.
+        p.ocupado(True)
+        p.ocupado(False)
+        p._eleccion = ("variable", "s1")
+        p._pintar_eleccion()
+        self.assertTrue(p.indicadores_listas["s1"].isSelected())
 
     def test_PC4_04_c10_es_sin_boton_volver_y_retorno_por_pestana(self):
         w, _ = self.vacio()
@@ -293,54 +316,6 @@ class PulidoCiclo4Qt(BaseQt):
         d.b_aceptar.click()
         self.assertEqual(d.result(), QDialog.DialogCode.Accepted)
         self.assertEqual(d.config.periodo_ms, 45)
-
-    def test_PC4_08_cositas_b1_b2_b3_y_d1_d4(self):
-        w, e = self.vacio()
-        w.resize(1366, 768)
-        w.show()
-        _bombear()
-
-        # B1=1C y D2: micro-etiqueta plana y scrollbars de 10 px
-        self.assertEqual(estilo.ANCHO_BARRA, 10)
-        self.assertEqual(w.estado.objectName(), "estadoModo")
-        self.assertFalse(w.estado.grab().isNull())
-
-        # B2=2A: filete vertical 3 px en cabeceras y subsecciones sin marcador
-        self.assertEqual(ANCHO_MARCADOR, 3)
-        t_cond = e.ed.add_transition("g", "", [], [], at=(100, 140))[0]
-        e.seleccionar([t_cond])
-        w._abrir_opciones()
-        _bombear()
-        self.assertFalse(w.flot.principal.l_sub_titulo.con_marcador)
-        self.assertTrue(w.flot.principal.titulo.con_marcador)
-        caja = CajaSeccion("Sub")
-        self.addCleanup(caja.deleteLater)
-        self.assertEqual(caja.title(), "Sub")
-
-        # B3: el conmutador Evento/Acción ya no lleva punto ámbar de aviso
-        conm = ConmutadorPartes([("formula", "Evento", estilo.ACENTO), ("accion", "Acción", estilo.ACENTO)])
-        self.addCleanup(conm.deleteLater)
-        conm.show()
-        _bombear()
-        self.assertFalse(hasattr(conm, "avisar"))
-        img_act = conm.botones["formula"].grab().toImage()
-        self.assertFalse(any(img_act.pixelColor(x, y).name() == estilo.AVISO_BORDE
-                             for x in range(img_act.width()) for y in range(img_act.height())))
-
-        # D3 y D4: ayuda de entradas compacta y campos de ConfiguracionDirecta agrupados
-        self.assertEqual(w.l_ayuda_entradas.text(), "Clic: pulsar · Ctrl: enclavar · Der.: tipo")
-        panel = PanelES()
-        self.addCleanup(panel.close)
-        doc = M().var("marcha").step("0", True).doc
-        panel.cargar(doc, Configuracion(host="localhost", puerto=7410, modo="directo", modelo=doc["id"]))
-        panel.resize(1366, 768)
-        dlg = ConfiguracionDirecta(panel.directa)
-        self.addCleanup(dlg.close)
-        dlg.show()
-        _bombear()
-        p_spin, t_spin = dlg.controles["periodo_ms"], dlg.controles["timeout_ms"]
-        hueco = t_spin.x() - (p_spin.x() + p_spin.width())
-        self.assertLessEqual(hueco, 80)
 
     def test_PC4_09_candado_preparar_carga_y_refresco_catalogo(self):
         from types import SimpleNamespace

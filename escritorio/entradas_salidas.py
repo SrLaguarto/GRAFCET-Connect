@@ -929,9 +929,17 @@ class _CasillaCentrada(QWidget):
         self.casilla.setChecked(valor)
 
 
-def posicion_emergente(control, posicion, tamano):
+def _zona_emergente(control):
     ventana = control.window()
-    zona = QRect(ventana.mapToGlobal(QPoint()), ventana.size()).intersected(ventana.screen().availableGeometry())
+    pantalla = ventana.screen() or control.screen() or QApplication.primaryScreen()
+    rect_ventana = QRect(ventana.mapToGlobal(QPoint()), ventana.size())
+    if pantalla is None:
+        return rect_ventana
+    return rect_ventana.intersected(pantalla.availableGeometry())
+
+
+def posicion_emergente(control, posicion, tamano):
+    zona = _zona_emergente(control)
     return QPoint(max(zona.left(), min(posicion.x(), zona.right() - tamano.width() + 1)),
                   max(zona.top(), min(posicion.y(), zona.bottom() - tamano.height() + 1)))
 
@@ -941,8 +949,9 @@ class ListaDentroDeVentana:
         acotar_desplegable(self)
         super().showPopup()
         lista = self.view().window()
-        ancho = min(lista.width(), self.window().width(), self.screen().availableGeometry().width())
-        colocar_desplegable(self, lista, ancho=ancho)
+        zona = _zona_emergente(self)
+        ancho = min(lista.width(), zona.width()) if not zona.isEmpty() else lista.width()
+        colocar_desplegable(self, lista, ancho=ancho, zona=zona)
 
 
 class _ComboConfiguracion(_SinRueda, ListaDentroDeVentana, QComboBox):

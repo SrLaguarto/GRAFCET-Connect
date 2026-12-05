@@ -12,6 +12,7 @@ except ImportError:
     QT = False
 else:
     from escritorio import bloques
+    from escritorio.bloques import superficie as bloques_superficie
     from escritorio.guias_planos import GuiasPlanos
     from test_auditoria_maquetacion import regla_R_TXT
     from tools import hoja_contactos as hc
@@ -161,7 +162,7 @@ class RetoquesE11(unittest.TestCase):
         medidor.eventos.clear()
         carril = QRect(a.geometry())
         with (patch.object(flotante, "setGeometry", wraps=flotante.setGeometry) as geometria,
-              patch.object(bloques, "ejecutar_arrastre", side_effect=soltar)):
+              patch.object(bloques_superficie, "ejecutar_arrastre", side_effect=soltar)):
             a._arrastrar((0, "a"))
             hc._bombear()
             geometria.assert_not_called()

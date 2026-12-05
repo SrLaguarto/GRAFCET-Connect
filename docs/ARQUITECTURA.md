@@ -48,7 +48,7 @@ Tabla breve de los módulos que más se tocan. No es un inventario completo.
 | `escritorio/edicion/` | `Edicion` (fachada) y sus partes (sección 3) |
 | `escritorio/ventana/` | `Ventana` (fachada) y sus mixins (sección 3) |
 | `escritorio/refresco_conexion.py` | Refresco de catálogo, tiempos y muestra de la conexión en pantalla |
-| `escritorio/bloques.py` | Programador por bloques de receptividades, condiciones y eventos: motor de fichas, catálogo, área, herramientas y modelo de modificadores (E8). La banda de categorías está en `banda_bloques.py` |
+| `escritorio/bloques/` | Programador por bloques de receptividades, condiciones y eventos (E8, reordenado en E32): `arbol`, `modificadores`, `formulas` (sin Qt), `arrastre`, `dibujo` (`Motor`), `superficie`, `paleta` (`PaletaBloques`), `area` (`AreaBloques`), `herramientas` (`BarraContextual`, `FlowLayout`) y `programador` (`Programador`). `__init__.py` reexporta la interfaz completa. La banda de categorías está en `banda_bloques.py` |
 | `escritorio/banda_bloques.py` | `BandaBloques` y `BotonBloque` (E8): la banda de categorías del programador por bloques, con un botón por bloque que admite clic y arrastre. Crea el bloque y avisa; el programador decide dónde va |
 | `escritorio/partes_propiedades.py` | Piezas de la ventana de Propiedades rediseñada (E8): `CampoComentario` (comentario de una línea guardada que se ajusta visualmente y crece hasta cuatro líneas), `PiePropiedades` (etiqueta y comentario) y `ConmutadorPartes` («Condición \| Acción», «Evento \| Acción»), que `flotantes.py` monta en cada tarjeta |
 | `escritorio/menu_variable.py` | El menú común de variable (E8): `ComboMenu`, base del desplegable nativo de Qt de la ventana y del lienzo; `DelegadoMenu` (grupos Salidas y Memorias, barra de origen, tipo corto donde varía) y `FiltroMenu` (filtro con más de 12 variables). No crea variables |
@@ -284,7 +284,7 @@ usar sus propios servidores. Las pruebas dedicadas a esa detección la ejercitan
 | Gestos, selección, arrastre, enlaces, acciones, grupos, deshacer | `escritorio/edicion/<parte>.py` | La fachada `edicion/__init__.py` solo une las partes. |
 | Menús, archivos, simulación, E/S, modos, vista de la ventana | `escritorio/ventana/<mixin>.py` | `ventana/__init__.py` solo crea y conecta controles. |
 | Refresco de la conexión en pantalla | `escritorio/refresco_conexion.py` | Copia con el candado; dibuja sin él. |
-| Propiedades de transición y acción (E8) | `escritorio/propiedades.py`, `flotantes.py`, `partes_propiedades.py`, `acciones.py`, `bloques.py`, `banda_bloques.py` | Hecho en E8 (sección 8). |
+| Propiedades de transición y acción (E8) | `escritorio/propiedades.py`, `flotantes.py`, `partes_propiedades.py`, `acciones.py`, `bloques/`, `banda_bloques.py` | Hecho en E8 (sección 8). |
 | Menú común de variable (ventana y lienzo) | `escritorio/menu_variable.py`; `acciones.py` (`_ComboVariable`) y `diagrama.py` (`SelectorAccion`) lo usan | Un solo componente en los dos sitios. |
 | Etiquetas de transiciones (Ver) | `escritorio/edicion/modelo.py` (`poner_etiquetas`, `etiqueta_como_las_demas`), `escritorio/ventana/menus.py` | La casilla sale de `labelVisible`; no hay campo nuevo. |
 | Paneles (Variables, E/S, plegables) | `escritorio/variables.py`, `entradas_salidas.py`, `paneles.py` | |

@@ -514,15 +514,19 @@ def colocar_desplegable(
     control: QWidget,
     marco: QWidget | None,
     ancho: int | None = None,
+    zona: QRect | None = None,
 ) -> None:
-    """Coloca el popup pegado a su caja: debajo si cabe en la pantalla, si no encima, o en el lado con más hueco."""
+    """Coloca el popup pegado a su caja: debajo si cabe en la zona, si no encima, o en el lado con más hueco."""
     if marco is None or not marco.isWindow():
         return
     origen = control.mapToGlobal(QPoint(0, 0))
-    pantalla = control.screen() or QApplication.screenAt(origen) or QApplication.primaryScreen()
-    if pantalla is None:
-        return
-    disponible = pantalla.availableGeometry()
+    if zona is None or zona.isEmpty():
+        pantalla = control.screen() or QApplication.screenAt(origen) or QApplication.primaryScreen()
+        if pantalla is None:
+            return
+        disponible = pantalla.availableGeometry()
+    else:
+        disponible = QRect(zona)
     ancho_final = min(int(ancho) if ancho is not None else marco.width(), disponible.width())
     alto_deseado = marco.height()
     caja_top = origen.y()
@@ -549,7 +553,7 @@ def colocar_desplegable(
         marco.setFixedHeight(alto)
         if marco.layout() is not None:
             marco.layout().activate()
-    elif marco.width() != ancho_final:
+    if marco.width() != ancho_final:
         marco.resize(ancho_final, marco.height())
     x = max(disponible.left(), min(origen.x(), disponible.right() - ancho_final + 1))
     marco.move(x, y)
