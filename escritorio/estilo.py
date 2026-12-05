@@ -241,6 +241,20 @@ QToolButton#luzES[estrecha="true"][tecl="true"]:focus { padding:2px 7px; }
 QToolButton#luzES[estadoLuz="conectada"] { color:$tinta; }
 QToolButton#luzES[estadoLuz="error"] { background:$error_fondo; border:1px solid $error; color:$error; }
 QToolButton#luzES[abierta="true"] { background:$superficie; border:1px solid $borde_fuerte; color:$tinta; font-weight:600; }
+QToolButton#botonActualizacion { font-family:$familia_titulo; font-size:12px; font-weight:600; background:$acento; color:$blanco;
+    border:1px solid $acento_oscuro; border-radius:${r_s}px; padding:3px 10px; min-height:20px; }
+QToolButton#botonActualizacion:hover { background:$acento_hover; }
+QToolButton#botonActualizacion:pressed { background:$acento_oscuro; }
+QToolButton#botonActualizacion[tecl="true"]:focus { border:2px solid $foco_fuerte; outline:0; padding:2px 9px; }
+QToolButton#botonActualizacion[estadoAct="error"] { background:$error_fondo; border:1px solid $error; color:$error; }
+QToolButton#botonActualizacion[estadoAct="error"]:hover { background:$error_fondo; }
+QToolButton#botonActualizacion[estadoAct="error"][tecl="true"]:focus { border:2px solid $foco; outline:0; padding:2px 9px; }
+QToolButton#botonActualizacion[estadoAct="actualizado"] { background:$acento_suave; border:1px solid $acento_borde; color:$acento_oscuro;
+    padding:3px 28px 3px 10px; }
+QToolButton#botonCerrarActualizacion { background:transparent; border:0; border-radius:${r_s}px; color:$acento_oscuro; padding:0; font-size:11px; }
+QToolButton#botonCerrarActualizacion:hover { background:$acento_borde; }
+QToolButton#botonActualizacion[estadoAct="actualizado"]:hover { background:$acento_suave; border-color:$acento; }
+QToolButton#botonActualizacion[estadoAct="actualizado"][tecl="true"]:focus { border:2px solid $foco; outline:0; padding:2px 27px 2px 9px; }
 QWidget#herramientasGrafcet { background:$superficie_2; border-bottom:1px solid $borde; }
 QToolBar { background:transparent; border:0; spacing:4px; padding:0; margin:0; }
 QToolBar QToolButton { min-height:${alto_tb_c}px; padding:0 9px; border:1px solid transparent; border-radius:6px; color:$tinta_2; background:transparent; font-weight:600; }

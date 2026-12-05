@@ -37,6 +37,11 @@ DefaultGroupName={#Nombre}
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousAppDir=yes
+UsePreviousPrivileges=yes
+UsePreviousTasks=yes
+CloseApplications=no
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
@@ -81,3 +86,80 @@ Root: HKA; Subkey: "Software\Classes\{#TipoArchivo}\shell\open\command"; ValueTy
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--activar-servidor-simulador"; Flags: {#FlagsServidorWeb}; Tasks: servidorweb
 Filename: "{app}\{#Exe}"; Description: "Abrir {#Nombre}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  GENERIC_READ = $80000000;
+  GENERIC_WRITE = $40000000;
+  OPEN_EXISTING = 3;
+  FILE_ATTRIBUTE_NORMAL = $00000080;
+  INVALID_HANDLE_VALUE = $FFFFFFFF;
+  ERROR_SHARING_VIOLATION = 32;
+
+function CreateFileW(
+  lpFileName: String;
+  dwDesiredAccess, dwShareMode, lpSecurityAttributes,
+  dwCreationDisposition, dwFlagsAndAttributes: DWORD;
+  hTemplateFile: THandle
+): THandle;
+external 'CreateFileW@kernel32.dll stdcall';
+
+function CloseHandle(hObject: THandle): BOOL;
+external 'CloseHandle@kernel32.dll stdcall';
+
+function EstaBloqueado(const Ruta: String): Boolean;
+var
+  Manejador: THandle;
+begin
+  Result := False;
+  if not FileExists(Ruta) then
+    Exit;
+  Manejador := CreateFileW(
+    Ruta,
+    GENERIC_READ or GENERIC_WRITE,
+    0,
+    0,
+    OPEN_EXISTING,
+    FILE_ATTRIBUTE_NORMAL,
+    0
+  );
+  if Manejador = INVALID_HANDLE_VALUE then
+    Result := (DLLGetLastError = ERROR_SHARING_VIOLATION)
+  else
+    CloseHandle(Manejador);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Ejecutable: String;
+  Intentos: Integer;
+begin
+  Result := '';
+  Ejecutable := ExpandConstant('{app}\{#Exe}');
+  Intentos := 0;
+  while EstaBloqueado(Ejecutable) do
+  begin
+    if Intentos >= 150 then
+    begin
+      if WizardSilent then
+      begin
+        Result := 'GRAFCET Connect sigue abierto. Ciérralo antes de continuar la actualización.';
+        Exit;
+      end;
+      if MsgBox(
+        'GRAFCET Connect sigue abierto. Ciérralo y pulsa Reintentar para continuar, o Cancelar para salir.',
+        mbError,
+        MB_RETRYCANCEL
+      ) = IDCANCEL then
+      begin
+        Result := 'Instalación cancelada porque GRAFCET Connect sigue abierto.';
+        Exit;
+      end;
+      Intentos := 0;
+    end;
+    Sleep(100);
+    Intentos := Intentos + 1;
+  end;
+  if Intentos > 0 then
+    Sleep(250);
+end;

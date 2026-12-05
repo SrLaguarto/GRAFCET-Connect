@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from .. import actualizaciones, estilo, propiedades_archivo
-from ..aviso_version import DialogoVersionNueva
 from ..cabecera_favoritos import PestanaConexion
 from ..componentes_comunes import DesplegableAcotado, MenuGrafcet
 from ..diagrama import imagen
@@ -11,12 +10,11 @@ from ..edicion import HERRAMIENTAS
 from ..leyenda import Leyenda
 from ..textos import atajo_visible, termino
 from typing import Any
-from PySide6.QtCore import QSize, QTimer, Qt
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QAction, QActionGroup, QCursor, QKeySequence
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QApplication, QDialog, QFileDialog, QHBoxLayout,
                                QLabel, QLineEdit, QPlainTextEdit, QTextEdit, QToolBar, QToolButton, QWidget)
-from grafcet.profile import APP_VERSION
-from .constantes import AYUDA_EDICION, ICONO_PROGRAMA, NOMBRE_HERRAMIENTA, TITULO
+from .constantes import AYUDA_EDICION, NOMBRE_HERRAMIENTA, TITULO
 from .dialogos import AcercaDe, _icono_barra, _icono_grafcet
 
 
@@ -245,6 +243,7 @@ class Menus:
         ayuda.addAction(self.a_ayuda_pantalla)
         ayuda.addAction("&Leyenda del dibujo", self.leyenda)
         ayuda.addAction("&Buscar actualizaciones…", lambda: self.buscar_actualizaciones(True))
+        ayuda.addAction("&Novedades de esta versión…", lambda: self.control_actualizaciones.mostrar_novedades())
         ayuda.addAction("&Acerca de GRAFCET Connect…", self.acerca)
 
     def _barra_herramientas(self) -> None:
@@ -368,6 +367,7 @@ class Menus:
         self._ubica_modo = UbicaModo(
             self.estado, self.fila_pestanas, self.pestanas_vistas, self.luz_es,
             menu_cluster=self.menu_cluster, estuche=self.estuche_vistas,
+            actualizacion=self.b_actualizacion,
         )
         self._acciones_edicion(False)
 
@@ -505,20 +505,5 @@ class Menus:
 
     def _resultado_actualizacion(self, manual: bool, r: actualizaciones.Resultado) -> None:
         if r.estado == "nueva":
-            self._avisar_version_nueva(r)  # al arrancar y a mano, el mismo diálogo (no se guarda nada al descartarlo)
-        elif manual:
-            texto = ("Ya tienes la última versión de GRAFCET Connect." if r.estado == "al_dia" else
-                     "No se ha podido comprobar: sin conexión o sin respuesta del servidor.")
-            avisar(self, TITULO, texto, nivel="info")
-
-    def _avisar_version_nueva(self, r: actualizaciones.Resultado, intentos: int = 40) -> None:
-        """Abre el diálogo de versión nueva sobre la ventana, ya visible; si aún no lo está (el arranque), espera un poco."""
-        if self._dialogo_version is not None and self._dialogo_version.isVisible():
-            return
-        if not self.isVisible():
-            if intentos > 0:
-                QTimer.singleShot(250, self, lambda: self._avisar_version_nueva(r, intentos - 1))
-            return
-        self._version_nueva = r
-        self._dialogo_version = DialogoVersionNueva(self, APP_VERSION, r.version, r.url, ICONO_PROGRAMA)
-        self._dialogo_version.open()  # (no bloquea: es modal solo para esta ventana)
+            self._version_nueva = r
+        self.control_actualizaciones.al_resultado(manual, r)

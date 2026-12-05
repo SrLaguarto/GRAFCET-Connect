@@ -175,6 +175,7 @@ class Archivos:
             self.ciclo.parar()  # el hilo de control antes que el cierre del coordinador
             with self.candado:
                 self.modbus.cerrar()
+            self.control_actualizaciones.preparar_cierre()
             event.accept()
         else:
             event.ignore()

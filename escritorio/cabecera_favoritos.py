@@ -120,7 +120,7 @@ class EstadoModo(ChipModo):
 
 
 class UbicaModo(QObject):
-    def __init__(self, etiqueta, fila, pestanas, luz, menu_cluster=None, estuche=None):
+    def __init__(self, etiqueta, fila, pestanas, luz, menu_cluster=None, estuche=None, actualizacion=None):
         super().__init__(fila)
         self.etiqueta = etiqueta
         self.fila = fila
@@ -128,11 +128,12 @@ class UbicaModo(QObject):
         self.luz = luz
         self.menu_cluster = menu_cluster
         self.estuche = estuche or pestanas
+        self.actualizacion = actualizacion
         self._pendiente = False
         self._barras = []
         etiqueta.setParent(fila)
         etiqueta.show()
-        for widget in filter(None, (fila, pestanas, luz, etiqueta, menu_cluster, estuche)):
+        for widget in filter(None, (fila, pestanas, luz, etiqueta, menu_cluster, estuche, actualizacion)):
             widget.installEventFilter(self)
         self.ajustar()
 
@@ -181,7 +182,15 @@ class UbicaModo(QObject):
                 h_estuche = self.estuche.sizeHint().height()
                 margen = 6 if w_fila <= 680 else 10
                 hueco = estilo.E1 if w_fila <= 680 else estilo.E2
-                x_estuche = max(margen, w_fila - margen - w_estuche)
+                ver_act = self.actualizacion is not None and not self.actualizacion.isHidden()
+                if ver_act:
+                    self.actualizacion.ensurePolished()
+                    w_act = self.actualizacion.sizeHint().width()
+                    h_act = min(h_fila - 4, self.actualizacion.sizeHint().height())
+                    x_act = max(margen, w_fila - margen - w_act)
+                    x_estuche = max(margen, x_act - hueco - w_estuche)
+                else:
+                    x_estuche = max(margen, w_fila - margen - w_estuche)
                 max_menu = max(32, x_estuche - margen - hueco)
                 w_menu_real = min(w_menu, max_menu)
                 min_chip = margen + w_menu_real + hueco
@@ -200,6 +209,9 @@ class UbicaModo(QObject):
                     self.etiqueta.setVisible(False)
                 self.menu_cluster.setGeometry(margen, (h_fila - h_menu) // 2, w_menu_real, h_menu)
                 self.estuche.setGeometry(x_estuche, (h_fila - h_estuche) // 2, w_estuche, h_estuche)
+                if ver_act:
+                    ancho_act = min(w_act, max(1, w_fila - 2 * margen))
+                    self.actualizacion.setGeometry(x_act, (h_fila - h_act) // 2, ancho_act, h_act)
                 return
             w_luz = max(self.luz.minimumWidth(), self.luz.sizeHint().width())
             w_nav = self.pestanas.sizeHint().width() + estilo.E2 + w_luz

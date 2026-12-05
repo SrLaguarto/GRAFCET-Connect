@@ -60,6 +60,7 @@ Tabla breve de los módulos que más se tocan. No es un inventario completo.
 | `escritorio/encuadre.py` | Área útil con flotantes registrados, encaje, desplazamiento mínimo y política de barras |
 | `escritorio/textos.py` | `TERMINOS` y formateadores de términos, teclas, cifras y selección |
 | `escritorio/compatibilidad_modbus.py` | Comprobación del servidor web local antes de conectar Modbus manualmente; se llama desde la pantalla, con el candado libre |
+| `escritorio/actualizaciones.py`, `aviso_version.py` | Comprobación de publicaciones en GitHub en hilo aparte, descarga verificada (HTTPS y SHA-256), detección de instalación y control de la etiqueta-botón de actualización en la cabecera (E34) |
 | `escritorio/simulador.py` | Punto de entrada del programa de escritorio |
 
 ## 3. Piezas de `escritorio/`

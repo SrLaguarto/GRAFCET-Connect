@@ -319,21 +319,23 @@ class AvisoVersion(unittest.TestCase):
         self.w.deleteLater()
         self.tmp.cleanup()
 
-    def test_SACT04_aviso_emergente_y_ahora_no_no_se_recuerda(self):
-        """REQ-SIM-03: una versión nueva se avisa con un diálogo (abierto sin bloquear); «Ahora no» no guarda nada y vuelve a salir."""
+    def test_SACT04_aviso_discreto_en_cabecera_y_sin_dialogo_modal(self):
+        """REQ-SIM-03: una versión nueva se avisa en la cabecera sin diálogo modal ni guardar «ignorada»."""
         w = self.w
         w.show()
         self.assertIsNone(w._dialogo_version)
+        self.assertFalse(w.b_actualizacion.isVisible())
         w.buscar_actualizaciones()
-        d = w._dialogo_version
-        self.assertTrue(d.isVisible())
-        self.assertEqual(d.l_disponible.text(), "999.0.0")
-        d.b_ahora_no.click()
-        self.assertFalse(d.isVisible())
+        self.assertIsNone(w._dialogo_version)
+        self.assertTrue(w.b_actualizacion.isVisible())
+        self.assertEqual(w.b_actualizacion.text(), "Actualización disponible")
+        self.assertIn("999.0.0", w.b_actualizacion.toolTip())
         self.assertIsNone(w.ajustes.value("actualizaciones/ignorada"))
-        w.buscar_actualizaciones()  # sigue habiendo versión nueva: vuelve a salir
-        self.assertTrue(w._dialogo_version.isVisible())
-        w._dialogo_version.reject()
+        w2 = self.nueva_ventana()
+        w2.show()
+        w2.buscar_actualizaciones()  # sigue habiendo versión nueva: vuelve a mostrarse
+        self.assertTrue(w2.b_actualizacion.isVisible())
+        w2.deleteLater()
 
     def test_SACT05_fallo_en_el_arranque_no_dice_nada(self):
         """REQ-SIM-03: en el arranque, un fallo de red no muestra aviso ni mensaje."""
@@ -341,6 +343,7 @@ class AvisoVersion(unittest.TestCase):
         self.w.show()
         self.w.buscar_actualizaciones()
         self.assertIsNone(self.w._dialogo_version)
+        self.assertFalse(self.w.b_actualizacion.isVisible())
         self.assertEqual(self.w.statusBar().currentMessage(), "")
 
     def test_SACT06_comprobacion_manual_informa_siempre(self):

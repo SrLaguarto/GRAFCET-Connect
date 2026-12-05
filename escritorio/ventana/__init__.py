@@ -39,7 +39,7 @@ from ..laminas import VistaLamina
 from ..estilo import _trazos_reinicio  # noqa: F401  (las pruebas lo leen desde aquí)
 from .. import propiedades_archivo
 from .. import actualizaciones
-from ..aviso_version import DialogoVersionNueva
+from ..aviso_version import BotonActualizacion, ControlActualizaciones, DialogoVersionNueva
 from grafcet.diagnostics import DiagnosticError
 from grafcet.engine import Session
 from grafcet.examples import EJEMPLOS
@@ -87,7 +87,18 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
     def menuBar(self) -> QMenuBar:  # noqa: N802
         return self._menu_bar
 
-    def __init__(self, ajustes: QSettings | None = None, obtener=None) -> None:
+    def __init__(
+        self,
+        ajustes: QSettings | None = None,
+        obtener=None,
+        *,
+        descargar=None,
+        lanzar=None,
+        es_instalacion=None,
+        abrir_url=None,
+        carpeta_actualizaciones=None,
+        comprobar_actualizado: bool = True,
+    ) -> None:
         instalar_idioma()
         instalar_ayudas()
         estilo_botones.instalar()  # (iconos y textos de los botones de herramientas, centrados; una sola vez)
@@ -224,9 +235,11 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         el.setContentsMargins(3, 2, 3, 2)
         el.setSpacing(2)
         el.addWidget(self.pestanas_vistas)
+        self.b_actualizacion = BotonActualizacion(self.fila_pestanas)
         fila_p.addWidget(self.menu_cluster)
         fila_p.addWidget(self.estuche_vistas)
         fila_p.addStretch(1)
+        fila_p.addWidget(self.b_actualizacion)
         disposicion.addWidget(self.fila_pestanas)
         self.aviso_traer=QWidget();self.aviso_traer.setObjectName('avisoSeleccionPlanos')
         self._estilo_aviso_traer()
@@ -254,6 +267,18 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         self._version_nueva: actualizaciones.Resultado | None = None
         self._dialogo_version: DialogoVersionNueva | None = None
         self.comprobador = actualizaciones.Comprobador(self, obtener)
+        self.descargador = actualizaciones.Descargador(self, descargar=descargar, carpeta=carpeta_actualizaciones)
+        self.control_actualizaciones = ControlActualizaciones(
+            self,
+            self.b_actualizacion,
+            self.ajustes,
+            self.comprobador,
+            self.descargador,
+            abrir=abrir_url,
+            lanzar=lanzar,
+            es_instalacion=es_instalacion,
+            reubicar=self._ubica_modo.ajustar,
+        )
         self.comprobador.resultado.connect(self._resultado_actualizacion)
         self.nuevo()
         self._cargar_config_modbus(self.edicion.ed.model)
@@ -262,6 +287,8 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         self._accesibilidad()
         self._configurar_foco()
         self._estilos_locales()
+        if comprobar_actualizado:
+            self.control_actualizaciones.comprobar_primer_arranque()
         self._foco_inicial = False
         # La hoja de la ventana es siempre la de la escala normal; en la escala grande la hoja entera (con las letras y los alto de control
         # grandes) va en las partes de la ventana, y en la vista de E/S solo cuando se muestra: así cruzar 1600×900 no repasa los más de mil
@@ -309,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
             instalar_ejemplos(rutas["grafcet"], ajustes)
         except OSError as exc:
             avisar(None, "Carpetas de GRAFCET Connect", str(exc))
-        w = Ventana(ajustes)
+        w = Ventana(ajustes, comprobar_actualizado=not (args.captura or args.prueba_propiedades))
         instancia.vincular(w)
         if args.prueba_propiedades:
             # Comprobación de construcción: el diálogo Propiedades del archivo se monta en el ejecutable.
