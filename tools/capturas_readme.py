@@ -17,7 +17,6 @@ from tools.hoja_contactos import Contexto, aplicacion, entorno_offscreen
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QCursor, QImage, QImageWriter
 from escritorio.ejemplos_archivos import instalar_ejemplos, nombres_ejemplos
-from escritorio.hojas import catalogo_traer
 
 TAMANO = (1600, 900)
 MARCHA = "captura_aula_marcha.png"
@@ -49,8 +48,7 @@ def planos(ventana):
     ventana.edicion.autor_archivo = "GRAFCET Connect"
     ventana.pestanas_vistas.setCurrentIndex(1)
     panel = ventana.panel_planos
-    panel.nueva_hoja()
-    panel.insertar(catalogo_traer(ventana.edicion)["todo"])
+    panel.crear_primera_con_grafcet("A4", "horizontal")
     panel.b_encajar_zoom.click()
     if panel.editor.documento is None or not panel.graficos:
         raise RuntimeError("Falta el GRAFCET encajado en la hoja")
@@ -99,6 +97,7 @@ def capturar(ruta, ejemplo, preparar):
 
 
 def main():
+    os.environ["USERNAME"] = "GRAFCET"  # el cajetín usa el usuario de Windows: no debe salir en una captura pública
     tomas = (
         (MARCHA, "aula_marcha", marcha),
         ("captura_aula_simultaneidad.png", "aula_simultaneidad", encuadrar),

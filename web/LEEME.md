@@ -8,4 +8,4 @@
 
 Crea `web/en/index.html` con `lang="en"`, contenido traducido y canonical `https://grafcetconnect.com/en/`. En ambas páginas declara los mismos enlaces `hreflang` recíprocos, `es` para la raíz, `en` para `/en/` y `x-default` para la raíz. Reutiliza `/estilos.css` y `/img/`, enlaza ambas versiones entre sí y añade la URL inglesa al sitemap. [Versiones localizadas en Google](https://developers.google.com/search/docs/specialty/international/localized-versions?hl=es)
 
-Si sustituyes una captura publicada, cambia su nombre y actualiza sus referencias para evitar que una caché conserve la versión anterior.
+Si sustituyes una captura publicada, cambia su nombre o añade un parámetro de versión (`?v=AAAAMMDDx`) y actualiza sus referencias para evitar que una caché (`/img/*` se sirve con `max-age=31536000`) conserve la versión anterior.

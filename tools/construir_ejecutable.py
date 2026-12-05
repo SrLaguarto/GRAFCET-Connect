@@ -178,6 +178,9 @@ def _entregas(dist: Path) -> int:
     base = salida / f"GRAFCET-Connect-{VERSION}-win64"
     zip_portable = shutil.make_archive(str(base), "zip", root_dir=salida, base_dir=NOMBRE)
     print(f"Portable: {zip_portable}", flush=True)
+    zip_fijo = salida / "GRAFCET-Connect-portable.zip"
+    shutil.copyfile(zip_portable, zip_fijo)
+    print(f"Portable con nombre fijo (súbalo también a la release): {zip_fijo}", flush=True)
     iscc = _iscc()
     if iscc is None:
         print("AVISO: Inno Setup no está instalado; no se ha creado el instalador.", flush=True)

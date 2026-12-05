@@ -79,18 +79,26 @@
   var etapa = movimientoReducido ? 1 : 0;
   var marcha = 0;
   var paro = 1;
+  var pulsado = { marcha: false, paro: false };
+  var enclavado = { marcha: false, paro: false };
   var modoAuto = !movimientoReducido;
   var temporizador = null;
   var pasoAuto = 0;
 
-  function actualizarPastilla(el, val) {
+  function actualizarPastilla(el, val, estaEnclavado) {
     el.classList.toggle("activa", val === 1);
+    el.classList.toggle("enclavada", Boolean(estaEnclavado));
     var pastilla = el.querySelector(".pastilla-bool");
     if (pastilla) {
       pastilla.textContent = String(val);
     }
     if (el.tagName === "BUTTON") {
       el.setAttribute("aria-pressed", val === 1 ? "true" : "false");
+      if (estaEnclavado) {
+        el.setAttribute("title", "Enclavado (Ctrl+clic para soltar)");
+      } else {
+        el.removeAttribute("title");
+      }
     }
   }
 
@@ -98,9 +106,9 @@
     svg.setAttribute("data-estado", etapa === 1 ? "e1" : "e0");
     svg.setAttribute("data-marcha", marcha === 1 ? "1" : "0");
     svg.setAttribute("data-paro", paro === 1 ? "1" : "0");
-    actualizarPastilla(btnMarcha, marcha);
-    actualizarPastilla(btnParo, paro);
-    actualizarPastilla(filaMotor, etapa === 1 ? 1 : 0);
+    actualizarPastilla(btnMarcha, marcha, enclavado.marcha);
+    actualizarPastilla(btnParo, paro, enclavado.paro);
+    actualizarPastilla(filaMotor, etapa === 1 ? 1 : 0, false);
 
     var chip = filaMotor.querySelector(".chip-etapa");
     if (chip) {
@@ -136,6 +144,109 @@
     render();
   }
 
+  function sincronizarEntradas() {
+    marcha = pulsado.marcha || enclavado.marcha ? 1 : 0;
+    paro = pulsado.paro || enclavado.paro ? 0 : 1;
+  }
+
+  function reiniciarEntradas() {
+    pulsado.marcha = false;
+    pulsado.paro = false;
+    enclavado.marcha = false;
+    enclavado.paro = false;
+    sincronizarEntradas();
+  }
+
+  function liberarPulsador(clave) {
+    if (!pulsado[clave]) {
+      return;
+    }
+    pulsado[clave] = false;
+    sincronizarEntradas();
+    evaluar();
+  }
+
+  function conectarPulsador(el, clave) {
+    el.addEventListener("pointerdown", function (ev) {
+      if (ev.pointerType === "mouse" && ev.button !== 0) {
+        return;
+      }
+      detenerAuto();
+      if (ev.ctrlKey || ev.metaKey) {
+        enclavado[clave] = !enclavado[clave];
+        pulsado[clave] = false;
+        sincronizarEntradas();
+        evaluar();
+        return;
+      }
+      pulsado[clave] = true;
+      if (el.setPointerCapture && ev.pointerId !== undefined) {
+        try {
+          el.setPointerCapture(ev.pointerId);
+        } catch (e) {
+          /* Puntero sintético sin captura */
+        }
+      }
+      sincronizarEntradas();
+      evaluar();
+    });
+
+    el.addEventListener("pointerup", function () {
+      liberarPulsador(clave);
+    });
+    el.addEventListener("pointerleave", function (ev) {
+      if (el.hasPointerCapture && ev.pointerId !== undefined) {
+        try {
+          if (el.hasPointerCapture(ev.pointerId)) {
+            return;
+          }
+        } catch (e) {
+          /* Ignorar si el pointerId no es válido */
+        }
+      }
+      liberarPulsador(clave);
+    });
+    el.addEventListener("pointercancel", function () {
+      liberarPulsador(clave);
+    });
+    el.addEventListener("blur", function () {
+      liberarPulsador(clave);
+    });
+
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key !== " " && ev.key !== "Enter") {
+        return;
+      }
+      ev.preventDefault();
+      if (ev.repeat) {
+        return;
+      }
+      detenerAuto();
+      if (ev.ctrlKey || ev.metaKey) {
+        enclavado[clave] = !enclavado[clave];
+        pulsado[clave] = false;
+        sincronizarEntradas();
+        evaluar();
+        return;
+      }
+      pulsado[clave] = true;
+      sincronizarEntradas();
+      evaluar();
+    });
+
+    el.addEventListener("keyup", function (ev) {
+      if (ev.key !== " " && ev.key !== "Enter") {
+        return;
+      }
+      ev.preventDefault();
+      liberarPulsador(clave);
+    });
+
+    el.addEventListener("contextmenu", function (ev) {
+      ev.preventDefault();
+    });
+  }
+
   function iniciarAuto() {
     if (temporizador) {
       clearInterval(temporizador);
@@ -143,8 +254,7 @@
     modoAuto = true;
     pasoAuto = 0;
     etapa = 0;
-    marcha = 0;
-    paro = 1;
+    reiniciarEntradas();
     render();
 
     temporizador = setInterval(function () {
@@ -169,24 +279,19 @@
     }, 1500);
   }
 
-  btnMarcha.addEventListener("click", function () {
-    detenerAuto();
-    marcha = marcha === 1 ? 0 : 1;
-    evaluar();
-  });
+  conectarPulsador(btnMarcha, "marcha");
+  conectarPulsador(btnParo, "paro");
 
-  btnParo.addEventListener("click", function () {
-    detenerAuto();
-    paro = paro === 1 ? 0 : 1;
-    evaluar();
+  window.addEventListener("blur", function () {
+    liberarPulsador("marcha");
+    liberarPulsador("paro");
   });
 
   if (btnReset) {
     btnReset.addEventListener("click", function () {
       detenerAuto();
       etapa = 0;
-      marcha = 0;
-      paro = 1;
+      reiniciarEntradas();
       render();
     });
   }

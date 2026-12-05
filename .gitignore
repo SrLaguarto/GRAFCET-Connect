@@ -11,3 +11,10 @@ build/
 dist/
 
 escritorio/_clave_sello.py
+
+# Secretos: nunca se versionan
+.env
+.env.*
+*.pem
+*.key
+*.pfx
