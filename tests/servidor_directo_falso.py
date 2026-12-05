@@ -46,7 +46,6 @@ class ServidorDirecto:
                                 respuesta.append({"id": identidad, "code": 406, "error": "señal de entrada"})
                             else:
                                 senal["value"] = elemento["value"]
-                                respuesta.append({"id": identidad, "value": senal["value"]})
                         else:
                             respuesta.append({"id": identidad, "value": senal.get("value", False)})
                 else:

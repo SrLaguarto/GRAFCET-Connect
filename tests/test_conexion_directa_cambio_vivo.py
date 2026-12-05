@@ -147,7 +147,7 @@ class CambioVivoDirecto(BaseQt):
         self.esperar(lambda: bool(panel.config.uniones[0].motivo), w)
         self.assertIn("tipo", panel.config.uniones[0].motivo.lower())
 
-    def test_E27_escritura_omitida_en_respuesta_marca_perdida_y_no_calla(self):
+    def test_E31_escritura_omitida_en_respuesta_cuenta_como_escrita(self):
         from conexion.adaptador_directo import AdaptadorDirecto
         from conexion.configuracion import Configuracion
         from conexion.intercambio_directo import TransporteDirecto
@@ -163,10 +163,120 @@ class CambioVivoDirecto(BaseQt):
             t.preparar(a, m.doc)
         with mock.patch.object(t, "pedir", return_value=[]):
             res = t.escribir(a.salidas, {"motor": True})
-        self.assertEqual(res, {})
-        self.assertEqual(config.uniones[0].motivo, "señal no encontrada")
-        self.assertTrue(t._catalogo_pendiente)
-        self.assertEqual(t.avisos, ["«X»: señal no encontrada"])
+        self.assertEqual(res, {"motor": True})
+        self.assertEqual(t.ultimos, {"x1": True})
+        self.assertEqual(config.uniones[0].motivo, "")
+        self.assertFalse(t._catalogo_pendiente)
+        self.assertEqual(t.avisos, [])
+
+    def test_E31_a_salidas_booleanas_y_numericas_sin_perderse_y_apagado(self):
+        servidor = ServidorDirecto([
+            senal("i1", "Pasar", papel="Input", valor=False),
+            senal("q1", "Bomba", papel="Output", valor=False),
+            senal("q2", "Valvula", papel="Output", valor=False),
+            senal("q3", "Consigna", tipo="Int", papel="Output", valor=0),
+            senal("q4", "Velocidad", tipo="Float", papel="Output", valor=0.0),
+        ])
+        self.addCleanup(servidor.cerrar)
+        w, e = self.vacio()
+        v_in = e.ed.add_variable("Pasar", "input", {"kind": "bool"})
+        v_b1 = e.ed.add_variable("Bomba", "output", {"kind": "bool"})
+        v_b2 = e.ed.add_variable("Valvula", "output", {"kind": "bool"})
+        v_int = e.ed.add_variable("Consigna", "output", {"kind": "int"})
+        v_dec = e.ed.add_variable("Velocidad", "output", {"kind": "decimal", "scale": 1})
+        s0 = e.ed.add_step("g", "0", True, at=(100, 80))
+        s1 = e.ed.add_step("g", "1", False, at=(100, 200))
+        t0, _ = e.ed.add_transition("g", "Pasar", pre=[s0], post=[s1], at=(100, 140))
+        e.ed.add_continuous_action(s0, v_b1, "true")
+        e.ed.add_stored_action(s0, v_int, "activation", "5")
+        e.ed.add_stored_action(s0, v_dec, "activation", "1.5")
+        e.ed.add_continuous_action(s1, v_b2, "true")
+        e.ed.add_stored_action(s1, v_int, "activation", "12")
+        e.ed.add_stored_action(s1, v_dec, "activation", "3.5")
+        e.cambia()
+        self.addCleanup(w.modbus.cerrar)
+        self.addCleanup(w.hide)
+        w.mostrar_es()
+        w.show()
+        panel = w.panel_es
+        panel.directa.selector.setCurrentIndex(1)
+        panel.directa.host.setText("127.0.0.1")
+        panel.directa.puerto.setValue(servidor.puerto)
+        panel.directa.catalogo = list(servidor.senales)
+        panel.directa.catalogo_leido = True
+        for vid, sid in ((v_in, "i1"), (v_b1, "q1"), (v_b2, "q2"), (v_int, "q3"), (v_dec, "q4")):
+            panel.directa.unir(vid, sid)
+        w._conectar_modbus()
+        self.esperar(lambda: w.modbus.estado == "conectado", w)
+        self.esperar(lambda: panel.directa.firma_catalogo is not None, w)
+        desde = len(servidor.peticiones)
+
+        w.a_ejecutar.setChecked(True)
+        self.esperar(lambda: servidor.senales[1]["value"] is True and servidor.senales[3]["value"] == 5, w)
+        fin = time.monotonic() + 1.1
+        while time.monotonic() < fin:
+            QApplication.processEvents()
+            time.sleep(0.005)
+        self.assertEqual(w.modbus.escritos.get(v_b1), True)
+        self.assertEqual(panel.directa._valores_presentados["q1"][1], True)
+        self.assertEqual(panel.directa._valores_presentados["q3"][1], 5)
+        self.assertEqual(float(panel.directa._valores_presentados["q4"][1]), 1.5)
+
+        servidor.senales[0]["value"] = True
+        self.esperar(
+            lambda: servidor.senales[1]["value"] is False and servidor.senales[2]["value"] is True
+            and servidor.senales[3]["value"] == 12,
+            w,
+        )
+        fin = time.monotonic() + 1.1
+        while time.monotonic() < fin:
+            QApplication.processEvents()
+            time.sleep(0.005)
+        self.assertEqual(w.modbus.escritos.get(v_b1), False)
+        self.assertEqual(w.modbus.escritos.get(v_b2), True)
+        self.assertEqual(panel.directa._valores_presentados["q1"][1], False)
+        self.assertEqual(panel.directa._valores_presentados["q2"][1], True)
+        self.assertEqual(panel.directa._valores_presentados["q3"][1], 12)
+        self.assertEqual(float(panel.directa._valores_presentados["q4"][1]), 3.5)
+        self.assertTrue(all(not u.motivo for u in panel.config.uniones))
+        catalogos = [p for p in servidor.peticiones[desde:] if p[1] == "/api/tags"]
+        self.assertEqual(catalogos, [])
+
+    def test_E31_b_respuesta_con_senales_correctas_sigue_funcionando(self):
+        from conexion.adaptador_directo import AdaptadorDirecto
+        from conexion.configuracion import Configuracion
+        from conexion.intercambio_directo import TransporteDirecto
+        from helpers import M, session
+        m = M().var("motor", "output").step("E0", True)
+        m.cont("E0", "motor")
+        config = Configuracion(host="127.0.0.1", puerto=7410, modo="directo")
+        config.uniones = [Union("motor", "x1", "X", "Bit", "output")]
+        t = TransporteDirecto(config)
+        self.addCleanup(t.cerrar)
+        a = AdaptadorDirecto(config, session(m.compile()))
+        with mock.patch.object(t, "catalogo", return_value=[senal("x1", "X", papel="Output")]):
+            t.preparar(a, m.doc)
+        with mock.patch.object(t, "pedir", return_value=[{"id": "x1", "value": True}]):
+            res = t.escribir(a.salidas, {"motor": True})
+        self.assertEqual(res, {"motor": True})
+        self.assertEqual(t.ultimos, {"x1": True})
+        self.assertEqual(config.uniones[0].motivo, "")
+        self.assertFalse(t._catalogo_pendiente)
+        self.assertEqual(t.avisos, [])
+
+    def test_E31_c_senal_que_desaparece_responde_error_y_corta_con_arreglar(self):
+        servidor = ServidorDirecto([senal("x1", "X", papel="Output")])
+        self.addCleanup(servidor.cerrar)
+        w, e, vid, panel = self._preparar_actuador(servidor)
+        w.a_ejecutar.setChecked(True)
+        self.esperar(lambda: servidor.senales[0]["value"] is True, w)
+        servidor.senales = []
+        self.esperar(lambda: w.modbus.estado == "error" and panel.b_arreglar.isVisibleTo(panel), w)
+        QApplication.processEvents()
+        self.assertTrue(w.modbus.requiere_arreglar)
+        self.assertEqual(panel.config.uniones[0].motivo, "señal no encontrada")
+        self.assertTrue(panel.b_arreglar.isVisibleTo(panel))
+        self.assertTrue(panel.b_arreglar.isEnabled())
 
     def test_E27b_sin_relectura_periodica_de_catalogo_en_ciclo_normal(self):
         servidor = ServidorDirecto([

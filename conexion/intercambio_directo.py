@@ -128,11 +128,11 @@ class TransporteDirecto(ClienteDirecto):
         if not isinstance(datos, list):
             raise ErrorDirecto("Respuesta de escritura inválida")
         self.ultimo_envio = ahora
-        confirmados = {
-            d.get("id") for d in datos
-            if isinstance(d, dict) and not (d.get("error") or d.get("code", 200) >= 400)
+        errores = {
+            d.get("id"): d
+            for d in datos
+            if isinstance(d, dict) and (d.get("error") or d.get("code", 200) >= 400)
         }
-        errores = {d.get("id"): d for d in datos if d.get("error") or d.get("code", 200) >= 400}
         for union in cambios:
             if union.id in errores:
                 dato = errores[union.id]
@@ -144,13 +144,10 @@ class TransporteDirecto(ClienteDirecto):
                 aviso = f"«{union.nombre}»: {union.motivo}"
                 if aviso not in self.avisos:
                     self.avisos.append(aviso)
-            elif union.id not in confirmados:
-                self.perder(union)
             else:
                 self.ultimos[union.id] = valores[union.variable]
-        cambios_ids = {u.id for u in cambios}
         return {
             u.variable: valores[u.variable]
             for u in validas
-            if u.id not in cambios_ids or u.id in confirmados
+            if u.id not in errores
         }

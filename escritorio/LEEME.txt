@@ -1,12 +1,15 @@
-GRAFCET Connect (versión portable 1.2.1)
+GRAFCET Connect (versión portable 1.2.2)
 ====================================================
 
 Abrir: doble clic en «GRAFCET Connect.exe». No necesita instalación ni conexión a la red. La carpeta entera es el
 programa: puede copiarse a otro sitio o a un USB, pero «GRAFCET Connect.exe» no funciona separado de ella.
 
-Instalador (alternativa): «GRAFCET-Connect-1.2.1-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
+Instalador (alternativa): «GRAFCET-Connect-1.2.2-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
 acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .grafnet si lo dejas marcado y se desinstala desde
 Configuración > Aplicaciones. Contiene la misma carpeta que la versión portable (P-IMP-103).
+
+Novedades 1.2.2
+- En conexión directa con el simulador de fábricas, las salidas ya no se muestran apagadas ni se dan por perdidas.
 
 Novedades 1.2.1
 - Si en el simulador de fábricas sustituyes o reconfiguras una pieza y alguna variable se queda sin señal, la conexión
