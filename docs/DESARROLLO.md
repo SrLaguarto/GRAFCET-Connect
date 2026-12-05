@@ -40,13 +40,13 @@ en Play vuelve a la situación inicial sin cerrar la conexión y lee las entrada
 (archivo único con sello; no admite carpetas ni JSON sueltos); «Guardar» y «Guardar como…» guardan el modelo en curso con su
 dibujo en ese archivo. Con «Proyecto > Nuevo proyecto» se crea un modelo vacío; en Pausa, un ejemplo o un modelo abierto se edita con el editor de un secuencial: etapas, transiciones, enlaces, receptividades, deshacer, diagnósticos y recuperación (P-IMP-32). La paleta tiene ocho fichas, en dos columnas; pide cuatro filas y, en ventanas bajas, se encoge a tres con barra de desplazamiento: Etapa, Transición, Simultaneidad, Acción, Macroetapa, Encapsulante, **Grafcet parcial** (marco redondeado con «G»: se suelta en un hueco y crea un grafcet parcial vacío) y **Forzado**, que soltado en un hueco crea un borrador suelto (`G?{?}`) y, unido a una etapa, se configura como la orden `G{ }`; un borrador suelto o incompleto bloquea Play hasta completarlo (P-IMP-61, P-IMP-62, P-IMP-65, P-IMP-66, P-IMP-68 y P-IMP-72). Supr con una acción o una orden señalada borra solo esa acción u orden, no la etapa; «Equidistanciar» ordena las alturas de una cadena (P-IMP-65).
 
-- Desde el código: doble clic en «Abrir simulador.bat», o `python escritorio/simulador.py [modelo]`.
-- Versión portable: «Construir ejecutable.bat» (o `python tools/construir_ejecutable.py`) deja el programa en
+- Desde el código: `python escritorio/simulador.py [modelo]`.
+- Versión portable: `python tools/construir_ejecutable.py` deja el programa en
   `dist/GRAFCET Connect/`. Esa carpeta entera es el programa: se copia donde se quiera y se abre `GRAFCET Connect.exe`, sin instalar
   Python. `dist/` y `build/` no se versionan.
 - Instalador (P-IMP-103): en la construcción repartible, `tools/construir_ejecutable.py` (función `_entregas`) crea también el zip
-  portable `dist/GRAFCET-Connect-1.0.0-win64.zip` y, si Inno Setup 6 está instalado, compila `tools/instalador.iss` en
-  `dist/GRAFCET-Connect-1.0.0-setup.exe`. Ambos contienen la misma carpeta; sin Inno Setup, la construcción avisa y solo queda el zip.
+  portable `dist/GRAFCET-Connect-X.Y.Z-win64.zip` y, si Inno Setup 6 está instalado, compila `tools/instalador.iss` en
+  `dist/GRAFCET-Connect-X.Y.Z-setup.exe`. Ambos contienen la misma carpeta; sin Inno Setup, la construcción avisa y solo queda el zip.
   También deja una copia del instalador con nombre fijo, `dist/GRAFCET-Connect-setup.exe`. En cada release se suben los dos
   instaladores (con versión y con nombre fijo), de modo que
   `https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe` siempre baja la última versión.
@@ -114,7 +114,13 @@ servidores locales simulados: **pendiente validar una escena real con el simulad
 
 ### Banco de pruebas y comparador de decisiones
 
-Doble clic en «Probar banco de pruebas.bat» abre el banco en el navegador: ejemplos que se pueden ejecutar cambiando entradas y avanzando el tiempo. «Comparar decisiones.bat» abre el comparador (P-IMP-21): para cada cuestión abierta de la hoja 08, el mismo ejemplo se ejecuta una vez por lectura, lado a lado, con un guion de pasos. Se elige con «Esta es la buena» o «Dejar abierta», y la respuesta queda en `docs/decisiones.json`. También se puede abrir desde la consola:
+El banco abre en el navegador ejemplos que se pueden ejecutar cambiando entradas y avanzando el tiempo:
+
+```bash
+python tools/banco_de_pruebas.py --abrir
+```
+
+El comparador (P-IMP-21) ejecuta, para cada cuestión abierta de la hoja 08, el mismo ejemplo una vez por lectura, lado a lado, con un guion de pasos. Se elige con «Esta es la buena» o «Dejar abierta», y la respuesta queda en `docs/decisiones.json`:
 
 ```bash
 python tools/banco_de_pruebas.py --abrir --comparar
@@ -187,7 +193,7 @@ El núcleo se ha hecho solo con los doce documentos del paquete. El 25-10-2026, 
 
 ## Licencia
 
-GRAFCET Connect (versión 1.0.0) es software libre y de código abierto, publicado con la licencia **GPL-3.0**. El texto completo está en el fichero [LICENSE](../LICENSE) de la raíz. El código está en https://github.com/SrLaguarto/GRAFCET-Connect.
+GRAFCET Connect es software libre y de código abierto, publicado con la licencia **GPL-3.0**. El texto completo está en el fichero [LICENSE](../LICENSE) de la raíz. El código está en https://github.com/SrLaguarto/GRAFCET-Connect.
 
 Además, el autor ofrece **licencias comerciales bajo petición** a quien quiera usar GRAFCET Connect en un producto o servicio que no pueda cumplir la GPL-3.0. Se piden a través de GitHub: https://github.com/SrLaguarto. En la práctica:
 

@@ -16,9 +16,7 @@ ningún activo.
 El comparador de decisiones (/comparar, P-IMP-21) ejecuta el ejemplo de cada cuestión abierta una vez
 por lectura, lado a lado, y guarda la elección del responsable en docs/decisiones.json.
 
-Uso:  python tools/banco_de_pruebas.py [--port 8765] [--abrir] [--comparar]
-      o doble clic en «Probar banco de pruebas.bat» o «Comparar decisiones.bat»
-"""
+Uso:  python tools/banco_de_pruebas.py [--port 8765] [--abrir] [--comparar]"""
 from __future__ import annotations
 
 import argparse

@@ -4,7 +4,7 @@ Hoja de trabajo · 25-10-2026 · Responsable: SrLaguarto
 
 ## Cómo rellenarla
 
-> **Más cómodo: el comparador.** «Comparar decisiones.bat» abre cada cuestión con su ejemplo ejecutándose una vez por cada opción, lado a lado; se elige con un botón y la respuesta se guarda en `docs/decisiones.json` (P-IMP-21). Esta hoja sigue valiendo para citar cláusulas y para el bloque 9.
+> **Más cómodo: el comparador.** `python tools/banco_de_pruebas.py --abrir --comparar` abre cada cuestión con su ejemplo ejecutándose una vez por cada opción, lado a lado; se elige con un botón y la respuesta se guarda en `docs/decisiones.json` (P-IMP-21). Esta hoja sigue valiendo para citar cláusulas y para el bloque 9.
 
 1. Marca **una** opción con una X: `[X]`. Si ninguna te convence, marca **Otra** y escríbela.
 2. Si consultas la norma, apunta la **cláusula y la página** que lo respaldan, y si el texto es **normativo** o solo una **nota/ejemplo**. Una nota o un ejemplo no obligan; esto es lo que pide U-01.
