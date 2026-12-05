@@ -17,7 +17,7 @@
   --acento-suave: #cfeee6;
   --acento-borde: #8fd3c3;
   --sim: #157a35;
-  --sim-vivo: #22c55e;
+  --sim-vivo: #40d641;
   --sim-suave: #e3f4e8;
   --sim-borde: #8cc9a0;
   --papel-entrada: #15747b;
@@ -617,10 +617,17 @@ button.fila-var:hover {
   font-variant-numeric: tabular-nums;
 }
 
+/* Verde eléctrico, el mismo de la simulación en el programa */
+.fila-var.activa,
+button.fila-var.activa:hover {
+  border-color: var(--sim-vivo);
+  box-shadow: inset 0 0 0 1px var(--sim-vivo);
+}
+
 .fila-var.activa .pastilla-bool {
-  background: var(--bool-1-fondo);
-  border-color: var(--bool-1-borde);
-  color: var(--bool-1-texto);
+  background: var(--sim-vivo);
+  border-color: var(--sim-vivo);
+  color: #052e0b;
 }
 
 .fila-var.enclavada .pastilla-bool {
@@ -741,7 +748,7 @@ button.fila-var:hover {
 }
 
 .gf-token {
-  fill: var(--sim);
+  fill: var(--sim-vivo);
   opacity: 0;
   transform-origin: center;
   transition: opacity 0.2s ease;
@@ -807,7 +814,7 @@ button.fila-var:hover {
 .svg-grafcet[data-estado="e0"] #etapa-0 .gf-etapa-num,
 .svg-grafcet[data-estado="e1"] #etapa-1 .gf-etapa-num,
 .svg-grafcet[data-estado="e1"] #accion-motor .gf-accion-texto {
-  fill: var(--bool-1-texto);
+  fill: var(--sim-vivo);
 }
 
 .svg-grafcet[data-estado="e0"] #etapa-0 .gf-token,
@@ -829,11 +836,11 @@ button.fila-var:hover {
 .svg-grafcet[data-marcha="1"] #rec-t1-marcha,
 .svg-grafcet[data-paro="1"] #rec-t1-paro,
 .svg-grafcet[data-paro="0"] #rec-t2-paro {
-  fill: var(--bool-1-texto);
+  fill: var(--sim-vivo);
 }
 
 .svg-grafcet[data-paro="0"] #rec-t2-paro-barra {
-  stroke: var(--bool-1-texto);
+  stroke: var(--sim-vivo);
 }
 
 @media (prefers-reduced-motion: reduce) {
