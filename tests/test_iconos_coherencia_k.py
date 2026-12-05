@@ -131,14 +131,14 @@ class CoherenciaK(unittest.TestCase):
         dialogo = self.dialogo(self.panel())
         self.assertTrue(dialogo.b_traer.isEnabled())
         tabla, filas = dialogo.tablas[0]
-        tabla.item(1, 2).setText("Xmotor permiso")
+        tabla.item(0, 2).setText("Xmotor permiso")
         self.assertTrue(dialogo.motivos.isVisible())
         self.assertIn("Xmotor permiso", dialogo.motivos.toolTip())
         self.assertIn("se confundiría", dialogo.motivos.toolTip())
         self.assertFalse(dialogo.b_traer.isEnabled())
-        self.assertEqual(tabla.item(0, 0).text(), "ya traída")
-        self.assertTrue(tabla.item(0, 0).textAlignment() & Qt.AlignmentFlag.AlignHCenter)
-        self.assertEqual(tabla.item(0, 0).foreground().color().name(), estilo.TINTA_2)
+        self.assertEqual(tabla.item(1, 0).text(), "ya traída")
+        self.assertTrue(tabla.item(1, 0).textAlignment() & Qt.AlignmentFlag.AlignHCenter)
+        self.assertEqual(tabla.item(1, 0).foreground().color().name(), estilo.TINTA_2)
 
     def test_SK106_mismo_terminal_internas_ocultas_y_valor_por_piloto(self):
         panel = self.panel()

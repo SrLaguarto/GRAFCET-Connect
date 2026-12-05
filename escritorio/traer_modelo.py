@@ -107,6 +107,7 @@ class Propuestas:
             nombre = ya or proponer(nombre_visible(senal))
             marcada = not bool(ya)
             self.filas.append(Fila(senal, nombre, marcada, ya))
+        self.filas.sort(key=lambda fila: bool(fila.ya))
         self.validar()
 
     def validar(self):

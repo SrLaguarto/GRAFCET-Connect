@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QStackedWidget
 from shiboken6 import isValid
 
 from . import estilo
-from .componentes_comunes import MenuGrafcet, acotar_desplegable
+from .componentes_comunes import MenuGrafcet, acotar_desplegable, colocar_desplegable
 from .dialogo_base import DialogoBase, ajustar_a_pantalla
 from .interaccion_propiedades import ArrastrePropiedades
 from . import textos
@@ -942,8 +942,7 @@ class ListaDentroDeVentana:
         super().showPopup()
         lista = self.view().window()
         ancho = min(lista.width(), self.window().width(), self.screen().availableGeometry().width())
-        lista.resize(ancho, lista.height())
-        lista.move(posicion_emergente(self, lista.pos(), lista.size()))
+        colocar_desplegable(self, lista, ancho=ancho)
 
 
 class _ComboConfiguracion(_SinRueda, ListaDentroDeVentana, QComboBox):

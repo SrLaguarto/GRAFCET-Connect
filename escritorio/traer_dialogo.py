@@ -618,6 +618,7 @@ class DialogoTraer(_DialogoFlotanteDirecto):
             [f for f in self.propuestas.filas if not interna(f.senal) and f.senal["kind"].lower() == "input"]
             + [f for f in self.propuestas.filas if not interna(f.senal) and f.senal["kind"].lower() == "output"]
         )
+        escena.sort(key=lambda fila: bool(fila.ya))
         internas = [f for f in self.propuestas.filas if interna(f.senal)]
         self.grupo("Señales de la escena", escena, False, leyenda_auto=True)
         self.grupo("Del propio simulador", internas, True)
@@ -631,6 +632,14 @@ class DialogoTraer(_DialogoFlotanteDirecto):
         self._repartir_columnas()
         QTimer.singleShot(0, self, self._repartir_columnas)
         self.pintar()
+        self._desplazar_arriba()
+        QTimer.singleShot(0, self, self._desplazar_arriba)
+
+    def _desplazar_arriba(self):
+        self.area_scroll.verticalScrollBar().setValue(0)
+        for tabla, _ in self.tablas:
+            tabla.verticalScrollBar().setValue(0)
+            tabla.scrollToTop()
 
     def tras_limpiar(self):
         from .escena_modelo import resumen_lectura

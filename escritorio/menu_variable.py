@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QLabel, QSizePolicy, QSt
 from . import estilo
 from .textos import nombre_tipo
 from .ayudas_emergentes import mostrar_ayuda
-from .componentes_comunes import acotar_desplegable, pintar_barra_papel
+from .componentes_comunes import acotar_desplegable, colocar_desplegable, pintar_barra_papel
 
 UMBRAL_FILTRO = 10
 MARGEN, ANCHO_BARRA, HUECO = estilo.E2, round(estilo.BARRA_PAPEL_ANCHO), estilo.R_CONTROL
@@ -294,8 +294,7 @@ class ComboMenu(QComboBox):
             marco.setStyleSheet(f"background: {estilo.SUPERFICIE}; border: 1px solid {estilo.BORDE_CONTROL};")
             marco.setFixedWidth(ancho)
         super().showPopup()
-        if marco is not None and marco.isWindow() and marco.x() != self.mapToGlobal(QPoint(0, 0)).x():
-            marco.move(self.mapToGlobal(QPoint(0, 0)).x(), marco.y())
+        colocar_desplegable(self, marco, ancho=ancho)
 
     def hidePopup(self) -> None:  # noqa: N802
         if self.filtro_menu.filtro:

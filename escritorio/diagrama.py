@@ -1433,10 +1433,6 @@ class SelectorAccion(ComboMenu):
         (decisión del responsable, 12-nov-2026)."""
         super().showPopup()
         self.cierre.suelta_pendiente()  # (la suelta del doble clic que abrió la lista no la cierra ni elige)
-        marco = self.view().parentWidget()
-        if marco is not None and marco.isWindow():
-            marco.setFixedWidth(self.ancho_lista())
-            marco.move(self.mapToGlobal(QPoint(0, 0)).x(), marco.y())
 
     def hidePopup(self) -> None:  # noqa: N802
         super().hidePopup()

@@ -8,10 +8,11 @@ Reúne las cuatro piezas compartidas entre Consola, Variables, Propiedades, E/S,
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPaintEvent, QPen, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QApplication,
     QComboBox,
     QDialog,
     QDialogButtonBox,
@@ -468,6 +469,7 @@ class _FiltroDesplegableAcotado(QObject):
             contenedor.setMaximumHeight(self.max_alto + 2)
         ventana = self._vista.window()
         if ventana is not None and ventana.windowFlags() & Qt.WindowType.Popup:
+            ventana.setMinimumHeight(0)
             ventana.setMaximumHeight(self.max_alto + 2)
             if ventana.height() > self.max_alto + 2:
                 ventana.resize(ventana.width(), self.max_alto + 2)
@@ -506,6 +508,51 @@ def acotar_desplegable(
         vista.installEventFilter(filtro)
         filtro.aplicar()
     return control
+
+
+def colocar_desplegable(
+    control: QWidget,
+    marco: QWidget | None,
+    ancho: int | None = None,
+) -> None:
+    """Coloca el popup pegado a su caja: debajo si cabe en la pantalla, si no encima, o en el lado con más hueco."""
+    if marco is None or not marco.isWindow():
+        return
+    origen = control.mapToGlobal(QPoint(0, 0))
+    pantalla = control.screen() or QApplication.screenAt(origen) or QApplication.primaryScreen()
+    if pantalla is None:
+        return
+    disponible = pantalla.availableGeometry()
+    ancho_final = min(int(ancho) if ancho is not None else marco.width(), disponible.width())
+    alto_deseado = marco.height()
+    caja_top = origen.y()
+    caja_abajo = caja_top + control.height()
+    hueco_abajo = disponible.bottom() - caja_abajo + 1
+    hueco_arriba = caja_top - disponible.top()
+    if alto_deseado <= hueco_abajo:
+        alto = alto_deseado
+        y = caja_abajo
+    elif alto_deseado <= hueco_arriba:
+        alto = alto_deseado
+        y = caja_top - alto
+    elif hueco_abajo >= hueco_arriba:
+        alto = max(1, hueco_abajo)
+        y = caja_abajo
+    else:
+        alto = max(1, hueco_arriba)
+        y = caja_top - alto
+    if alto < marco.height():
+        if isinstance(control, QComboBox):
+            filtro = getattr(control.view(), "_filtro_acotado_gc", None)
+            if isinstance(filtro, _FiltroDesplegableAcotado):
+                filtro.max_alto = max(1, alto - 2)
+        marco.setFixedHeight(alto)
+        if marco.layout() is not None:
+            marco.layout().activate()
+    elif marco.width() != ancho_final:
+        marco.resize(ancho_final, marco.height())
+    x = max(disponible.left(), min(origen.x(), disponible.right() - ancho_final + 1))
+    marco.move(x, y)
 
 
 class DesplegableAcotado(QComboBox):

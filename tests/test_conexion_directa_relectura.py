@@ -73,7 +73,7 @@ class Relectura(unittest.TestCase):
     def test_SCD26_nombre_de_variable_de_otro_papel_en_rojo(self):
         catalogo = [self.senal, senal("sensor", "led")]
         self.releer(catalogo)
-        self.assertIn("Ya hay", self.propuestas(catalogo).filas[1].motivo)
+        self.assertIn("Ya hay", self.propuestas(catalogo).filas[0].motivo)
 
     def test_SCD27_salida_borrada_no_se_une_a_sensor(self):
         catalogo = [senal("sensor", "led")]

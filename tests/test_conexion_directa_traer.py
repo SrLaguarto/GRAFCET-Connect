@@ -71,9 +71,9 @@ class TraerES(unittest.TestCase):
         self.assertTrue(propuestas.filas[0].existente)
         self.assertIn("1 unidas", traer(propuestas, HistorialUniones()))
         propuestas = Propuestas(self.edicion, self.config, [senal("a", "Marcha"), senal("b", "Marcha", papel="Output")])
-        self.assertEqual(propuestas.filas[0].ya, "Marcha")
-        self.assertFalse(propuestas.filas[0].marcada)
-        self.assertIn("Ya hay", propuestas.filas[1].motivo)
+        self.assertIn("Ya hay", propuestas.filas[0].motivo)
+        self.assertEqual(propuestas.filas[1].ya, "Marcha")
+        self.assertFalse(propuestas.filas[1].marcada)
 
     def test_SCD13_repetidos_impiden_crear_dos_variables(self):
         propuestas = Propuestas(self.edicion, self.config, [senal("a", "Marcha"), senal("b", "Marcha")])
