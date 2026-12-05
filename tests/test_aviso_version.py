@@ -512,7 +512,7 @@ class ActualizacionSegundoPlano(unittest.TestCase):
             "RestartApplications=no",
             "skipifsilent",
             "PrepareToInstall",
-            "ERROR_SHARING_VIOLATION = 32",
+            "GC_ERROR_COMPARTICION = 32",
         ):
             self.assertIn(directiva, iss)
         self.assertNotIn("taskkill", iss.lower())

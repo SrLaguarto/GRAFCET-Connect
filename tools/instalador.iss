@@ -89,12 +89,12 @@ Filename: "{app}\{#Exe}"; Description: "Abrir {#Nombre}"; Flags: nowait postinst
 
 [Code]
 const
-  GENERIC_READ = $80000000;
-  GENERIC_WRITE = $40000000;
-  OPEN_EXISTING = 3;
-  FILE_ATTRIBUTE_NORMAL = $00000080;
-  INVALID_HANDLE_VALUE = $FFFFFFFF;
-  ERROR_SHARING_VIOLATION = 32;
+  GC_LECTURA = $80000000;
+  GC_ESCRITURA = $40000000;
+  GC_ABRIR_EXISTENTE = 3;
+  GC_ATRIBUTO_NORMAL = $00000080;
+  GC_MANEJADOR_INVALIDO = $FFFFFFFF;
+  GC_ERROR_COMPARTICION = 32;
 
 function CreateFileW(
   lpFileName: String;
@@ -116,15 +116,15 @@ begin
     Exit;
   Manejador := CreateFileW(
     Ruta,
-    GENERIC_READ or GENERIC_WRITE,
+    GC_LECTURA or GC_ESCRITURA,
     0,
     0,
-    OPEN_EXISTING,
-    FILE_ATTRIBUTE_NORMAL,
+    GC_ABRIR_EXISTENTE,
+    GC_ATRIBUTO_NORMAL,
     0
   );
-  if Manejador = INVALID_HANDLE_VALUE then
-    Result := (DLLGetLastError = ERROR_SHARING_VIOLATION)
+  if Manejador = GC_MANEJADOR_INVALIDO then
+    Result := (DLLGetLastError = GC_ERROR_COMPARTICION)
   else
     CloseHandle(Manejador);
 end;
