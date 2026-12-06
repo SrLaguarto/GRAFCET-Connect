@@ -8,7 +8,8 @@ Si la aplicación es una instalación de Inno Setup (ejecutable compilado con `u
 del AppId coincidente en HKLM o HKCU), el usuario puede descargar en segundo plano el instalador oficial
 (`GRAFCET-Connect-<versión>-setup.exe`), verificando origen HTTPS en `SrLaguarto/GRAFCET-Connect/releases/download/` y
 huella SHA-256 (`digest`). Al aceptar el cierre de la ventana se vuelve a comprobar la huella y se lanza el instalador
-desacoplado en modo silencioso (`/SILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL`). Las versiones portables o ejecutadas
+desacoplado en modo muy silencioso con ventana de progreso propia (`/VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+/NOCANCEL /ACTUALIZACION`). Las versiones portables o ejecutadas
 desde el código fuente, y los fallos de descarga, abren la sección de descarga de la web (`URL_DESCARGA_WEB`). Tras
 actualizar, «Actualizado a la X · Ver novedades» queda en la cabecera hasta pulsarla o cerrarla; las novedades (del LEEME)
 solo se muestran al pulsarla o desde «Ayuda > Novedades de esta versión».
@@ -53,7 +54,7 @@ PREFIJO_DESCARGA = PREFIJO_URL + "releases/download/"
 URL_PUBLICACIONES = PREFIJO_URL + "releases/latest"
 APP_ID_INNO = "{6F0C2D8E-3B7A-4C55-9E1D-6A2B9C4E7F10}"
 SUBCLAVE_DESINSTALACION = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_ID_INNO}_is1"
-ARGUMENTOS_INSTALADOR = ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL")
+ARGUMENTOS_INSTALADOR = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/ACTUALIZACION")
 URL_DESCARGA_WEB = "https://grafcetconnect.com/#descarga"  # portable y fallos: la sección de descarga de la web
 
 

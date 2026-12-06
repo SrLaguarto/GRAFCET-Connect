@@ -70,6 +70,7 @@ Name: "servidorweb"; Description: "{#TextoServidorWeb}"; GroupDescription: "Cone
 
 [Files]
 Source: "{#Origen}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#Raiz}\escritorio\recursos\grafcet_connect.ico"; Flags: dontcopy noencryption
 
 [Icons]
 Name: "{group}\{#Nombre}"; Filename: "{app}\{#Exe}"
@@ -95,6 +96,36 @@ const
   GC_ATRIBUTO_NORMAL = $00000080;
   GC_MANEJADOR_INVALIDO = $FFFFFFFF;
   GC_ERROR_COMPARTICION = 32;
+  GC_PARAM_ACTUALIZACION = '/ACTUALIZACION';
+  GC_PM_REMOVE = 1;
+  GC_PBM_SETBARCOLOR = $0409;
+  GC_COLOR_BARRA_AZUL = $00EB6325;
+  GC_HWND_TOPMOST = -1;
+  GC_SWP_NOSIZE = $0001;
+  GC_SWP_NOMOVE = $0002;
+  GC_SWP_NOACTIVATE = $0010;
+  GC_SWP_SHOWWINDOW = $0040;
+
+type
+  TGCPunto = record
+    X: Longint;
+    Y: Longint;
+  end;
+  TGCMensaje = record
+    hwnd: HWND;
+    message: UINT;
+    wParam: DWORD;
+    lParam: Longint;
+    time: DWORD;
+    pt: TGCPunto;
+  end;
+
+var
+  VentanaAct: TSetupForm;
+  BarraProgresoAct: TNewProgressBar;
+  EtiquetaEstadoAct: TNewStaticText;
+  ModoActualizacion: Boolean;
+  ActualizacionTerminada: Boolean;
 
 function CreateFileW(
   lpFileName: String;
@@ -106,6 +137,184 @@ external 'CreateFileW@kernel32.dll stdcall';
 
 function CloseHandle(hObject: THandle): BOOL;
 external 'CloseHandle@kernel32.dll stdcall';
+
+function PeekMessageW(
+  var lpMsg: TGCMensaje;
+  hWnd: HWND;
+  wMsgFilterMin, wMsgFilterMax, wRemoveMsg: UINT
+): BOOL;
+external 'PeekMessageW@user32.dll stdcall';
+
+function TranslateMessage(const lpMsg: TGCMensaje): BOOL;
+external 'TranslateMessage@user32.dll stdcall';
+
+function DispatchMessageW(const lpMsg: TGCMensaje): Longint;
+external 'DispatchMessageW@user32.dll stdcall';
+
+function SendMessageW(hWnd: HWND; Msg: UINT; wParam: DWORD; lParam: Longint): Longint;
+external 'SendMessageW@user32.dll stdcall';
+
+function SetWindowPos(
+  hWnd: HWND;
+  hWndInsertAfter: Longint;
+  X, Y, cx, cy: Integer;
+  uFlags: UINT
+): BOOL;
+external 'SetWindowPos@user32.dll stdcall';
+
+function EsParametroActualizacion(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(Trim(ParamStr(I)), GC_PARAM_ACTUALIZACION) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+procedure AlCerrarVentanaAct(Sender: TObject; var CanClose: Boolean);
+begin
+  CanClose := ActualizacionTerminada;
+end;
+
+procedure BombearMensajesAct();
+var
+  Mensaje: TGCMensaje;
+begin
+  while PeekMessageW(Mensaje, 0, 0, 0, GC_PM_REMOVE) do
+  begin
+    TranslateMessage(Mensaje);
+    DispatchMessageW(Mensaje);
+  end;
+end;
+
+procedure RefrescarVentanaAct();
+begin
+  if VentanaAct <> nil then
+    VentanaAct.Update;
+  BombearMensajesAct();
+end;
+
+procedure CrearVentanaActualizacion();
+var
+  Icono: TBitmapImage;
+  Titulo: TNewStaticText;
+  RutaIcono: String;
+  MargenX, MargenY, TextoIzq, TextoAncho, BarraAlto: Integer;
+begin
+  ActualizacionTerminada := False;
+  VentanaAct := CreateCustomForm(ScaleX(420), ScaleY(150), True, True);
+  VentanaAct.Caption := '{#Nombre}';
+  VentanaAct.BorderStyle := bsDialog;
+  VentanaAct.BorderIcons := [];
+  VentanaAct.FormStyle := fsStayOnTop;
+  VentanaAct.Position := poScreenCenter;
+  VentanaAct.CenterOnShow := True;
+  VentanaAct.OnCloseQuery := @AlCerrarVentanaAct;
+
+  MargenX := ScaleX(20);
+  MargenY := ScaleY(20);
+  TextoIzq := MargenX;
+
+  ExtractTemporaryFile('grafcet_connect.ico');
+  RutaIcono := ExpandConstant('{tmp}\grafcet_connect.ico');
+  if FileExists(RutaIcono) then
+  begin
+    Icono := TBitmapImage.Create(VentanaAct);
+    Icono.Parent := VentanaAct;
+    Icono.Left := MargenX;
+    Icono.Top := MargenY;
+    Icono.Width := ScaleX(48);
+    Icono.Height := ScaleY(48);
+    if InitializeBitmapImageFromIcon(Icono, RutaIcono, clNone, [48, 64, 128, 256]) then
+      TextoIzq := Icono.Left + Icono.Width + ScaleX(16)
+    else
+      Icono.Visible := False;
+  end;
+
+  TextoAncho := VentanaAct.ClientWidth - TextoIzq - MargenX;
+
+  Titulo := TNewStaticText.Create(VentanaAct);
+  Titulo.Parent := VentanaAct;
+  Titulo.Left := TextoIzq;
+  Titulo.Top := MargenY;
+  Titulo.Width := TextoAncho;
+  Titulo.AutoSize := False;
+  Titulo.WordWrap := True;
+  Titulo.Font.Style := [fsBold];
+  Titulo.Caption := 'Actualizando {#Nombre} a la versión {#Version}…';
+  Titulo.AdjustHeight;
+
+  EtiquetaEstadoAct := TNewStaticText.Create(VentanaAct);
+  EtiquetaEstadoAct.Parent := VentanaAct;
+  EtiquetaEstadoAct.Left := TextoIzq;
+  EtiquetaEstadoAct.Top := Titulo.Top + Titulo.Height + ScaleY(8);
+  EtiquetaEstadoAct.Width := TextoAncho;
+  EtiquetaEstadoAct.AutoSize := False;
+  EtiquetaEstadoAct.WordWrap := True;
+  EtiquetaEstadoAct.Caption := 'Instalando…';
+  EtiquetaEstadoAct.AdjustHeight;
+
+  BarraAlto := ScaleY(18);
+  BarraProgresoAct := TNewProgressBar.Create(VentanaAct);
+  BarraProgresoAct.Parent := VentanaAct;
+  BarraProgresoAct.Left := MargenX;
+  BarraProgresoAct.Width := VentanaAct.ClientWidth - 2 * MargenX;
+  BarraProgresoAct.Height := BarraAlto;
+  BarraProgresoAct.Top := VentanaAct.ClientHeight - MargenY - BarraAlto;
+  BarraProgresoAct.Min := 0;
+  BarraProgresoAct.Max := 1000;
+  BarraProgresoAct.Position := 0;
+  SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+
+  VentanaAct.Show;
+  SetWindowPos(
+    VentanaAct.Handle,
+    GC_HWND_TOPMOST,
+    0,
+    0,
+    0,
+    0,
+    GC_SWP_NOMOVE or GC_SWP_NOSIZE or GC_SWP_NOACTIVATE or GC_SWP_SHOWWINDOW
+  );
+  RefrescarVentanaAct();
+end;
+
+procedure ActualizarEstadoAct(const Texto: String);
+begin
+  if (VentanaAct = nil) or (EtiquetaEstadoAct = nil) then
+    Exit;
+  if EtiquetaEstadoAct.Caption <> Texto then
+  begin
+    EtiquetaEstadoAct.Caption := Texto;
+    EtiquetaEstadoAct.AdjustHeight;
+  end;
+  RefrescarVentanaAct();
+end;
+
+procedure CerrarVentanaActualizacion();
+begin
+  if VentanaAct = nil then
+    Exit;
+  ActualizacionTerminada := True;
+  VentanaAct.Close;
+  VentanaAct.Free;
+  VentanaAct := nil;
+  BarraProgresoAct := nil;
+  EtiquetaEstadoAct := nil;
+end;
+
+procedure InitializeWizard();
+begin
+  ModoActualizacion := WizardSilent and EsParametroActualizacion();
+  if ModoActualizacion then
+    CrearVentanaActualizacion();
+end;
 
 function EstaBloqueado(const Ruta: String): Boolean;
 var
@@ -137,6 +346,12 @@ begin
   Result := '';
   Ejecutable := ExpandConstant('{app}\{#Exe}');
   Intentos := 0;
+  if ModoActualizacion and EstaBloqueado(Ejecutable) then
+  begin
+    if BarraProgresoAct <> nil then
+      BarraProgresoAct.Style := npbstMarquee;
+    ActualizarEstadoAct('Esperando a que se cierre {#Nombre}…');
+  end;
   while EstaBloqueado(Ejecutable) do
   begin
     if Intentos >= 150 then
@@ -158,8 +373,70 @@ begin
       Intentos := 0;
     end;
     Sleep(100);
+    if ModoActualizacion then
+      RefrescarVentanaAct();
     Intentos := Intentos + 1;
   end;
   if Intentos > 0 then
     Sleep(250);
+  if ModoActualizacion then
+  begin
+    if BarraProgresoAct <> nil then
+    begin
+      BarraProgresoAct.Style := npbstNormal;
+      SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+    end;
+    ActualizarEstadoAct('Instalando…');
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if not ModoActualizacion then
+    Exit;
+  if CurStep = ssInstall then
+  begin
+    if BarraProgresoAct <> nil then
+    begin
+      BarraProgresoAct.Style := npbstNormal;
+      SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+    end;
+    ActualizarEstadoAct('Instalando…');
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    if BarraProgresoAct <> nil then
+    begin
+      BarraProgresoAct.Style := npbstNormal;
+      BarraProgresoAct.Position := BarraProgresoAct.Max;
+    end;
+    ActualizarEstadoAct('Terminando…');
+  end
+  else if CurStep = ssDone then
+    CerrarVentanaActualizacion();
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if not ModoActualizacion or (VentanaAct = nil) or (BarraProgresoAct = nil) then
+    Exit;
+  if MaxProgress > 0 then
+  begin
+    if BarraProgresoAct.Style <> npbstNormal then
+      BarraProgresoAct.Style := npbstNormal;
+    if BarraProgresoAct.Max <> MaxProgress then
+      BarraProgresoAct.Max := MaxProgress;
+    if CurProgress < 0 then
+      CurProgress := 0
+    else if CurProgress > MaxProgress then
+      CurProgress := MaxProgress;
+    BarraProgresoAct.Position := CurProgress;
+  end;
+  RefrescarVentanaAct();
+end;
+
+procedure DeinitializeSetup();
+begin
+  if ModoActualizacion then
+    CerrarVentanaActualizacion();
 end;

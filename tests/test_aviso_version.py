@@ -393,7 +393,7 @@ class ActualizacionSegundoPlano(unittest.TestCase):
         self.assertEqual(len(self.lanzadas), 1)
         ruta_lanzada, args = self.lanzadas[0]
         self.assertEqual(ruta_lanzada, self.carpeta_act / "GRAFCET-Connect-999.0.0-setup.exe")
-        self.assertEqual(args, ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL"))
+        self.assertEqual(args, ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/ACTUALIZACION"))
 
         # Un segundo close() no vuelve a lanzar
         self.assertTrue(w.close())
@@ -554,6 +554,76 @@ class ActualizacionSegundoPlano(unittest.TestCase):
             h3 = k32.CreateFileW(str(ruta), 0xC0000000, 0, None, 3, 0x80, None)
             self.assertNotEqual(h3, invalido)
             k32.CloseHandle(h3)
+
+
+class InstaladorVentanaActualizacion(unittest.TestCase):
+    """Pruebas estáticas y de compilación del instalador Inno Setup para E35."""
+
+    def test_E35_01_instalador_iss_ventana_pequena_actualizacion(self):
+        iss = (ROOT / "tools" / "instalador.iss").read_text(encoding="utf-8")
+        self.assertIn("[Code]", iss)
+        cabecera, codigo = iss.split("[Code]", 1)
+        for directiva in (
+            "UsePreviousAppDir=yes",
+            "UsePreviousPrivileges=yes",
+            "UsePreviousTasks=yes",
+            "CloseApplications=no",
+            "RestartApplications=no",
+            "skipifsilent",
+        ):
+            self.assertIn(directiva, cabecera)
+        for marca in (
+            "/ACTUALIZACION",
+            "CreateCustomForm",
+            "TSetupForm",
+            "TNewStaticText",
+            "TNewProgressBar",
+            "CurInstallProgressChanged",
+            "CurStepChanged",
+            "InitializeWizard",
+            "DeinitializeSetup",
+            "PrepareToInstall",
+            "EstaBloqueado",
+            "ParamCount",
+            "ParamStr",
+            "BorderIcons := []",
+            "Actualizando {#Nombre} a la versión {#Version}…",
+            "Esperando a que se cierre {#Nombre}…",
+            "Instalando…",
+            "Terminando…",
+        ):
+            self.assertIn(marca, codigo)
+        for prohibido in ("TNewButton", "TBitmapButton", "TButton", "taskkill"):
+            self.assertNotIn(prohibido.lower(), codigo.lower())
+
+    def test_E35_02_compilar_instalador_iss_con_iscc(self):
+        import subprocess
+        from tools.construir_ejecutable import _iscc
+
+        iscc = _iscc()
+        if iscc is None:
+            self.skipTest("ISCC.exe de Inno Setup 6 no está instalado")
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            origen = base / "origen"
+            salida = base / "salida"
+            origen.mkdir()
+            salida.mkdir()
+            (origen / "GRAFCET Connect.exe").write_bytes(b"MZ-prueba-e35")
+            (origen / "LEEME.txt").write_text("GRAFCET Connect 9.9.9\n", encoding="utf-8")
+            orden = [
+                str(iscc),
+                "/Q",
+                "/DVersion=9.9.9",
+                f"/DOrigen={origen}",
+                f"/DSalida={salida}",
+                f"/DRaiz={ROOT}",
+                str(ROOT / "tools" / "instalador.iss"),
+            ]
+            res = subprocess.run(orden, capture_output=True, text=True, timeout=60)
+            self.assertEqual(res.returncode, 0, res.stdout + "\n" + res.stderr)
+            self.assertEqual(res.stderr.strip(), "")
+            self.assertTrue((salida / "GRAFCET-Connect-9.9.9-setup.exe").is_file())
 
 
 if __name__ == "__main__":
