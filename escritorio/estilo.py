@@ -43,6 +43,9 @@ ACENTO_OSCURO = "#095259"
 ACENTO_HOVER = "#095a60"   # hover primario unificado (#10; 7,6:1 con texto blanco)
 ACENTO_SUAVE = "#cfeee6"   # relleno de lo seleccionado o activo (menta; una prueba fija este tono en el icono marcado)
 ACENTO_BORDE = "#8fd3c3"   # borde de selección menta (#10)
+NOVEDAD = "#2563eb"        # azul vivo, solo para el aviso de actualización: no debe parecer un botón más (5,2:1 con texto blanco)
+NOVEDAD_HOVER = "#1d4ed8"  # (6,7:1)
+NOVEDAD_OSCURO = "#1e40af"
 PRIMARIO = ACENTO
 PRIMARIO_HOVER = ACENTO_HOVER
 SELECCION_FONDO = ACENTO_SUAVE
@@ -241,10 +244,10 @@ QToolButton#luzES[estrecha="true"][tecl="true"]:focus { padding:2px 7px; }
 QToolButton#luzES[estadoLuz="conectada"] { color:$tinta; }
 QToolButton#luzES[estadoLuz="error"] { background:$error_fondo; border:1px solid $error; color:$error; }
 QToolButton#luzES[abierta="true"] { background:$superficie; border:1px solid $borde_fuerte; color:$tinta; font-weight:600; }
-QToolButton#botonActualizacion { font-family:$familia_titulo; font-size:12px; font-weight:600; background:$acento; color:$blanco;
-    border:1px solid $acento_oscuro; border-radius:${r_s}px; padding:3px 10px; min-height:20px; }
-QToolButton#botonActualizacion:hover { background:$acento_hover; }
-QToolButton#botonActualizacion:pressed { background:$acento_oscuro; }
+QToolButton#botonActualizacion { font-family:$familia_titulo; font-size:12px; font-weight:600; background:$novedad; color:$blanco;
+    border:1px solid $novedad_oscuro; border-radius:${r_s}px; padding:3px 10px; min-height:20px; }
+QToolButton#botonActualizacion:hover { background:$novedad_hover; }
+QToolButton#botonActualizacion:pressed { background:$novedad_oscuro; }
 QToolButton#botonActualizacion[tecl="true"]:focus { border:2px solid $foco_fuerte; outline:0; padding:2px 9px; }
 QToolButton#botonActualizacion[estadoAct="error"] { background:$error_fondo; border:1px solid $error; color:$error; }
 QToolButton#botonActualizacion[estadoAct="error"]:hover { background:$error_fondo; }
@@ -447,7 +450,7 @@ def hoja_global(compacto_alto: bool = False) -> str:
         superficie_2=SUPERFICIE_2, superficie_3=SUPERFICIE_3, borde=BORDE, borde_fuerte=BORDE_FUERTE,
         borde_control=BORDE_CONTROL, cabecera_panel=CABECERA_PANEL, deshabilitado=DESHABILITADO, hover=HOVER,
         pulsado=PULSADO, acento=ACENTO, acento_oscuro=ACENTO_OSCURO, acento_hover=ACENTO_HOVER, acento_suave=ACENTO_SUAVE,
-        acento_borde=ACENTO_BORDE, simulacion=SIMULACION, simulacion_suave=SIMULACION_SUAVE, foco=FOCO,
+        acento_borde=ACENTO_BORDE, novedad=NOVEDAD, novedad_hover=NOVEDAD_HOVER, novedad_oscuro=NOVEDAD_OSCURO, simulacion=SIMULACION, simulacion_suave=SIMULACION_SUAVE, foco=FOCO,
         r_s=R_S, r_control=R_CONTROL, r_m=R_M, fondo_pestanas=FONDO, edicion=EDICION, ok=OK, error=ERROR, error_fondo=ERROR_FONDO,
         familia_titulo=FAMILIA_TITULO, familia_mono=FAMILIA_MONO, foco_fuerte=FOCO_FUERTE, simulacion_hover=SIMULACION_HOVER, simulacion_borde=SIMULACION_BORDE, alto_entrada=ALTO_ENTRADA - 4, alto_tb_f2=alto_tb - 9,
         radio_pastilla=alto_tb // 2, alto_pastilla=alto_tb - 5, alto_pastilla_foco=alto_tb - 7, alto_tb=alto_tb, alto_tb_c=alto_tb - 5, alto_tb_f=alto_tb - 7,

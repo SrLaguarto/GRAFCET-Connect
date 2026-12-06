@@ -57,10 +57,22 @@ ARGUMENTOS_INSTALADOR = ("/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCE
 URL_DESCARGA_WEB = "https://grafcetconnect.com/#descarga"  # portable y fallos: la sección de descarga de la web
 
 
+# Nuitka marca cada módulo compilado con `__compiled__` y no pone `sys.frozen` (eso es de PyInstaller).
+EMPAQUETADO = bool(getattr(sys, "frozen", False)) or "__compiled__" in globals()
+
+
+def ruta_ejecutable() -> Path:
+    """El ejecutable real. Con Nuitka, `sys.executable` es un «python.exe» que no existe: vale `sys.argv[0]`."""
+    for candidato in (sys.argv[0] if sys.argv else "", sys.executable):
+        if candidato and Path(candidato).is_file():
+            return Path(candidato).resolve()
+    return Path(sys.executable).resolve()
+
+
 def ruta_leeme() -> Path:
     """LEEME.txt junto al ejecutable compilado; desde el código fuente, el de `escritorio/`."""
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent / "LEEME.txt"
+    if EMPAQUETADO:
+        return ruta_ejecutable().parent / "LEEME.txt"
     return Path(__file__).resolve().parent / "LEEME.txt"
 
 
@@ -321,10 +333,10 @@ def es_instalacion(
     leer_registro: Callable[[], list[str]] | None = None,
 ) -> bool:
     """Devuelve True solo si corre desde un ejecutable instalado por Inno Setup en su carpeta registrada."""
-    en_ejecutable = bool(getattr(sys, "frozen", False)) if frozen is None else bool(frozen)
+    en_ejecutable = EMPAQUETADO if frozen is None else bool(frozen)
     if not en_ejecutable:
         return False
-    ruta_exe = Path(ejecutable or sys.executable).resolve()
+    ruta_exe = Path(ejecutable).resolve() if ejecutable else ruta_ejecutable()
     carpeta = ruta_exe.parent
     if not (carpeta / "unins000.exe").is_file():
         return False

@@ -441,6 +441,14 @@ class ActualizacionSegundoPlano(unittest.TestCase):
         )
         otra = str(Path(self.tmp.name) / "otra")
         self.assertFalse(actualizaciones.es_instalacion(exe, frozen=True, leer_registro=lambda: [otra]))
+        # Como en Nuitka: sin sys.frozen y con un sys.executable que no existe; el ejecutable real es sys.argv[0]
+        registro = lambda: [str(carpeta_exe)]
+        with mock.patch.object(actualizaciones, "EMPAQUETADO", True), \
+                mock.patch.object(sys, "argv", [str(exe)]), \
+                mock.patch.object(sys, "executable", str(carpeta_exe / "python.exe")):
+            self.assertEqual(actualizaciones.ruta_ejecutable(), exe.resolve())
+            self.assertTrue(actualizaciones.es_instalacion(leer_registro=registro))
+            self.assertEqual(actualizaciones.ruta_leeme(), carpeta_exe.resolve() / "LEEME.txt")
         unins.unlink()
         self.assertFalse(actualizaciones.es_instalacion(exe, frozen=True, leer_registro=lambda: [str(carpeta_exe)]))
 
