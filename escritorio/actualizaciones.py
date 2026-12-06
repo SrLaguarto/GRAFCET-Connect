@@ -55,7 +55,8 @@ URL_PUBLICACIONES = PREFIJO_URL + "releases/latest"
 APP_ID_INNO = "{6F0C2D8E-3B7A-4C55-9E1D-6A2B9C4E7F10}"
 SUBCLAVE_DESINSTALACION = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{APP_ID_INNO}_is1"
 ARGUMENTOS_INSTALADOR = ("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/ACTUALIZACION")
-URL_DESCARGA_WEB = "https://grafcetconnect.com/#descarga"  # portable y fallos: la sección de descarga de la web
+ARGUMENTO_REABRIR = "/REABRIR"  # solo con «Instalar ahora»: el instalador abre el programa al terminar
+URL_DESCARGA_WEB ="https://grafcetconnect.com/#descarga"  # portable y fallos: la sección de descarga de la web
 
 
 # Nuitka marca cada módulo compilado con `__compiled__` y no pone `sys.frozen` (eso es de PyInstaller).

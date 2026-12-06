@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QSizePol
 
 from . import VERSION, actualizaciones, estilo
 from .actualizaciones import url_segura
-from .dialogo_base import DialogoBase, avisar
+from .dialogo_base import DialogoBase, avisar, confirmar
 from .estilo_dialogos import ajustar_dialogo_al_contenido
 
 TITULO = "GRAFCET Connect"
@@ -20,6 +20,24 @@ ANCHO_CERRAR = 20
 
 def _abrir_navegador(url: str) -> None:
     QDesktopServices.openUrl(QUrl(url))
+
+
+def _preguntar_instalar(ventana: QWidget, version: str) -> bool:
+    from PySide6.QtWidgets import QMessageBox
+
+    texto = (f"Se cerrará GRAFCET Connect para instalar la versión {version} y se volverá a abrir al terminar.\n\n"
+             "¿Continuar?")
+    botones = QMessageBox.StandardButton
+    return confirmar(ventana, "Instalar ahora", texto, botones.Yes | botones.No, botones.Yes) == botones.Yes
+
+
+def _mostrar_listo(boton: "BotonActualizacion", version: str) -> None:
+    boton.mostrar_estado(
+        "Instalar ahora",
+        f"Pulsa para instalar ya la versión {version} (se cerrará y volverá a abrirse). "
+        "Si no, se instalará al cerrar GRAFCET Connect.",
+        nombre_accesible=f"Instalar ahora la versión {version}",
+    )
 
 
 class BotonActualizacion(QToolButton):
@@ -80,6 +98,7 @@ class ControlActualizaciones(QObject):
         es_instalacion: Callable[[], bool] | None = None,
         reubicar: Callable[[], None] | None = None,
         version_actual: str = VERSION,
+        preguntar: Callable[[QWidget, str], bool] | None = None,
     ) -> None:
         super().__init__(ventana)
         self.ventana = ventana
@@ -96,6 +115,8 @@ class ControlActualizaciones(QObject):
         self.resultado: actualizaciones.Resultado | None = None
         self.ruta_instalador: Path | None = None
         self._lanzado = False
+        self._reabrir = False  # solo con «Instalar ahora»: el instalador vuelve a abrir el programa
+        self.preguntar = preguntar or _preguntar_instalar
         self.boton.clicked.connect(self._al_pulsar)
         self.boton.b_cerrar.clicked.connect(self._ocultar_actualizado)
         self.descargador.progreso.connect(self._al_progreso)
@@ -159,10 +180,7 @@ class ControlActualizaciones(QObject):
             if lista is not None:
                 self.ruta_instalador = lista
                 self.estado = "listo"
-                self.boton.mostrar_estado(
-                    "Se instalará al cerrar",
-                    f"La versión {r.version} se instalará al cerrar GRAFCET Connect",
-                )
+                _mostrar_listo(self.boton, r.version)
             else:
                 self.ruta_instalador = None
                 self.estado = "disponible"
@@ -204,8 +222,22 @@ class ControlActualizaciones(QObject):
             self._reubicar()
             self.descargador.descargar(self.resultado)
             return
+        if self.estado == "listo" and self.resultado is not None:
+            self.instalar_ahora()
+            return
         if self.estado == "error" and self.resultado is not None:
             self.abrir(actualizaciones.URL_DESCARGA_WEB)
+
+    def instalar_ahora(self) -> None:
+        """«Instalar ahora»: confirma, sigue el cierre normal (con su pregunta de guardar) e instala reabriendo después.
+        Si se cancela la pregunta o el cierre, todo sigue igual y se instalará al cerrar como siempre."""
+        if self.estado != "listo" or self.resultado is None:
+            return
+        if not self.preguntar(self.ventana, self.resultado.version):
+            return
+        self._reabrir = True
+        if not self.ventana.close():
+            self._reabrir = False
 
     def _al_progreso(self, recibido: int, total: int) -> None:
         if self.estado != "descargando":
@@ -228,10 +260,7 @@ class ControlActualizaciones(QObject):
             if actualizaciones.instalador_valido(ruta, self.resultado.sha256):
                 self.ruta_instalador = ruta
                 self.estado = "listo"
-                self.boton.mostrar_estado(
-                    "Se instalará al cerrar",
-                    f"La versión {version} se instalará al cerrar GRAFCET Connect",
-                )
+                _mostrar_listo(self.boton, version)
                 self._reubicar()
                 return
         self.ruta_instalador = None
@@ -257,8 +286,11 @@ class ControlActualizaciones(QObject):
             self.estado = "oculto"
             return
         self._lanzado = True
+        argumentos = actualizaciones.ARGUMENTOS_INSTALADOR
+        if self._reabrir:
+            argumentos = argumentos + (actualizaciones.ARGUMENTO_REABRIR,)
         try:
-            self.lanzar(self.ruta_instalador, actualizaciones.ARGUMENTOS_INSTALADOR)
+            self.lanzar(self.ruta_instalador, argumentos)
         except Exception:
             pass
 

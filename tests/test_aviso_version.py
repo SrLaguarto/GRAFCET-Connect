@@ -310,17 +310,17 @@ class ActualizacionSegundoPlano(unittest.TestCase):
             QTest.qWait(20)
         self.assertFalse(viejo.exists())
         self.assertTrue(any("Descargando…" in t and "%" in t for t in avances), avances)
-        self.assertEqual(w.b_actualizacion.text(), "Se instalará al cerrar")
-        self.assertEqual(w.b_actualizacion.toolTip(), "La versión 999.0.0 se instalará al cerrar GRAFCET Connect")
+        self.assertEqual(w.b_actualizacion.text(), "Instalar ahora")
+        self.assertIn("se instalará al cerrar GRAFCET Connect", w.b_actualizacion.toolTip())
         esperado = self.carpeta_act / "GRAFCET-Connect-999.0.0-setup.exe"
         self.assertTrue(esperado.is_file())
         self.assertEqual(esperado.read_bytes(), CONTENIDO_INSTALADOR)
 
-        # En el siguiente arranque, si el instalador descargado sigue siendo válido, dice «Se instalará al cerrar».
+        # En el siguiente arranque, si el instalador descargado sigue siendo válido, dice «Instalar ahora».
         w2 = self._crear_ventana()
         w2.buscar_actualizaciones()
         HC._bombear(4)
-        self.assertEqual(w2.b_actualizacion.text(), "Se instalará al cerrar")
+        self.assertEqual(w2.b_actualizacion.text(), "Instalar ahora")
         self.assertEqual(w2.control_actualizaciones.ruta_instalador, esperado)
 
     def test_E34_03_rechazos_borran_fichero_y_abren_pagina_al_pulsar(self):
@@ -378,14 +378,14 @@ class ActualizacionSegundoPlano(unittest.TestCase):
         HC._bombear(4)
         w.b_actualizacion.click()
         HC._bombear(4)
-        self.assertEqual(w.b_actualizacion.text(), "Se instalará al cerrar")
+        self.assertEqual(w.b_actualizacion.text(), "Instalar ahora")
 
         # 1. Cierre con cambios y «Cancelar» -> no se lanza
         w.edicion.ed.dirty = True
         with mock.patch("escritorio.ventana.archivos.confirmar", return_value=QMessageBox.StandardButton.Cancel):
             self.assertFalse(w.close())
         self.assertEqual(self.lanzadas, [])
-        self.assertEqual(w.b_actualizacion.text(), "Se instalará al cerrar")
+        self.assertEqual(w.b_actualizacion.text(), "Instalar ahora")
 
         # 2. Cierre aceptado (Descartar) -> se lanza una sola vez con los argumentos exactos
         with mock.patch("escritorio.ventana.archivos.confirmar", return_value=QMessageBox.StandardButton.Discard):
@@ -404,13 +404,54 @@ class ActualizacionSegundoPlano(unittest.TestCase):
         w2 = self._crear_ventana()
         w2.buscar_actualizaciones()
         HC._bombear(4)
-        w2.b_actualizacion.click()
-        HC._bombear(4)
+        # el instalador ya descargado sigue siendo válido: sale directamente «Instalar ahora» (no se pulsa)
+        self.assertEqual(w2.control_actualizaciones.estado, "listo")
         destino = self.carpeta_act / "GRAFCET-Connect-999.0.0-setup.exe"
         destino.write_bytes(b"fichero-alterado")
         self.assertTrue(w2.close())
         self.assertEqual(self.lanzadas, [])
         self.assertFalse(destino.exists())
+
+    def test_E36_instalar_ahora_pregunta_cierre_normal_y_reabre(self):
+        w = self._crear_ventana()
+        w.buscar_actualizaciones()
+        HC._bombear(4)
+        w.b_actualizacion.click()
+        HC._bombear(4)
+        control = w.control_actualizaciones
+        self.assertEqual(control.estado, "listo")
+        preguntas = []
+
+        # 1. «No» a la pregunta -> no se cierra ni se lanza
+        control.preguntar = lambda ventana, version: preguntas.append(version) or False
+        w.b_actualizacion.click()
+        self.assertEqual(preguntas, ["999.0.0"])
+        self.assertTrue(w.isVisible())
+        self.assertEqual(self.lanzadas, [])
+
+        # 2. «Sí», pero se cancela la pregunta de guardar -> sigue abierto, sin lanzar y sin reabrir pendiente
+        control.preguntar = lambda ventana, version: True
+        w.edicion.ed.dirty = True
+        with mock.patch("escritorio.ventana.archivos.confirmar", return_value=QMessageBox.StandardButton.Cancel):
+            w.b_actualizacion.click()
+        self.assertTrue(w.isVisible())
+        self.assertEqual(self.lanzadas, [])
+        self.assertFalse(control._reabrir)
+        self.assertEqual(w.b_actualizacion.text(), "Instalar ahora")
+
+        # 3. «Sí» y cierre aceptado -> se lanza una vez con /REABRIR al final
+        with mock.patch("escritorio.ventana.archivos.confirmar", return_value=QMessageBox.StandardButton.Discard):
+            w.b_actualizacion.click()
+        self.assertEqual(len(self.lanzadas), 1)
+        self.assertEqual(self.lanzadas[0][1], actualizaciones.ARGUMENTOS_INSTALADOR + ("/REABRIR",))
+
+    def test_E36_instalador_reabre_solo_con_el_parametro(self):
+        iss = (ROOT / "tools" / "instalador.iss").read_text(encoding="utf-8")
+        linea, = [l for l in iss.splitlines() if "Check: DebeReabrir" in l]
+        self.assertIn("runasoriginaluser", linea)
+        self.assertNotIn("postinstall", linea)
+        self.assertIn("GC_PARAM_REABRIR = '/REABRIR'", iss)
+        self.assertIn("WizardSilent and EsParametroActualizacion() and TieneParametro(GC_PARAM_REABRIR)", iss)
 
     def test_E34_06_portable_y_deteccion_instalacion(self):
         # Portable en ventana -> abre página y no descarga ni lanza

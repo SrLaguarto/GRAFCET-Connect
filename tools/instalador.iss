@@ -87,6 +87,8 @@ Root: HKA; Subkey: "Software\Classes\{#TipoArchivo}\shell\open\command"; ValueTy
 [Run]
 Filename: "{app}\{#Exe}"; Parameters: "--activar-servidor-simulador"; Flags: {#FlagsServidorWeb}; Tasks: servidorweb
 Filename: "{app}\{#Exe}"; Description: "Abrir {#Nombre}"; Flags: nowait postinstall skipifsilent
+; «Instalar ahora» desde el programa: actualización con /ACTUALIZACION /REABRIR, se vuelve a abrir al terminar
+Filename: "{app}\{#Exe}"; Flags: nowait runasoriginaluser; Check: DebeReabrir
 
 [Code]
 const
@@ -97,6 +99,7 @@ const
   GC_MANEJADOR_INVALIDO = $FFFFFFFF;
   GC_ERROR_COMPARTICION = 32;
   GC_PARAM_ACTUALIZACION = '/ACTUALIZACION';
+  GC_PARAM_REABRIR = '/REABRIR';
   GC_PM_REMOVE = 1;
   GC_PBM_SETBARCOLOR = $0409;
   GC_COLOR_BARRA_AZUL = $00EB6325;
@@ -185,19 +188,30 @@ begin
   SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBKCOLOR, 0, GC_COLOR_FONDO_BARRA);
 end;
 
-function EsParametroActualizacion(): Boolean;
+function TieneParametro(const Nombre: String): Boolean;
 var
   I: Integer;
 begin
   Result := False;
   for I := 1 to ParamCount do
   begin
-    if CompareText(Trim(ParamStr(I)), GC_PARAM_ACTUALIZACION) = 0 then
+    if CompareText(Trim(ParamStr(I)), Nombre) = 0 then
     begin
       Result := True;
       Exit;
     end;
   end;
+end;
+
+function EsParametroActualizacion(): Boolean;
+begin
+  Result := TieneParametro(GC_PARAM_ACTUALIZACION);
+end;
+
+{ [Run]: vuelve a abrir el programa solo si lo pidió «Instalar ahora» (actualización con /REABRIR). }
+function DebeReabrir(): Boolean;
+begin
+  Result := WizardSilent and EsParametroActualizacion() and TieneParametro(GC_PARAM_REABRIR);
 end;
 
 procedure AlCerrarVentanaAct(Sender: TObject; var CanClose: Boolean);
