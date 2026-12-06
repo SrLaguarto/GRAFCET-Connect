@@ -67,7 +67,6 @@ class _DialogoAvisoInestable(DialogoBase):
             solo_cerrar=False,
             mostrar_cancelar=False,
             texto_aceptar="Aceptar",
-            mostrar_cerrar_cabecera=True,
             preferido=(480, 220),
         )
         self._etiqueta = QLabel(texto, self)

@@ -337,7 +337,6 @@ class Leyenda(DialogoBase):
             parent,
             titulo="Leyenda del dibujo",
             solo_cerrar=True,
-            mostrar_cerrar_cabecera=True,
             margen_contenido=(estilo.E4, estilo.E3, estilo.E4, estilo.E4),
             espaciado=estilo.E2,
         )

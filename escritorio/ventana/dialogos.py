@@ -159,7 +159,6 @@ class DialogoForzado(DialogoBase):
             titulo=titulo,
             texto_aceptar="Aceptar",
             texto_cancelar="Cancelar",
-            mostrar_cerrar_cabecera=True,
             margen_contenido=0,
             espaciado=0,
         )
@@ -381,7 +380,6 @@ class AcercaDe(DialogoBase):
             parent,
             titulo=f"Acerca de {TITULO}",
             solo_cerrar=True,
-            mostrar_cerrar_cabecera=True,
             margen_contenido=estilo.E4,
             espaciado=estilo.E3,
         )

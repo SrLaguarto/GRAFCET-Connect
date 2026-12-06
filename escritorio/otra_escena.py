@@ -152,7 +152,6 @@ class DialogoOtraEscena(DialogoES):
             controlador.panel,
             titulo="Quitar uniones sin señal",
             solo_cerrar=True,
-            mostrar_cerrar_cabecera=True,
             margen_contenido=estilo.E4,
             espaciado=estilo.E2,
         )

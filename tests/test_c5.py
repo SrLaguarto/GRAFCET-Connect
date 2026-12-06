@@ -172,11 +172,10 @@ class InterfazC5(BaseQt):
             self.assertRegex(historial.text().splitlines()[1], r'^Bea · AULA · \d{2}-\d{2}-\d{4} → \d{2}-\d{2}-\d{4}$')
             self.assertIsInstance(cuadro.c_autor, QLabel)
             self.assertEqual(cuadro.c_autor.text(), 'Ana')
-            self.assertTrue(cuadro.windowFlags() & Qt.WindowType.CustomizeWindowHint)
-            self.assertFalse(cuadro.windowFlags() & Qt.WindowType.WindowCloseButtonHint)
-            self.assertFalse(cuadro.windowFlags() & Qt.WindowType.WindowSystemMenuHint)
-            self.assertIsNotNone(cuadro.cabecera.boton_cerrar)
-            cuadro.cabecera.boton_cerrar.click()
+            # 6-dic-2026: ✕ de Windows y «Cerrar» en el pie; sin ✕ en la cabecera
+            self.assertTrue(cuadro.windowFlags() & Qt.WindowType.WindowCloseButtonHint)
+            self.assertIsNone(cuadro.cabecera.boton_cerrar)
+            cuadro.pie.boton_aceptar.click()
             nativo = DialogoBase(w)
             try:
                 self.assertIsNone(nativo.cabecera.boton_cerrar)

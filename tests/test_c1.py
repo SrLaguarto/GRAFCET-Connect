@@ -130,9 +130,11 @@ class TestC1SimulacionTrazaYAvisos(BaseQt):
         self.addCleanup(dlg.close)
         self.assertIsNotNone(getattr(dlg, "cabecera", None))
         self.assertEqual(dlg.cabecera.etiqueta_titulo.text(), "Leyenda del dibujo")
-        self.assertIsNotNone(dlg.cabecera.boton_cerrar)
+        # 6-dic-2026: se cierra con la ✕ de Windows o con «Cerrar» del pie; sin ✕ en la cabecera
+        self.assertIsNone(dlg.cabecera.boton_cerrar)
+        self.assertTrue(dlg.windowFlags() & Qt.WindowType.WindowCloseButtonHint)
         dlg.show()
-        dlg.cabecera.boton_cerrar.click()
+        dlg.pie.boton_aceptar.click()
         self.assertFalse(dlg.isVisible())
 
     def test_C104_traza_en_espanol_grafcet_y_dock_acotado_al_lienzo(self) -> None:

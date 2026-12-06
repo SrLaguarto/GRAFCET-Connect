@@ -267,7 +267,6 @@ class CrearHoja(DialogoBase):
             titulo="Enviar selección a plano",
             texto_aceptar="Crear hoja",
             texto_cancelar="Cancelar",
-            mostrar_cerrar_cabecera=True,
             margen_contenido=estilo.E4,
             espaciado=estilo.E3,
         )

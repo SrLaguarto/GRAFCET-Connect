@@ -36,7 +36,6 @@ class _DialogoNavegacion(DialogoBase):
             titulo='Navegación del GRAFCET',
             subtitulo='Filtra parciales y recorre elementos sin alterar la simulación',
             solo_cerrar=True,
-            mostrar_cerrar_cabecera=True,
             espaciado=estilo.E2,
             preferido=(600, 210),
         )
