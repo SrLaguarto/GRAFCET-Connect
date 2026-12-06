@@ -100,6 +100,9 @@ const
   GC_PM_REMOVE = 1;
   GC_PBM_SETBARCOLOR = $0409;
   GC_COLOR_BARRA_AZUL = $00EB6325;
+  GC_PBM_SETBKCOLOR = $2001;
+  GC_SW_HIDE = 0;
+  GC_COLOR_FONDO_BARRA = $00EBE7E5;
   GC_HWND_TOPMOST = -1;
   GC_SWP_NOSIZE = $0001;
   GC_SWP_NOMOVE = $0002;
@@ -162,6 +165,26 @@ function SetWindowPos(
 ): BOOL;
 external 'SetWindowPos@user32.dll stdcall';
 
+function IsWindowVisible(hWnd: HWND): BOOL;
+external 'IsWindowVisible@user32.dll stdcall';
+
+function ShowWindow(hWnd: HWND; nCmdShow: Integer): BOOL;
+external 'ShowWindow@user32.dll stdcall';
+
+function SetWindowTheme(hWnd: HWND; pszSubAppName, pszSubIdList: String): Longint;
+external 'SetWindowTheme@uxtheme.dll stdcall';
+
+procedure ColorearBarraAct();
+begin
+  { Windows 11 con tema ignora el color de la barra: se le quita el tema solo a ella. Hay que repetirlo tras
+    cambiar Style, porque Inno vuelve a crear el control. }
+  if BarraProgresoAct = nil then
+    Exit;
+  SetWindowTheme(BarraProgresoAct.Handle, ' ', ' ');
+  SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+  SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBKCOLOR, 0, GC_COLOR_FONDO_BARRA);
+end;
+
 function EsParametroActualizacion(): Boolean;
 var
   I: Integer;
@@ -193,11 +216,24 @@ begin
   end;
 end;
 
+procedure OcultarAsistenteAct();
+begin
+  { En modo actualización el asistente grande de Inno no debe verse nunca, ni detrás de la ventana pequeña. }
+  if not ModoActualizacion then
+    Exit;
+  if WizardForm.Visible then
+    WizardForm.Hide;
+  if IsWindowVisible(WizardForm.Handle) then
+    ShowWindow(WizardForm.Handle, GC_SW_HIDE);
+end;
+
 procedure RefrescarVentanaAct();
 begin
+  OcultarAsistenteAct();
   if VentanaAct <> nil then
     VentanaAct.Update;
   BombearMensajesAct();
+  OcultarAsistenteAct();
 end;
 
 procedure CrearVentanaActualizacion();
@@ -208,7 +244,8 @@ var
   MargenX, MargenY, TextoIzq, TextoAncho, BarraAlto: Integer;
 begin
   ActualizacionTerminada := False;
-  VentanaAct := CreateCustomForm(ScaleX(420), ScaleY(150), True, True);
+  Icono := nil;
+  VentanaAct := CreateCustomForm(ScaleX(270), ScaleY(150), True, True);
   VentanaAct.Caption := '{#Nombre}';
   VentanaAct.BorderStyle := bsDialog;
   VentanaAct.BorderIcons := [];
@@ -266,11 +303,15 @@ begin
   BarraProgresoAct.Left := MargenX;
   BarraProgresoAct.Width := VentanaAct.ClientWidth - 2 * MargenX;
   BarraProgresoAct.Height := BarraAlto;
-  BarraProgresoAct.Top := VentanaAct.ClientHeight - MargenY - BarraAlto;
+  { La barra va justo debajo del texto (o del icono, si es más alto) y la ventana se ajusta a ella. }
+  BarraProgresoAct.Top := EtiquetaEstadoAct.Top + EtiquetaEstadoAct.Height + ScaleY(16);
+  if (Icono <> nil) and Icono.Visible and (BarraProgresoAct.Top < Icono.Top + Icono.Height + ScaleY(12)) then
+    BarraProgresoAct.Top := Icono.Top + Icono.Height + ScaleY(12);
+  VentanaAct.ClientHeight := BarraProgresoAct.Top + BarraAlto + MargenY;
   BarraProgresoAct.Min := 0;
   BarraProgresoAct.Max := 1000;
   BarraProgresoAct.Position := 0;
-  SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+  ColorearBarraAct();
 
   VentanaAct.Show;
   SetWindowPos(
@@ -349,7 +390,10 @@ begin
   if ModoActualizacion and EstaBloqueado(Ejecutable) then
   begin
     if BarraProgresoAct <> nil then
+    begin
       BarraProgresoAct.Style := npbstMarquee;
+      ColorearBarraAct();
+    end;
     ActualizarEstadoAct('Esperando a que se cierre {#Nombre}…');
   end;
   while EstaBloqueado(Ejecutable) do
@@ -384,7 +428,7 @@ begin
     if BarraProgresoAct <> nil then
     begin
       BarraProgresoAct.Style := npbstNormal;
-      SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+      ColorearBarraAct();
     end;
     ActualizarEstadoAct('Instalando…');
   end;
@@ -399,7 +443,7 @@ begin
     if BarraProgresoAct <> nil then
     begin
       BarraProgresoAct.Style := npbstNormal;
-      SendMessageW(BarraProgresoAct.Handle, GC_PBM_SETBARCOLOR, 0, GC_COLOR_BARRA_AZUL);
+      ColorearBarraAct();
     end;
     ActualizarEstadoAct('Instalando…');
   end
@@ -408,6 +452,7 @@ begin
     if BarraProgresoAct <> nil then
     begin
       BarraProgresoAct.Style := npbstNormal;
+      ColorearBarraAct();
       BarraProgresoAct.Position := BarraProgresoAct.Max;
     end;
     ActualizarEstadoAct('Terminando…');
@@ -423,7 +468,10 @@ begin
   if MaxProgress > 0 then
   begin
     if BarraProgresoAct.Style <> npbstNormal then
+    begin
       BarraProgresoAct.Style := npbstNormal;
+      ColorearBarraAct();
+    end;
     if BarraProgresoAct.Max <> MaxProgress then
       BarraProgresoAct.Max := MaxProgress;
     if CurProgress < 0 then
