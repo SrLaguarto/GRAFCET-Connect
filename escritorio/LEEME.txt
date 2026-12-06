@@ -1,12 +1,19 @@
-GRAFCET Connect (versión portable 1.2.4)
+GRAFCET Connect (versión portable 1.2.5)
 ====================================================
 
 Abrir: doble clic en «GRAFCET Connect.exe». No necesita instalación ni conexión a la red. La carpeta entera es el
 programa: puede copiarse a otro sitio o a un USB, pero «GRAFCET Connect.exe» no funciona separado de ella.
 
-Instalador (alternativa): «GRAFCET-Connect-1.2.4-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
+Instalador (alternativa): «GRAFCET-Connect-1.2.5-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
 acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .grafnet si lo dejas marcado y se desinstala desde
 Configuración > Aplicaciones. Contiene la misma carpeta que la versión portable (P-IMP-103).
+
+Novedades 1.2.5
+- Actualización más directa: si hay versión nueva, arriba a la derecha aparece «Actualización disponible». Al pulsarla se descarga en segundo plano y puedes seguir trabajando.
+- Con la descarga lista, «Instalar ahora» cierra el programa (preguntando antes si quieres guardar), lo instala y lo vuelve a abrir. Si no la pulsas, se instala sola al cerrar GRAFCET Connect.
+- La instalación de la actualización se muestra en una ventana pequeña con su barra de progreso.
+- Tras actualizar, «Ver novedades» y Ayuda > Novedades de esta versión muestran lo nuevo de cada versión.
+- Los cuadros como «Acerca de» o «Leyenda del dibujo» se cierran con la ✕ de Windows o con «Cerrar»; ya no tienen una segunda ✕ dentro.
 
 Novedades 1.2.4
 - En la configuración de la conexión directa, las listas desplegables vuelven a abrirse dentro de la ventana.
