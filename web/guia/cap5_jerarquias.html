@@ -60,7 +60,7 @@
         <p>Una orden de forzado se dibuja con doble rectángulo (por ejemplo <code>G2{ }</code> o <code>G2{INIT}</code>) y obliga al parcial destino a adoptar una situación mientras la etapa que la ordena está activa.</p>
         <ol class="lista-pasos">
           <li>Arrastra la ficha <code>Forzado</code> (rectángulo doble) desde la barra de fichas hasta el punto de unión derecho de una etapa (o haz clic derecho en una acción existente › <code>Tipo de acción</code> › <code>Orden de forzado</code>).</li>
-          <li>Haz doble clic en la orden para abrir <code>Propiedades · Orden de forzado</code>.</li>
+          <li>Haz doble clic en la orden (o pulsa <code>Editar orden de forzado…</code> en <code>Propiedades · Orden de forzado</code>) para abrir el diálogo de configuración.</li>
           <li>Elige el <strong>Parcial destino</strong> al que quieres forzar (no puede formar ciclos entre parciales) y la <strong>Forma</strong> de forzado:
             <ul class="lista-pasos">
               <li><code>Explícita</code> (<code>G2{1}</code>): activa exactamente las etapas que marques y desactiva las demás.</li>
@@ -98,10 +98,10 @@
 
       <section class="ejercicio" aria-labelledby="tit-ejercicio-5">
         <h2 id="tit-ejercicio-5">Ejercicio del capítulo 5</h2>
-        <p>Abre el ejemplo incluido <code>Proyecto › Ejemplos › Forzado (jerarquía)</code>, pulsa <code>Simular</code> (<kbd>F5</kbd>) y observa qué ocurre en el parcial subordinado cuando se activa la etapa que contiene la orden de forzado <code>Vacía</code>.</p>
+        <p>Abre con <code>Proyecto</code> › <code>Abrir…</code> (<kbd>Ctrl</kbd>+<kbd>O</kbd>), en la carpeta <code>Ejemplos</code>, el archivo <code>Ejemplo - Forzado (jerarquía).grafnet</code>, pulsa <code>Simular</code> (<kbd>F5</kbd>) y observa qué ocurre en el parcial subordinado <code>G</code> cuando se activa la etapa <code>H</code> con la orden de forzado <code>G{B}</code>.</p>
         <details>
           <summary>Ver solución</summary>
-          <p>Al activarse la etapa con la orden <code>{ }</code> (Vacía), todas las etapas activas del parcial subordinado se apagan al instante y el parcial queda sin etapas activas hasta que la orden de forzado desaparece y se vuelve a inicializar o forzar a <code>INIT</code>.</p>
+          <p>Al pulsar <code>f</code>, se activa <code>H</code> y su orden explícita <code>G{B}</code> fuerza al parcial <code>G</code> a quedarse en la etapa <code>B</code>. Mientras <code>H</code> siga activa, <code>G</code> no evoluciona aunque pulses <code>a</code>, <code>b</code> o <code>c</code>; al soltar <code>f</code> se retira la orden y <code>G</code> continúa desde <code>B</code>.</p>
         </details>
       </section>
 

@@ -61,12 +61,12 @@
         <ul class="lista-pasos">
           <li><strong>Al activar (flecha hacia arriba ↑):</strong> ejecuta la asignación una sola vez en el momento en que la etapa pasa a estar activa.</li>
           <li><strong>Al desactivar (flecha hacia abajo ↓):</strong> ejecuta la asignación cuando la etapa deja de estar activa.</li>
-          <li><strong>Por evento (banderita):</strong> ejecuta la asignación cada vez que ocurre un flanco (por ejemplo <code>↑pulso</code>) mientras esa etapa permanece activa. Puedes verlo en <code>Archivo › Ejemplos › Contador por eventos</code>.</li>
+          <li><strong>Por evento (banderita):</strong> ejecuta la asignación cada vez que ocurre un flanco (por ejemplo <code>↑pulso</code>) mientras esa etapa permanece activa. Puedes verlo abriendo con <code>Proyecto</code> › <code>Abrir…</code> (<kbd>Ctrl</kbd>+<kbd>O</kbd>), dentro de la carpeta <code>Ejemplos</code> (en <code>Documentos\GRAFCET Connect\GRAFCET\Ejemplos</code>), el archivo <code>Ejemplo - Contador por eventos.grafnet</code>.</li>
         </ul>
         <ol class="lista-pasos">
-          <li>En la etapa inicial <code>0</code>, añade una acción y cámbiala a <code>Al activar</code> (clic derecho en la acción › <code>Tipo de acción</code> › <code>Al activar</code>, o arrastra la ficha <code>Al activar</code> desde la barra superior).</li>
-          <li>Haz doble clic sobre ella para abrir <code>Propiedades · Acción</code>. Elige la variable <code>c</code> y, en el editor de bloques de la asignación <code>c :=</code>, pulsa el botón <code>0</code>. Quedará <code>c := 0</code>.</li>
-          <li>En la etapa <code>2</code> (cuando el cilindro ya ha llegado a <code>a1</code> y espera), añade otra acción <code>Al activar</code> con <code>c := c + 1</code>: elige <code>c</code> en el catálogo izquierdo, pulsa <code>+</code> en la cinta y escribe el literal <code>1</code>.</li>
+          <li>En la etapa inicial <code>0</code>, añade una acción y cámbiala a <code>Al activar</code> (clic derecho en la acción › <code>Tipo de acción</code> › <code>Al activar</code>, o arrastra la ficha <code>Al activar</code> desde la paleta superior).</li>
+          <li>Haz doble clic sobre ella para abrir <code>Propiedades · Acción al activar</code>. Elige la variable <code>c</code> y, en el editor de bloques de la asignación <code>c :=</code>, pulsa el botón <code>Número</code> en la cinta superior y escribe <code>0</code>. Quedará <code>c := 0</code>.</li>
+          <li>En la etapa <code>2</code> (cuando el cilindro ya ha llegado a <code>a1</code> y espera), añade otra acción <code>Al activar</code> con <code>c := c + 1</code>: elige <code>c</code> en el catálogo izquierdo y pulsa <code>Número</code> en la cinta superior para escribir <code>1</code> (el editor coloca automáticamente el operador <code>+</code> entre ambos).</li>
         </ol>
 
         <div class="bloque-captura">
@@ -77,33 +77,33 @@
           <ol class="leyenda-numerada">
             <li><span class="punto">1</span><span><strong>Variable de destino:</strong> selecciona <code>c</code> en el catálogo para asignar sobre ella (<code>c :=</code>).</span></li>
             <li><span class="punto">2</span><span><strong>Carril de asignación:</strong> combina el bloque <code>c</code>, el operador <code>+</code> y el literal <code>1</code>.</span></li>
-            <li><span class="punto">3</span><span><strong>Vista en la lupa y frase:</strong> confirma <code>c := c + 1</code> y la lectura en lenguaje claro.</span></li>
+            <li><span class="punto">3</span><span><strong>Vista en la lupa:</strong> confirma <code>c := c + 1</code> sobre el símbolo de la acción al activar.</span></li>
           </ol>
         </div>
       </section>
 
       <section class="seccion" aria-labelledby="tit-comparacion">
         <h2 id="tit-comparacion">3. Decide si repetir o terminar con una comparación</h2>
-        <p>Tras la transición <code>t3</code> (cuando termina la espera de <code>3s/X2</code>), añade una etapa <code>3</code> de comprobación con dos transiciones alternativas debajo:</p>
+        <p>Tras la transición <code>t3</code> (cuando termina la espera de <code>3s/X2</code>), el GRAFCET pasa a la etapa <code>3</code>: como ya no está activa ninguna acción sobre <code>A_mas</code>, el cilindro empieza a recogerse. Debajo de la etapa <code>3</code> van dos transiciones alternativas que esperan a que el cilindro llegue al final de carrera <code>a0</code>:</p>
         <ul class="lista-pasos">
-          <li><strong>Rama de repetición (<code>t4</code>):</strong> si <code>c &lt; 3</code>, vuelve a la etapa <code>1</code> para iniciar otro ciclo del cilindro.</li>
-          <li><strong>Rama de fin (<code>t5</code>):</strong> si <code>c = 3</code> (o <code>c ≥ 3</code>), vuelve a la etapa <code>0</code>, donde se pondrá <code>c := 0</code>.</li>
+          <li><strong>Rama de repetición (<code>t4</code>):</strong> si <code>a0 · [c &lt; 3]</code> (el cilindro ya está recogido y aún quedan ciclos), vuelve a la etapa <code>1</code> para iniciar otro ciclo.</li>
+          <li><strong>Rama de fin (<code>t5</code>):</strong> si <code>a0 · [c = 3]</code> (el cilindro ya está recogido tras el tercer ciclo), vuelve a la etapa <code>0</code>, donde se pondrá <code>c := 0</code>.</li>
         </ul>
         <ol class="lista-pasos">
           <li>Haz doble clic en <code>t4</code> para abrir <code>Propiedades · Transición</code>.</li>
-          <li>Pulsa el botón <code>= ≠ &lt; ≥</code> de la cinta superior para insertar un bloque de comparación.</li>
-          <li>Coloca <code>c</code> en el hueco izquierdo, elige el operador <code>&lt;</code> en el centro y escribe <code>3</code> en el hueco derecho. Haz lo mismo en <code>t5</code> con <code>c = 3</code>.</li>
+          <li>Haz clic en <code>a0</code> en el catálogo izquierdo y después pulsa el botón <code>= ≠ &lt; ≥</code> de la cinta superior para insertar un bloque de comparación (el editor inserta <code>·</code> automáticamente).</li>
+          <li>Coloca <code>c</code> en el hueco izquierdo, elige el operador <code>&lt;</code> en el centro y escribe <code>3</code> en el hueco derecho para obtener <code>a0 · [c &lt; 3]</code>. Haz lo mismo en <code>t5</code> con <code>a0 · [c = 3]</code>.</li>
         </ol>
 
         <div class="bloque-captura">
           <figure class="captura-imagen">
-            <img src="./img/cap4_comparacion.png" alt="Propiedades de la transición t4 con el botón de comparación marcado y la fórmula c menor que 3 en la lupa.">
-            <figcaption>Comparación numérica <code>c &lt; 3</code> en el editor de receptividades.</figcaption>
+            <img src="./img/cap4_comparacion.png" alt="Propiedades de la transición t4 con el botón de comparación marcado y la fórmula a0 · [c menor que 3] en la lupa.">
+            <figcaption>Comparación numérica <code>a0 · [c &lt; 3]</code> en el editor de receptividades.</figcaption>
           </figure>
           <ol class="leyenda-numerada">
             <li><span class="punto">1</span><span><strong>Botón <code>= ≠ &lt; ≥</code>:</strong> inserta una comparación entre una variable numérica y otra o un número.</span></li>
             <li><span class="punto">2</span><span><strong>Bloque de comparación:</strong> permite cambiar el operador (<code>=</code>, <code>≠</code>, <code>&lt;</code>, <code>≤</code>, <code>&gt;</code>, <code>≥</code>).</span></li>
-            <li><span class="punto">3</span><span><strong>Vista en la lupa:</strong> muestra la receptividad resultante <code>c &lt; 3</code>.</span></li>
+            <li><span class="punto">3</span><span><strong>Vista en la lupa:</strong> muestra la receptividad resultante <code>a0 · [c &lt; 3]</code>.</span></li>
           </ol>
         </div>
       </section>
@@ -113,17 +113,17 @@
         <ol class="lista-pasos">
           <li>Pulsa <code>Simular</code> (<kbd>F5</kbd>). En la tabla <code>Salidas y variables</code> verás <code>c</code> en modo <code>memorizada</code> con valor inicial <code>0</code>.</li>
           <li>Cada vez que el ciclo pasa por la etapa <code>2</code>, el valor de <code>c</code> sube en <code>1</code> (<code>1</code>, <code>2</code>, <code>3</code>).</li>
-          <li>Mientras <code>c &lt; 3</code>, el GRAFCET regresa a la etapa <code>1</code>; al llegar a <code>3</code>, franquea <code>t5</code> y vuelve a la etapa <code>0</code>, reiniciando el contador.</li>
+          <li>Al vencer <code>3s/X2</code>, pasa a la etapa <code>3</code> (<code>A_mas = 0</code>, el cilindro se recoge). Cuando <code>a0</code> vuelve a <code>1</code>, si <code>c &lt; 3</code> franquea <code>t4</code> y regresa a la etapa <code>1</code>; al llegar a <code>c = 3</code>, franquea <code>t5</code> y vuelve a la etapa <code>0</code>, reiniciando el contador.</li>
         </ol>
 
         <div class="bloque-captura">
           <figure class="captura-imagen">
-            <img src="./img/cap4_simulacion_contador.png" alt="Simulación con la etapa 2 activa y la tabla Salidas y variables mostrando la variable c en modo memorizada con valor 2.">
+            <img src="./img/cap4_simulacion_contador.png" alt="Simulación con la etapa 2 activa, la bifurcación en O tras la etapa 3 y la tabla Salidas y variables mostrando c en modo memorizada con valor 2.">
             <figcaption>Seguimiento del contador <code>c</code> en el lienzo y en la Consola de simulación.</figcaption>
           </figure>
           <ol class="leyenda-numerada">
             <li><span class="punto">1</span><span><strong>Etapa 2 activa:</strong> acaba de ejecutar <code>c := c + 1</code> al activarse.</span></li>
-            <li><span class="punto">2</span><span><strong>Bifurcación tras la etapa 3:</strong> las dos ramas excluyentes <code>c &lt; 3</code> y <code>c = 3</code> deciden si repetir o volver al reposo.</span></li>
+            <li><span class="punto">2</span><span><strong>Bifurcación en O tras la etapa 3:</strong> las dos ramas excluyentes <code>a0 · [c &lt; 3]</code> y <code>a0 · [c = 3]</code> deciden si repetir o volver al reposo cuando el cilindro se recoge.</span></li>
             <li><span class="punto">3</span><span><strong>Valor en consola:</strong> la tabla <code>Salidas y variables</code> muestra <code>c</code> en modo <code>memorizada</code> con su valor actual.</span></li>
           </ol>
         </div>
@@ -131,10 +131,10 @@
 
       <section class="ejercicio" aria-labelledby="tit-ejercicio-4">
         <h2 id="tit-ejercicio-4">Ejercicio del capítulo 4</h2>
-        <p>Modifica el GRAFCET para que el cilindro haga <strong>5 ciclos</strong> en lugar de 3 y encienda una salida <code>aviso</code> de forma continua solo durante la etapa <code>3</code> cuando <code>c ≥ 3</code>.</p>
+        <p>Modifica el GRAFCET para que el cilindro haga <strong>5 ciclos</strong> en lugar de 3 y encienda una salida <code>aviso</code> de forma continua solo durante la etapa <code>3</code> cuando <code>c ≥ 5</code>.</p>
         <details>
           <summary>Ver solución</summary>
-          <p>Cambia el literal <code>3</code> por <code>5</code> en las dos transiciones (<code>c &lt; 5</code> y <code>c = 5</code>). Añade una salida booleana <code>aviso</code> en <code>Variables</code> y asóciala como acción <code>Condicionada</code> en la etapa <code>3</code> con la condición <code>c ≥ 5</code> (o <code>c = 5</code>).</p>
+          <p>Cambia el literal <code>3</code> por <code>5</code> en las dos transiciones (<code>a0 · [c &lt; 5]</code> y <code>a0 · [c = 5]</code>). Añade una salida booleana <code>aviso</code> en <code>Variables</code> y asóciala como acción <code>Condicionada</code> en la etapa <code>3</code> con la condición <code>c ≥ 5</code> (o <code>c = 5</code>).</p>
         </details>
       </section>
 

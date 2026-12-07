@@ -77,7 +77,7 @@
         <h2 id="tit-macroetapa">2. Macroetapa: en qué se diferencia</h2>
         <p>GRAFCET Connect también incluye <strong>macroetapas</strong> (ficha <code>Macroetapa</code>, rectángulo con dos líneas horizontales arriba y abajo, etiqueta <code>M1</code>, <code>M2</code>…). Aunque ambas sirven para estructurar diagramas grandes, funcionan de forma distinta:</p>
         <ul class="lista-pasos">
-          <li><strong>Macroetapa (<code>M1</code>):</strong> es una abreviatura visual de una secuencia que tiene exactamente una <strong>etapa de entrada</strong> (<code>E1</code>) y una <strong>etapa de salida</strong> (<code>S1</code>) en su <strong>expansión</strong>. La transición siguiente a la macroetapa solo puede franquear cuando la etapa de salida <code>S1</code> está activa. Haz doble clic en el cuerpo de la macroetapa para saltar a su expansión.</li>
+          <li><strong>Macroetapa (<code>M1</code>):</strong> es una abreviatura visual de una secuencia que tiene exactamente una <strong>etapa de entrada</strong> (<code>E</code>) y una <strong>etapa de salida</strong> (<code>S</code>) en su <strong>expansión</strong>. La transición siguiente a la macroetapa solo puede franquear cuando la etapa de salida está activa. Haz doble clic en el cuerpo de la macroetapa para saltar a su expansión.</li>
           <li><strong>Etapa encapsulante:</strong> es una etapa real que puede tener una o varias etapas de activación (<code>*</code>) dentro de su recinto y que <strong>fuerza la desactivación</strong> de todo el recinto en cuanto franquea la transición de salida del nivel superior.</li>
         </ul>
 
@@ -95,7 +95,7 @@
 
       <section class="ejercicio" aria-labelledby="tit-ejercicio-6">
         <h2 id="tit-ejercicio-6">Ejercicio del capítulo 6</h2>
-        <p>Abre <code>Proyecto › Ejemplos › Encapsulación</code>, inicia la simulación (<kbd>F5</kbd>) y comprueba qué pasa con las etapas activas del recinto si fuerzas el paso de la transición que sale de la etapa encapsulante mientras el recinto va por la mitad.</p>
+        <p>Abre con <code>Proyecto</code> › <code>Abrir…</code> (<kbd>Ctrl</kbd>+<kbd>O</kbd>), en la carpeta <code>Ejemplos</code>, el archivo <code>Ejemplo - Encapsulación.grafnet</code>, inicia la simulación (<kbd>F5</kbd>) y comprueba qué pasa con las etapas activas del recinto si haces que franquee la transición que sale de la etapa encapsulante (poniendo <code>paro</code> a <code>0</code>) mientras el recinto va por la mitad.</p>
         <details>
           <summary>Ver solución</summary>
           <p>En cuanto franquea la transición posterior a la etapa encapsulante, todas las etapas del recinto encapsulado se apagan inmediatamente, sin importar en qué paso estuviera la subsecuencia.</p>

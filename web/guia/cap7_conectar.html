@@ -129,7 +129,7 @@
         <p>Si usas un PLC o simulador con servidor Modbus TCP (en Factory I/O, driver <code>Modbus TCP/IP Server</code>):</p>
         <ol class="lista-pasos">
           <li>En <code>E/S externas</code>, elige <code>Modbus TCP/IP</code> en <code>Asignación de E/S</code>.</li>
-          <li>En la cabecera de <code>PLC · Modbus TCP</code> (o pulsando <code>Configuración</code>), indica la <strong>IP</strong>, el <strong>puerto</strong> (por defecto <code>502</code>), el <strong>ID de esclavo</strong> y la cantidad de canales.</li>
+          <li>En la cabecera del bloque central (o pulsando <code>Configuración</code>), indica la <strong>IP</strong>, el <strong>puerto</strong> (por defecto <code>502</code>), el <strong>ID de esclavo</strong> y la cantidad de canales.</li>
           <li>Arrastra cada variable desde <code>Sensores</code> o <code>Actuadores</code> hasta su canal en el bloque central (o haz clic en la variable y luego en el canal).</li>
           <li>Pulsa <code>Conectar</code> y después inicia la simulación (<kbd>F5</kbd>).</li>
         </ol>
@@ -140,7 +140,7 @@
             <figcaption>Vista <code>E/S externas</code> configurada en modo <code>Modbus TCP/IP</code>.</figcaption>
           </figure>
           <ol class="leyenda-numerada">
-            <li><span class="punto">1</span><span><strong>Cabecera PLC · Modbus TCP:</strong> muestra la IP, puerto e ID de esclavo.</span></li>
+            <li><span class="punto">1</span><span><strong>Cabecera del bloque Modbus:</strong> indica la IP, el puerto y el ID de esclavo.</span></li>
             <li><span class="punto">2</span><span><strong>Canales de entradas y salidas:</strong> donde se enlazan las variables del GRAFCET.</span></li>
             <li><span class="punto">3</span><span><strong>Botones Configuración y Conectar:</strong> ajustan los canales e inician la comunicación.</span></li>
           </ol>
@@ -149,7 +149,7 @@
 
       <section class="ejercicio" aria-labelledby="tit-ejercicio-7">
         <h2 id="tit-ejercicio-7">Ejercicio del capítulo 7</h2>
-        <p>En tu proyecto del cilindro, abre <code>Simular</code> (<kbd>F5</kbd>), convierte la entrada <code>marcha</code> en interruptor con clic derecho, abre el panel <code>Traza</code> (<kbd>Ctrl</kbd>+<kbd>J</kbd>) y observa qué ocurre al pulsar <code>a0</code> y <code>a1</code>.</p>
+        <p>En tu proyecto del cilindro, abre <code>Simular</code> (<kbd>F5</kbd>), convierte la entrada <code>marcha</code> en interruptor con clic derecho, abre el panel <code>Traza</code> (<kbd>Ctrl</kbd>+<kbd>J</kbd>) y observa qué ocurre al pulsar momentáneamente <code>a0</code> y después <code>a1</code>.</p>
         <details>
           <summary>Ver solución</summary>
           <p>Al convertir <code>marcha</code> en interruptor, queda enclavada en <code>1</code> tras un solo clic. Cada vez que pulsas <code>a0</code> y luego <code>a1</code>, el panel <code>Traza</code> registra el franqueamiento de <code>t1</code>, <code>t2</code> y el fin de la temporización de <code>t3</code> con su marca temporal.</p>

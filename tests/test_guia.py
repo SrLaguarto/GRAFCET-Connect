@@ -122,6 +122,12 @@ class TestGuiaHtml(unittest.TestCase):
             self.assertNotIn("En preparación", texto, f"Queda 'En preparación' en {nombre}")
             self.assertNotIn("Pronto", texto, f"Queda 'Pronto' en {nombre}")
 
+    def test_sin_menus_inventados(self) -> None:
+        for nombre in TODAS_LAS_PAGINAS:
+            texto = (GUIA / nombre).read_text(encoding="utf-8")
+            self.assertNotIn("Archivo ›", texto, f"Menú inventado 'Archivo ›' en {nombre}")
+            self.assertNotIn("› Ejemplos ›", texto, f"Submenú inventado '› Ejemplos ›' en {nombre}")
+
     def test_pdf_existe_y_enlazado(self) -> None:
         pdf = GUIA / "guia-grafcet-connect.pdf"
         self.assertTrue(pdf.is_file(), "Falta guia-grafcet-connect.pdf")

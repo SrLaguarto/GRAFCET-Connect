@@ -350,7 +350,7 @@ def _cap3_simulacion_temporizador(c: Contexto, _ejemplos: dict[str, Path]) -> li
     play(w)
     v_ids = _variables_por_nombre(w)
     paso(w, "fijar", cambios={v_ids["marcha"]: True, v_ids["a0"]: True})
-    paso(w, "fijar", cambios={v_ids["a1"]: True})
+    paso(w, "fijar", cambios={v_ids["a0"]: False, v_ids["marcha"]: False, v_ids["a1"]: True})
     paso(w, "avanzar", us=int(1.5 * SEGUNDO))
     _encuadrar(w)
     return [
@@ -377,8 +377,8 @@ def _construir_cilindro_contador(ventana: QWidget) -> dict[str, Any]:
     e2 = e.poner_etapa(QPointF(SX + 120, 340))
     t3 = e.poner_transicion(QPointF(SX + 120, 410))
     e3 = e.poner_etapa(QPointF(SX + 120, 480))
-    t4 = e.poner_transicion(QPointF(SX + 40, 550))
-    t5 = e.poner_transicion(QPointF(SX + 200, 550))
+    t4 = e.poner_transicion(QPointF(SX + 10, 565))
+    t5 = e.poner_transicion(QPointF(SX + 230, 565))
     for a, b in (
         (e0, t1),
         (t1, e1),
@@ -392,11 +392,14 @@ def _construir_cilindro_contador(ventana: QWidget) -> dict[str, Any]:
         (t5, e0),
     ):
         e.conectar(a, b)
+    for tid in (t4, t5):
+        while e.orientacion_transicion(tid) != "abajo":
+            e.girar_transiciones(1, [tid])
     e.poner_condicion(t1, "marcha AND a0")
     e.poner_condicion(t2, "a1")
     e.poner_condicion(t3, "3s/X2")
-    e.poner_condicion(t4, "c < 3")
-    e.poner_condicion(t5, "c = 3")
+    e.poner_condicion(t4, "a0 AND c < 3")
+    e.poner_condicion(t5, "a0 AND c = 3")
     e.poner_accion(e0, {"variable": "c", "tipo": "activacion", "valor": "0"})
     e.poner_accion(e1, {"variable": "A_mas", "tipo": "continua"})
     e.poner_accion(e2, {"variable": "A_mas", "tipo": "continua"})
@@ -416,7 +419,7 @@ def _cap4_accion_memorizada(c: Contexto, _ejemplos: dict[str, Path]) -> list[tup
     bombear()
     acc = w._props.accion
     return [
-        (1, _punto_widget(w, acc.variable, "left", dx=-50, dy=0)),
+        (1, _punto_widget(w, acc.variable, "left", dx=-76, dy=0)),
         (2, _punto_widget(w, acc.prog.lienzo, "center", dx=0, dy=-16)),
         (3, _punto_widget(w, w.flot.principal.lupa, "top-left", dx=24, dy=24)),
     ]
@@ -445,14 +448,15 @@ def _cap4_simulacion_contador(c: Contexto, _ejemplos: dict[str, Path]) -> list[t
     play(w)
     v_ids = _variables_por_nombre(w)
     paso(w, "fijar", cambios={v_ids["marcha"]: True, v_ids["a0"]: True})
-    paso(w, "fijar", cambios={v_ids["a1"]: True, v_ids["a0"]: False})
-    paso(w, "fijar", cambios={v_ids["a1"]: False})
+    paso(w, "fijar", cambios={v_ids["marcha"]: False, v_ids["a0"]: False, v_ids["a1"]: True})
     paso(w, "avanzar", us=int(3.1 * SEGUNDO))
-    paso(w, "fijar", cambios={v_ids["a1"]: True})
+    paso(w, "fijar", cambios={v_ids["a1"]: False, v_ids["a0"]: True})
+    paso(w, "fijar", cambios={v_ids["a0"]: False, v_ids["a1"]: True})
+    paso(w, "avanzar", us=int(0.8 * SEGUNDO))
     _encuadrar(w)
     return [
         (1, _posicion_elemento(w, ids["etapas"][2], dx=-44, dy=0)),
-        (2, _posicion_elemento(w, ids["transiciones"][3], dx=-56, dy=0)),
+        (2, _posicion_elemento(w, ids["transiciones"][3], dx=-64, dy=-22)),
         (3, _punto_widget(w, w.t_vars, "top-left", dx=-10, dy=24)),
     ]
 
@@ -474,7 +478,7 @@ def _cap5_forzado(c: Contexto, ejemplos: dict[str, Path]) -> list[tuple[int, QPo
     return [
         (1, _posicion_elemento(w, etapa_parcial, dx=-54, dy=-48)),
         (2, _posicion_elemento(w, fuerza["sourceStepRef"], dx=68, dy=0)),
-        (3, _punto_widget(w, w.flot.principal, "top-right", dx=-28, dy=16)),
+        (3, _punto_widget(w, w.flot.principal, "top-left", dx=240, dy=22)),
     ]
 
 
@@ -517,13 +521,13 @@ def _cap7_consola_traza(c: Contexto, _ejemplos: dict[str, Path]) -> list[tuple[i
     w.a_inferior.trigger()
     v_ids = _variables_por_nombre(w)
     paso(w, "fijar", cambios={v_ids["marcha"]: True, v_ids["a0"]: True})
-    paso(w, "fijar", cambios={v_ids["a1"]: True})
+    paso(w, "fijar", cambios={v_ids["marcha"]: False, v_ids["a0"]: False, v_ids["a1"]: True})
     paso(w, "avanzar", us=int(1.5 * SEGUNDO))
     _encuadrar(w)
     return [
         (1, _punto_widget(w, w.cont_rejilla, "top-left", dx=-10, dy=18)),
         (2, _punto_widget(w, w.t_vars, "top-left", dx=-10, dy=18)),
-        (3, _punto_widget(w, w._plegables["inferior"], "top-left", dx=24, dy=16)),
+        (3, _punto_widget(w, w._plegables["inferior"], "top-left", dx=82, dy=16)),
     ]
 
 
@@ -846,7 +850,7 @@ def _anim_simulacion(c: Contexto, _ejemplos: dict[str, Path]) -> list[tuple[QIma
     paso(w, "fijar", cambios={v_ids["marcha"]: True, v_ids["a0"]: True})
     bombear()
     frames.append((_recortar_qimage(_componer_ventana(c), zona), 900))
-    paso(w, "fijar", cambios={v_ids["a1"]: True})
+    paso(w, "fijar", cambios={v_ids["marcha"]: False, v_ids["a0"]: False, v_ids["a1"]: True})
     bombear()
     frames.append((_recortar_qimage(_componer_ventana(c), zona), 700))
     for _ in range(3):
