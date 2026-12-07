@@ -85,7 +85,50 @@ def _emit(value: Any, out: list[str], depth: int) -> None:
         raise CanonicalError(f"tipo no serializable: {type(value).__name__}")
 
 
+_JSON_ENCODE = json.JSONEncoder(
+    ensure_ascii=False,
+    separators=(",", ":"),
+    sort_keys=True,
+    check_circular=False,
+).encode
+_JSON_ATOMOS = frozenset({str, bool, type(None)})
+# `_json.c` coincide carácter a carácter con `_string` salvo en `\b\t\n\f\r` (usa escapes cortos en vez
+# de `\u00xx`) y en los sustitutos aislados (los deja pasar); si aparecen, se usa `_emit`.
+_JSON_ESCAPES_CORTOS = ("\\b", "\\t", "\\n", "\\f", "\\r")
+_SUSTITUTO = re.compile("[\ud800-\udfff]")
+
+
+def _admite_json_rapido(value: Any, depth: int = 0) -> bool:
+    """Solo rendimiento: dict, list, tuple, str, bool, None y enteros de metadatos, sin pasar de la profundidad."""
+    t = type(value)
+    if t is dict:
+        if any(type(k) is not str for k in value):
+            return False
+        hijos = value.values()
+    elif t is list or t is tuple:
+        hijos = value
+    else:
+        return t in _JSON_ATOMOS or (t is int and 0 <= value <= MAX_META_INT)
+    if depth >= MAX_JSON_DEPTH and hijos:
+        return False
+    for v in hijos:
+        vt = type(v)
+        if vt in _JSON_ATOMOS:
+            continue
+        if vt is int:
+            if not 0 <= v <= MAX_META_INT:
+                return False
+        elif not _admite_json_rapido(v, depth + 1):
+            return False
+    return True
+
+
 def canonical_text(value: Any) -> str:
+    if _admite_json_rapido(value):
+        text = _JSON_ENCODE(value)
+        if (("\\" not in text or not any(e in text for e in _JSON_ESCAPES_CORTOS))
+                and (text.isascii() or _SUSTITUTO.search(text) is None)):
+            return text
     out: list[str] = []
     _emit(value, out, 0)
     return "".join(out)

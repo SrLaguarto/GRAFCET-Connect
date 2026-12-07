@@ -25,6 +25,25 @@ from .profile import FORMAT_VERSION
 from .values import TypeSpec, format_value, parse_type, parse_value, zero
 
 
+_ATOMOS_JSON = frozenset({str, int, bool, float, type(None)})
+
+
+def _copiar_json(valor: Any) -> Any:
+    """Copia profunda para árboles JSON; subárboles de otro tipo recurren a copy.deepcopy."""
+    t = type(valor)
+    if t is dict:
+        out = valor.copy()
+        for k, v in out.items():
+            if type(v) not in _ATOMOS_JSON:
+                out[k] = _copiar_json(v)
+        return out
+    if t is list:
+        return [v if type(v) in _ATOMOS_JSON else _copiar_json(v) for v in valor]
+    if t in _ATOMOS_JSON:
+        return valor
+    return copy.deepcopy(valor)
+
+
 def new_model_document(model_id: str) -> dict[str, Any]:
     return {"family": "model", "formatVersion": FORMAT_VERSION, "id": model_id, "revisionId": "",
             "partials": [], "steps": [], "transitions": [], "variables": [], "expressions": [], "actions": [],
@@ -130,8 +149,8 @@ class Editor:
         historial puede compartir los documentos anterior y posterior sin copiarlos otra vez (P-IMP-08).
         Las operaciones de vista solo copian la presentación y no recalculan la revisión semántica."""
         before = (self.model, self.presentation)
-        work_m = self.model if view_only else copy.deepcopy(self.model)
-        work_p = copy.deepcopy(self.presentation)
+        work_m = self.model if view_only else _copiar_json(self.model)
+        work_p = _copiar_json(self.presentation)
         result = fn(work_m, work_p)  # una excepción deja el documento intacto y sin historial
         if not view_only:
             self._resincronizar(work_m)  # un texto ligado a una etapa ya no repetida vuelve a cuadrar con su número
