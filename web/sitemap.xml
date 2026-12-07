@@ -5,4 +5,44 @@
     <lastmod>2026-11-30</lastmod>
     <priority>1.0</priority>
   </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap1_pantalla.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap2_cilindro.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap3_temporizador.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap4_contador.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap5_jerarquias.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap6_encapsulacion.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://grafcetconnect.com/guia/cap7_conectar.html</loc>
+    <lastmod>2026-12-07</lastmod>
+    <priority>0.7</priority>
+  </url>
 </urlset>

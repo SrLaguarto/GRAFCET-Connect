@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html" aria-current="page"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -42,6 +42,7 @@
         <p class="intro">
           Vas a crear desde cero el control de un cilindro neumático monoestable: al pulsar <code>marcha</code> con el cilindro recogido (<code>a0</code>), se activa la electroválvula <code>A_mas</code> para hacerlo salir; al llegar al final de carrera <code>a1</code>, vuelve al reposo.
         </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
       <section class="seccion" aria-labelledby="tit-crear-proyecto">
@@ -80,6 +81,20 @@
 
         <div class="bloque-captura">
           <figure class="captura-imagen">
+            <img src="./img/anim_anadir_debajo.gif" alt="Animación mostrando cómo al seleccionar una etapa y usar Añadir debajo (Ctrl+Intro) se crea automáticamente una transición y una etapa debajo.">
+            <figcaption>Gesto de <code>Añadir debajo</code> (<kbd>Ctrl</kbd>+<kbd>Intro</kbd>) sobre la etapa seleccionada.</figcaption>
+          </figure>
+        </div>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/anim_arrastrar_unir.gif" alt="Animación mostrando cómo se coloca una etapa en el lienzo, se alinea debajo de una transición y se enlazan sus puntos de unión.">
+            <figcaption>Colocación y unión de una etapa con la transición anterior.</figcaption>
+          </figure>
+        </div>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
             <img src="./img/cap2_etapa_inicial.png" alt="Ventana de Propiedades de la etapa 0 mostrando el campo Etiqueta, el desplegable Tipo y la casilla Inicial marcada.">
             <figcaption>Configuración de la etapa 0 como etapa inicial en Propiedades.</figcaption>
           </figure>
@@ -98,6 +113,13 @@
           <li>En el catálogo izquierdo, haz clic en <code>marcha</code> y luego en <code>a0</code> para llevarlas al carril central. El programa coloca automáticamente el operador <code>·</code> (<code>AND</code>) entre ellas: <code>marcha · a0</code>.</li>
           <li>Haz doble clic en <code>t2</code> y añade la variable <code>a1</code>.</li>
         </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/anim_receptividad.gif" alt="Animación mostrando cómo se abre Propiedades de la transición t1 y se añaden los bloques marcha y a0 para formar marcha · a0.">
+            <figcaption>Construcción paso a paso de la receptividad <code>marcha · a0</code> con bloques.</figcaption>
+          </figure>
+        </div>
 
         <div class="bloque-captura">
           <figure class="captura-imagen">

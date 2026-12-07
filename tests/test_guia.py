@@ -116,6 +116,76 @@ class TestGuiaHtml(unittest.TestCase):
             else:
                 self.assertEqual(siguientes, [], f"Último capítulo no debe tener Siguiente: {nombre}")
 
+    def test_sin_en_preparacion_ni_pronto(self) -> None:
+        for nombre in TODAS_LAS_PAGINAS:
+            texto = (GUIA / nombre).read_text(encoding="utf-8")
+            self.assertNotIn("En preparación", texto, f"Queda 'En preparación' en {nombre}")
+            self.assertNotIn("Pronto", texto, f"Queda 'Pronto' en {nombre}")
+
+    def test_pdf_existe_y_enlazado(self) -> None:
+        pdf = GUIA / "guia-grafcet-connect.pdf"
+        self.assertTrue(pdf.is_file(), "Falta guia-grafcet-connect.pdf")
+        self.assertGreater(pdf.stat().st_size, 10_000, "El PDF parece vacío")
+        for nombre in TODAS_LAS_PAGINAS:
+            doc = _parsear(GUIA / nombre)
+            enlaces_pdf = [h for h, _c, _t in doc.enlaces if h.endswith("guia-grafcet-connect.pdf")]
+            self.assertTrue(enlaces_pdf, f"Falta enlace al PDF en {nombre}")
+
+    def test_gifs_tamano_acotado(self) -> None:
+        gifs = list((GUIA / "img").glob("*.gif"))
+        self.assertGreaterEqual(len(gifs), 4, "Debe haber al menos 4 GIFs en la guía")
+        self.assertLessEqual(len(gifs), 8, "Debe haber como máximo 8 GIFs en la guía")
+        for gif in gifs:
+            self.assertLessEqual(gif.stat().st_size, 1_500_000, f"GIF demasiado pesado: {gif.name}")
+
+    def test_web_y_sitemap_enlazados(self) -> None:
+        web_index = _parsear(RAIZ / "web" / "index.html")
+        enlaces_guia = [(h, t) for h, _c, t in web_index.enlaces if h == "./guia/" and "Guía" in t]
+        self.assertTrue(enlaces_guia, "Falta enlace 'Guía' hacia ./guia/ en web/index.html")
+        sitemap = (RAIZ / "web" / "sitemap.xml").read_text(encoding="utf-8")
+        self.assertIn("https://grafcetconnect.com/guia/", sitemap)
+        for cap in PAGINAS_CAPITULOS:
+            self.assertIn(f"https://grafcetconnect.com/guia/{cap}", sitemap)
+
+
+class TestIntegracionMenuGuia(unittest.TestCase):
+    def test_abrir_guia_local_y_reserva(self) -> None:
+        try:
+            from PySide6.QtCore import QUrl  # noqa: F401
+        except ImportError:
+            self.skipTest("Falta PySide6")
+        from unittest.mock import patch
+        from escritorio import guia_uso
+
+        abiertas: list[QUrl] = []
+        destino = guia_uso.abrir_guia(abrir=lambda url: abiertas.append(url) or True)
+        self.assertEqual(abiertas, [destino])
+        self.assertTrue(destino.isLocalFile())
+        self.assertEqual(Path(destino.toLocalFile()).resolve(), (GUIA / "index.html").resolve())
+
+        abiertas.clear()
+        with patch.object(guia_uso, "ruta_guia_local", return_value=GUIA / "_no_existe_guia_.html"):
+            reserva = guia_uso.abrir_guia(abrir=lambda url: abiertas.append(url) or True)
+        self.assertEqual(abiertas, [reserva])
+        self.assertEqual(reserva.toString(), guia_uso.URL_GUIA_WEB)
+
+    def test_menu_ayuda_tiene_guia_de_uso(self) -> None:
+        try:
+            from PySide6.QtWidgets import QMenu
+        except ImportError:
+            self.skipTest("Falta PySide6")
+        from tools.hoja_contactos import Contexto
+
+        c = Contexto(1280, 800)
+        try:
+            menus = [a.menu() for a in c.w.menuBar().actions() if isinstance(a.menu(), QMenu)]
+            ayuda = next(m for m in menus if "Ayuda" in m.title().replace("&", ""))
+            textos = [a.text().replace("&", "") for a in ayuda.actions() if not a.isSeparator()]
+            self.assertIn("Guía de uso", textos)
+            self.assertLess(textos.index("Guía de uso"), textos.index("Novedades de esta versión…"))
+        finally:
+            c.cerrar()
+
 
 class TestGeneradorCapturasGuia(unittest.TestCase):
     def test_generar_capitulo_en_temporal(self) -> None:

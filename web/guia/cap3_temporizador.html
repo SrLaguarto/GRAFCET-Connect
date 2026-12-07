@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html" aria-current="page"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -42,6 +42,7 @@
         <p class="intro">
           Amplía el cilindro del capítulo anterior para que, al llegar al final de carrera <code>a1</code>, permanezca extendido durante <strong>3 segundos</strong> antes de recogerse.
         </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
       <section class="seccion" aria-labelledby="tit-ampliar-secuencia">
@@ -84,6 +85,13 @@
           <li>Sobre la transición <code>t3</code> aparece una <strong>cápsula azul</strong> que cuenta el tiempo transcurrido en tiempo real (por ejemplo <code>1,50 s</code>) y la barra inferior muestra el reloj global y el próximo vencimiento.</li>
           <li>En la <code>Consola de simulación</code> aparece la sección <code>Temporizadores</code> con el estado (<code>en curso</code>), el tiempo que lleva y la consigna (<code>3 s</code>). Al llegar a 3 s, <code>t3</code> franquea sola y vuelve a la etapa <code>0</code>.</li>
         </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/anim_simulacion.gif" alt="Animación de la simulación completa del cilindro temporizado: al activar marcha, a0 y a1 avanza hasta la etapa 2, cuenta los 3 segundos y vuelve a la etapa 0.">
+            <figcaption>Evolución completa del ciclo temporizado en simulación.</figcaption>
+          </figure>
+        </div>
 
         <div class="bloque-captura">
           <figure class="captura-imagen">

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Capítulo 4. Contador | Guía de GRAFCET Connect</title>
-  <meta name="description" content="Capítulo 4 de la guía de uso de GRAFCET Connect: uso de contadores y variables enteras.">
+  <meta name="description" content="Aprende a contar ciclos en GRAFCET Connect usando variables enteras, acciones al activar o por evento y comparaciones numéricas.">
   <link rel="stylesheet" href="./guia.css">
 </head>
 <body>
@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html" aria-current="page"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html" aria-current="page"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -39,12 +39,104 @@
       <header class="cabecera-capitulo">
         <p class="capitulo-etiqueta">Capítulo 4 de 7</p>
         <h1>Contador</h1>
-        <p class="intro">Cómo contar ciclos del cilindro con variables enteras y acciones memorizadas.</p>
+        <p class="intro">
+          Haz que el cilindro del capítulo anterior repita el ciclo <strong>3 veces seguidas</strong> tras pulsar <code>marcha</code> y después vuelva a la etapa inicial <code>0</code>.
+        </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
-      <div class="aviso-borrador">
-        <p><strong>En preparación:</strong> este capítulo se completará en la siguiente entrega de la guía.</p>
-      </div>
+      <section class="seccion" aria-labelledby="tit-variable-entera">
+        <h2 id="tit-variable-entera">1. Declara una variable entera de memoria</h2>
+        <p>En GRAFCET Connect todas las variables empiezan en <code>0</code> (falso) al iniciar la simulación.</p>
+        <ol class="lista-pasos">
+          <li>En el panel derecho <code>Variables</code>, pulsa <code>+ Memoria</code> para crear una variable interna.</li>
+          <li>Ponle el nombre <code>c</code>.</li>
+          <li>Haz clic en su columna <code>Tipo</code> y cámbialo de <code>Booleana</code> a <code>Entera</code>.</li>
+        </ol>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-acciones-memorizadas">
+        <h2 id="tit-acciones-memorizadas">2. Suma y pon a cero con acciones memorizadas</h2>
+        <p>A diferencia de una acción continua (que solo vale <code>1</code> mientras la etapa está activa), una <strong>acción memorizada</strong> guarda un valor en una variable cuando ocurre un instante concreto:</p>
+        <ul class="lista-pasos">
+          <li><strong>Al activar (flecha hacia arriba ↑):</strong> ejecuta la asignación una sola vez en el momento en que la etapa pasa a estar activa.</li>
+          <li><strong>Al desactivar (flecha hacia abajo ↓):</strong> ejecuta la asignación cuando la etapa deja de estar activa.</li>
+          <li><strong>Por evento (banderita):</strong> ejecuta la asignación cada vez que ocurre un flanco (por ejemplo <code>↑pulso</code>) mientras esa etapa permanece activa. Puedes verlo en <code>Archivo › Ejemplos › Contador por eventos</code>.</li>
+        </ul>
+        <ol class="lista-pasos">
+          <li>En la etapa inicial <code>0</code>, añade una acción y cámbiala a <code>Al activar</code> (clic derecho en la acción › <code>Tipo de acción</code> › <code>Al activar</code>, o arrastra la ficha <code>Al activar</code> desde la barra superior).</li>
+          <li>Haz doble clic sobre ella para abrir <code>Propiedades · Acción</code>. Elige la variable <code>c</code> y, en el editor de bloques de la asignación <code>c :=</code>, pulsa el botón <code>0</code>. Quedará <code>c := 0</code>.</li>
+          <li>En la etapa <code>2</code> (cuando el cilindro ya ha llegado a <code>a1</code> y espera), añade otra acción <code>Al activar</code> con <code>c := c + 1</code>: elige <code>c</code> en el catálogo izquierdo, pulsa <code>+</code> en la cinta y escribe el literal <code>1</code>.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap4_accion_memorizada.png" alt="Propiedades de una acción Al activar con la variable entera c elegida y la asignación c := c + 1 construida con bloques.">
+            <figcaption>Configuración de la acción memorizada <code>c := c + 1</code> al activarse la etapa <code>2</code>.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Variable de destino:</strong> selecciona <code>c</code> en el catálogo para asignar sobre ella (<code>c :=</code>).</span></li>
+            <li><span class="punto">2</span><span><strong>Carril de asignación:</strong> combina el bloque <code>c</code>, el operador <code>+</code> y el literal <code>1</code>.</span></li>
+            <li><span class="punto">3</span><span><strong>Vista en la lupa y frase:</strong> confirma <code>c := c + 1</code> y la lectura en lenguaje claro.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-comparacion">
+        <h2 id="tit-comparacion">3. Decide si repetir o terminar con una comparación</h2>
+        <p>Tras la transición <code>t3</code> (cuando termina la espera de <code>3s/X2</code>), añade una etapa <code>3</code> de comprobación con dos transiciones alternativas debajo:</p>
+        <ul class="lista-pasos">
+          <li><strong>Rama de repetición (<code>t4</code>):</strong> si <code>c &lt; 3</code>, vuelve a la etapa <code>1</code> para iniciar otro ciclo del cilindro.</li>
+          <li><strong>Rama de fin (<code>t5</code>):</strong> si <code>c = 3</code> (o <code>c ≥ 3</code>), vuelve a la etapa <code>0</code>, donde se pondrá <code>c := 0</code>.</li>
+        </ul>
+        <ol class="lista-pasos">
+          <li>Haz doble clic en <code>t4</code> para abrir <code>Propiedades · Transición</code>.</li>
+          <li>Pulsa el botón <code>= ≠ &lt; ≥</code> de la cinta superior para insertar un bloque de comparación.</li>
+          <li>Coloca <code>c</code> en el hueco izquierdo, elige el operador <code>&lt;</code> en el centro y escribe <code>3</code> en el hueco derecho. Haz lo mismo en <code>t5</code> con <code>c = 3</code>.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap4_comparacion.png" alt="Propiedades de la transición t4 con el botón de comparación marcado y la fórmula c menor que 3 en la lupa.">
+            <figcaption>Comparación numérica <code>c &lt; 3</code> en el editor de receptividades.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Botón <code>= ≠ &lt; ≥</code>:</strong> inserta una comparación entre una variable numérica y otra o un número.</span></li>
+            <li><span class="punto">2</span><span><strong>Bloque de comparación:</strong> permite cambiar el operador (<code>=</code>, <code>≠</code>, <code>&lt;</code>, <code>≤</code>, <code>&gt;</code>, <code>≥</code>).</span></li>
+            <li><span class="punto">3</span><span><strong>Vista en la lupa:</strong> muestra la receptividad resultante <code>c &lt; 3</code>.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-simular-contador">
+        <h2 id="tit-simular-contador">4. Comprueba el conteo en simulación</h2>
+        <ol class="lista-pasos">
+          <li>Pulsa <code>Simular</code> (<kbd>F5</kbd>). En la tabla <code>Salidas y variables</code> verás <code>c</code> en modo <code>memorizada</code> con valor inicial <code>0</code>.</li>
+          <li>Cada vez que el ciclo pasa por la etapa <code>2</code>, el valor de <code>c</code> sube en <code>1</code> (<code>1</code>, <code>2</code>, <code>3</code>).</li>
+          <li>Mientras <code>c &lt; 3</code>, el GRAFCET regresa a la etapa <code>1</code>; al llegar a <code>3</code>, franquea <code>t5</code> y vuelve a la etapa <code>0</code>, reiniciando el contador.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap4_simulacion_contador.png" alt="Simulación con la etapa 2 activa y la tabla Salidas y variables mostrando la variable c en modo memorizada con valor 2.">
+            <figcaption>Seguimiento del contador <code>c</code> en el lienzo y en la Consola de simulación.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Etapa 2 activa:</strong> acaba de ejecutar <code>c := c + 1</code> al activarse.</span></li>
+            <li><span class="punto">2</span><span><strong>Bifurcación tras la etapa 3:</strong> las dos ramas excluyentes <code>c &lt; 3</code> y <code>c = 3</code> deciden si repetir o volver al reposo.</span></li>
+            <li><span class="punto">3</span><span><strong>Valor en consola:</strong> la tabla <code>Salidas y variables</code> muestra <code>c</code> en modo <code>memorizada</code> con su valor actual.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-4">
+        <h2 id="tit-ejercicio-4">Ejercicio del capítulo 4</h2>
+        <p>Modifica el GRAFCET para que el cilindro haga <strong>5 ciclos</strong> en lugar de 3 y encienda una salida <code>aviso</code> de forma continua solo durante la etapa <code>3</code> cuando <code>c ≥ 3</code>.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p>Cambia el literal <code>3</code> por <code>5</code> en las dos transiciones (<code>c &lt; 5</code> y <code>c = 5</code>). Añade una salida booleana <code>aviso</code> en <code>Variables</code> y asóciala como acción <code>Condicionada</code> en la etapa <code>3</code> con la condición <code>c ≥ 5</code> (o <code>c = 5</code>).</p>
+        </details>
+      </section>
 
       <nav class="paginacion" aria-label="Navegación entre capítulos">
         <a class="boton-nav" href="./cap3_temporizador.html">← Anterior: Temporizador</a>

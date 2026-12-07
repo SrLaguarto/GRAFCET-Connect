@@ -503,3 +503,79 @@ kbd {
     grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   }
 }
+
+.enlace-pdf {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: var(--radio-control);
+  border: 1px solid var(--acento-borde);
+  background: var(--acento-suave);
+  color: var(--acento-oscuro);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.enlace-pdf:hover {
+  background: var(--acento);
+  border-color: var(--acento-oscuro);
+  color: #ffffff;
+}
+
+.salto-capitulo {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 14mm 16mm 14mm;
+  }
+
+  body {
+    background: #ffffff;
+    font-size: 9.5pt;
+    line-height: 1.45;
+  }
+
+  .salto,
+  .cabecera,
+  .indice-lateral,
+  .paginacion,
+  .enlace-pdf {
+    display: none !important;
+  }
+
+  .contenedor,
+  .disposicion-guia {
+    width: 100%;
+    display: block;
+    padding: 0;
+    margin: 0;
+  }
+
+  .contenido-guia {
+    border: none;
+    box-shadow: none;
+    padding: 0;
+    gap: 1.1rem;
+  }
+
+  .salto-capitulo {
+    display: block;
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .bloque-captura,
+  .ejercicio {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .ejercicio details {
+    display: block;
+  }
+}

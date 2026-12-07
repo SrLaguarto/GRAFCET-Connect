@@ -108,6 +108,7 @@ def _construir(fuentes, clave, motor) -> int:
                 return 1
         shutil.copytree(origen,dist)
     shutil.copy(ROOT / "escritorio" / "LEEME.txt", dist / "LEEME.txt")
+    shutil.copytree(ROOT / "web" / "guia", dist / "guia", dirs_exist_ok=True)
     # El ejemplo que se entrega también lleva el sello de la misma distribución.
     sys.path.insert(0,str(ROOT))
     from grafcet.contenedor import empaquetar,guardar_atomico

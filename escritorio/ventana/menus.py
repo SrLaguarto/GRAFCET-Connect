@@ -1,7 +1,7 @@
 """Menús, atajos de teclado, ayuda y actualizaciones: lo que se compone con acciones (`QAction`) y se despacha a las demás piezas."""
 from __future__ import annotations
 
-from .. import actualizaciones, estilo, propiedades_archivo
+from .. import actualizaciones, estilo, guia_uso, propiedades_archivo
 from ..cabecera_favoritos import PestanaConexion
 from ..componentes_comunes import DesplegableAcotado, MenuGrafcet
 from ..diagrama import imagen
@@ -243,6 +243,7 @@ class Menus:
         ayuda.addAction(self.a_ayuda_pantalla)
         ayuda.addAction("&Leyenda del dibujo", self.leyenda)
         ayuda.addAction("&Buscar actualizaciones…", lambda: self.buscar_actualizaciones(True))
+        ayuda.addAction("&Guía de uso", lambda: guia_uso.abrir_guia())
         ayuda.addAction("&Novedades de esta versión…", lambda: self.control_actualizaciones.mostrar_novedades())
         ayuda.addAction("&Acerca de GRAFCET Connect…", self.acerca)
 

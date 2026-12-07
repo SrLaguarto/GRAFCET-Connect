@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Capítulo 6. Encapsulación | Guía de GRAFCET Connect</title>
-  <meta name="description" content="Capítulo 6 de la guía de uso de GRAFCET Connect: etapas encapsulantes y recintos.">
+  <meta name="description" content="Aprende a usar etapas encapsulantes y recintos encapsulados en GRAFCET Connect, y en qué se diferencian de las macroetapas.">
   <link rel="stylesheet" href="./guia.css">
 </head>
 <body>
@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html" aria-current="page"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html" aria-current="page"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -39,12 +39,68 @@
       <header class="cabecera-capitulo">
         <p class="capitulo-etiqueta">Capítulo 6 de 7</p>
         <h1>Encapsulación</h1>
-        <p class="intro">Etapas encapsulantes, recintos y enlaces de activación.</p>
+        <p class="intro">
+          La <strong>encapsulación</strong> permite asociar un subgrafcet completo (un <em>recinto</em>) a una sola <strong>etapa encapsulante</strong>, de modo que el recinto solo vive mientras esa etapa está activa.
+        </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
-      <div class="aviso-borrador">
-        <p><strong>En preparación:</strong> este capítulo se completará en la siguiente entrega de la guía.</p>
-      </div>
+      <section class="seccion" aria-labelledby="tit-encapsulante">
+        <h2 id="tit-encapsulante">1. Etapa encapsulante y recinto</h2>
+        <p>Una etapa encapsulante se distingue por tener las <strong>cuatro esquinas cortadas</strong> en diagonal dentro de su cuadrado.</p>
+        <ol class="lista-pasos">
+          <li>Arrastra la ficha <code>Encapsulante</code> desde la barra superior al lienzo (o haz clic derecho sobre una etapa normal › <code>Tipo de etapa</code> › <code>Encapsulante</code>).</li>
+          <li>Al instante aparece a la derecha su <strong>recinto encapsulado</strong>, unido a la etapa mediante un trazo discontinuo.</li>
+          <li>Dentro del recinto verás una etapa marcada con un asterisco (<code>*</code>), llamado <strong>enlace de activación</strong>:
+            <ul class="lista-pasos">
+              <li>Cuando se <strong>activa</strong> la etapa encapsulante, todas las etapas con <code>*</code> de su recinto se activan automáticamente.</li>
+              <li>Mientras la etapa encapsulante permanece activa, el recinto evoluciona con normalidad según sus propias transiciones.</li>
+              <li>Cuando la etapa encapsulante se <strong>desactiva</strong> (porque franquea la transición posterior en el nivel superior), <strong>todas</strong> las etapas del recinto se desactivan de golpe.</li>
+            </ul>
+          </li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap6_encapsulacion.png" alt="Etapa encapsulante con esquinas cortadas unida por trazo discontinuo a su recinto encapsulado, que contiene la etapa de activación con asterisco.">
+            <figcaption>Etapa encapsulante y su recinto conectado por trazo discontinuo.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Etapa encapsulante:</strong> gobierna cuándo arranca y cuándo se apaga todo el recinto.</span></li>
+            <li><span class="punto">2</span><span><strong>Recinto encapsulado:</strong> contiene la subsecuencia encapsulada y se dibuja en un marco propio.</span></li>
+            <li><span class="punto">3</span><span><strong>Enlace de activación (<code>*</code>):</strong> marca la etapa o etapas del recinto que se activan al entrar en la encapsulante.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-macroetapa">
+        <h2 id="tit-macroetapa">2. Macroetapa: en qué se diferencia</h2>
+        <p>GRAFCET Connect también incluye <strong>macroetapas</strong> (ficha <code>Macroetapa</code>, rectángulo con dos líneas horizontales arriba y abajo, etiqueta <code>M1</code>, <code>M2</code>…). Aunque ambas sirven para estructurar diagramas grandes, funcionan de forma distinta:</p>
+        <ul class="lista-pasos">
+          <li><strong>Macroetapa (<code>M1</code>):</strong> es una abreviatura visual de una secuencia que tiene exactamente una <strong>etapa de entrada</strong> (<code>E1</code>) y una <strong>etapa de salida</strong> (<code>S1</code>) en su <strong>expansión</strong>. La transición siguiente a la macroetapa solo puede franquear cuando la etapa de salida <code>S1</code> está activa. Haz doble clic en el cuerpo de la macroetapa para saltar a su expansión.</li>
+          <li><strong>Etapa encapsulante:</strong> es una etapa real que puede tener una o varias etapas de activación (<code>*</code>) dentro de su recinto y que <strong>fuerza la desactivación</strong> de todo el recinto en cuanto franquea la transición de salida del nivel superior.</li>
+        </ul>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap6_macroetapa.png" alt="Macroetapa M1 en el diagrama principal unida por trazos discontinuos a su expansión con etapa de entrada y etapa de salida.">
+            <figcaption>Macroetapa y su expansión con etapas de entrada y salida.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Macroetapa (<code>M1</code>):</strong> resume la subsecuencia en el GRAFCET principal.</span></li>
+            <li><span class="punto">2</span><span><strong>Expansión:</strong> contiene la secuencia detallada entre la etapa de entrada y la de salida.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-6">
+        <h2 id="tit-ejercicio-6">Ejercicio del capítulo 6</h2>
+        <p>Abre <code>Proyecto › Ejemplos › Encapsulación</code>, inicia la simulación (<kbd>F5</kbd>) y comprueba qué pasa con las etapas activas del recinto si fuerzas el paso de la transición que sale de la etapa encapsulante mientras el recinto va por la mitad.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p>En cuanto franquea la transición posterior a la etapa encapsulante, todas las etapas del recinto encapsulado se apagan inmediatamente, sin importar en qué paso estuviera la subsecuencia.</p>
+        </details>
+      </section>
 
       <nav class="paginacion" aria-label="Navegación entre capítulos">
         <a class="boton-nav" href="./cap5_jerarquias.html">← Anterior: Jerarquías y forzado</a>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Capítulo 7. Simular y conectar | Guía de GRAFCET Connect</title>
-  <meta name="description" content="Capítulo 7 de la guía de uso de GRAFCET Connect: conexión directa por Modbus TCP y Factory I/O.">
+  <meta name="description" content="Domina la consola de simulación, la traza y la conexión con simuladores externos mediante Conexión directa y Modbus TCP en GRAFCET Connect.">
   <link rel="stylesheet" href="./guia.css">
 </head>
 <body>
@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html" aria-current="page"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html" aria-current="page"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -39,12 +39,122 @@
       <header class="cabecera-capitulo">
         <p class="capitulo-etiqueta">Capítulo 7 de 7</p>
         <h1>Simular y conectar</h1>
-        <p class="intro">Conecta tu GRAFCET con simuladores externos mediante E/S externas (Modbus TCP y Factory I/O).</p>
+        <p class="intro">
+          Saca todo el partido a la <strong>Consola de simulación</strong> y a la <strong>Traza</strong>, y enlaza tu GRAFCET con un simulador de procesos externo mediante <strong>Conexión directa</strong> o <strong>Modbus TCP/IP</strong>.
+        </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
-      <div class="aviso-borrador">
-        <p><strong>En preparación:</strong> este capítulo se completará en la siguiente entrega de la guía.</p>
-      </div>
+      <section class="seccion" aria-labelledby="tit-consola-fondo">
+        <h2 id="tit-consola-fondo">1. La Consola de simulación a fondo</h2>
+        <p>Al pulsar <code>Simular</code> (<kbd>F5</kbd>), la simulación avanza en <strong>tiempo real continuo</strong> (no hay avance manual paso a paso; puedes volver al inicio en cualquier momento con <code>Reiniciar</code>). En la consola derecha dispones de tres bloques:</p>
+        <ul class="lista-pasos">
+          <li><strong>Entradas:</strong> cada entrada tiene un botón con su pastilla <code>0</code>/<code>1</code>.
+            <ul class="lista-pasos">
+              <li><code>Clic</code>: <strong>pulsar</strong> (pulsador momentáneo: cambia mientras mantienes el ratón pulsado).</li>
+              <li><kbd>Ctrl</kbd>+<code>clic</code>: <strong>enclavar</strong> varias entradas a la vez mientras mantienes pulsada la tecla <kbd>Ctrl</kbd>.</li>
+              <li><code>Clic derecho</code>: convertir la entrada en <strong>interruptor</strong> (se queda fija al hacer clic) o en <strong>normalmente cerrada</strong> (reposo en <code>1</code>).</li>
+            </ul>
+          </li>
+          <li><strong>Salidas y variables:</strong> muestra cada variable con su <code>Modo</code> (<code>continua</code> o <code>memorizada</code>), su <code>Valor</code> actual y las <code>Etapas</code> que actúan sobre ella.</li>
+          <li><strong>Temporizadores:</strong> lista cada temporización activa o vencida con su <code>Estado</code> (<code>parado</code>, <code>en curso</code>, <code>vencido</code>), el tiempo transcurrido (<code>Lleva</code>) y su <code>Consigna</code>.</li>
+        </ul>
+        <p>Además, puedes abrir el panel inferior <code>Traza</code> (<kbd>Ctrl</kbd>+<kbd>J</kbd>) para ver el historial cronológico de evoluciones, transiciones franqueadas y avisos.</p>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap7_consola_traza.png" alt="Ventana en modo Simular con la Consola de simulación a la derecha y el panel inferior Traza desplegado mostrando las evoluciones.">
+            <figcaption>Consola de simulación y panel inferior <code>Traza</code> durante la ejecución.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Botones de Entradas:</strong> indican el modo (pulsar, enclavar con <kbd>Ctrl</kbd>+clic o clic derecho).</span></li>
+            <li><span class="punto">2</span><span><strong>Salidas y variables / Temporizadores:</strong> estado en directo de las variables y tiempos.</span></li>
+            <li><span class="punto">3</span><span><strong>Panel Traza (<kbd>Ctrl</kbd>+<kbd>J</kbd>):</strong> registro cronológico de las evoluciones del GRAFCET.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-conexion-directa">
+        <h2 id="tit-conexion-directa">2. Conexión directa con el simulador de fábricas</h2>
+        <p>Si trabajas con un simulador de fábricas compatible (con su controlador en <code>Ninguno</code> y el servidor web activo), no hace falta crear las variables a mano:</p>
+        <ol class="lista-pasos">
+          <li>Pulsa <code>E/S externas</code> en la esquina superior derecha.</li>
+          <li>En <code>Asignación de E/S</code>, elige <code>Conexión directa (simulador de fábricas)</code>.</li>
+          <li>Comprueba el servidor y puerto (por defecto <code>localhost:7410</code>) y pulsa <code>Traer E/S</code>.</li>
+          <li>Se abrirá el diálogo <code>Traer E/S del simulador de fábricas</code> con todas las señales de la escena, su sentido (<code>Entrada</code> / <code>Salida</code>) y tipo. Pulsa <code>Traer</code> para crear las variables y unirlas automáticamente.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap7_directa_traer.png" alt="Vista E/S externas con el diálogo Traer E/S del simulador de fábricas listando las señales leídas de la escena.">
+            <figcaption>Diálogo <code>Traer E/S del simulador de fábricas</code> con las señales de la escena.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Modo de conexión:</strong> selecciona <code>Conexión directa (simulador de fábricas)</code>.</span></li>
+            <li><span class="punto">2</span><span><strong>Botón Traer E/S:</strong> lee las señales disponibles en el simulador.</span></li>
+            <li><span class="punto">3</span><span><strong>Lista de señales y botón Traer:</strong> crea las variables del proyecto y las enlaza de una vez.</span></li>
+          </ol>
+        </div>
+
+        <ol class="lista-pasos" start="5">
+          <li>Al aceptar, todas las señales quedan unidas en el panel central y el estado arriba a la derecha cambia a <code>Conectado</code> (con el punto verde en la pestaña <code>E/S externas</code>).</li>
+          <li>Vuelve a la pestaña <code>GRAFCET</code>: todas las variables importadas aparecen ya en el panel <code>Variables</code> y en el catálogo izquierdo de <code>Propiedades</code> listas para construir receptividades y acciones.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap7_directa_conectada.png" alt="Vista E/S externas conectada mostrando las variables unidas a sus señales y el estado Conectado en verde.">
+            <figcaption>Señales unidas y estado <code>Conectado</code> en la vista <code>E/S externas</code>.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Estado Conectado:</strong> confirma la conexión activa y el punto verde en <code>E/S externas</code>.</span></li>
+            <li><span class="punto">2</span><span><strong>Uniones automáticas:</strong> cada variable del proyecto queda enlazada a su señal del simulador.</span></li>
+          </ol>
+        </div>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap7_directa_variables_formula.png" alt="Vista GRAFCET con las variables importadas en el panel Variables y en el catálogo izquierdo de Propiedades de una transición.">
+            <figcaption>Las variables importadas ya están disponibles en <code>Variables</code> y en el editor de fórmulas.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Panel Variables:</strong> muestra todas las entradas y salidas creadas al traer las E/S.</span></li>
+            <li><span class="punto">2</span><span><strong>Catálogo de Propiedades:</strong> permite arrastrar o pulsar cualquier señal traída para escribir una receptividad o acción.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-modbus">
+        <h2 id="tit-modbus">3. Conexión por Modbus TCP/IP</h2>
+        <p>Si usas un PLC o simulador con servidor Modbus TCP (en Factory I/O, driver <code>Modbus TCP/IP Server</code>):</p>
+        <ol class="lista-pasos">
+          <li>En <code>E/S externas</code>, elige <code>Modbus TCP/IP</code> en <code>Asignación de E/S</code>.</li>
+          <li>En la cabecera de <code>PLC · Modbus TCP</code> (o pulsando <code>Configuración</code>), indica la <strong>IP</strong>, el <strong>puerto</strong> (por defecto <code>502</code>), el <strong>ID de esclavo</strong> y la cantidad de canales.</li>
+          <li>Arrastra cada variable desde <code>Sensores</code> o <code>Actuadores</code> hasta su canal en el bloque central (o haz clic en la variable y luego en el canal).</li>
+          <li>Pulsa <code>Conectar</code> y después inicia la simulación (<kbd>F5</kbd>).</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap7_modbus.png" alt="Vista E/S externas en modo Modbus TCP/IP con la configuración de IP, puerto 502, ID de esclavo y canales de entradas y salidas.">
+            <figcaption>Vista <code>E/S externas</code> configurada en modo <code>Modbus TCP/IP</code>.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Cabecera PLC · Modbus TCP:</strong> muestra la IP, puerto e ID de esclavo.</span></li>
+            <li><span class="punto">2</span><span><strong>Canales de entradas y salidas:</strong> donde se enlazan las variables del GRAFCET.</span></li>
+            <li><span class="punto">3</span><span><strong>Botones Configuración y Conectar:</strong> ajustan los canales e inician la comunicación.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-7">
+        <h2 id="tit-ejercicio-7">Ejercicio del capítulo 7</h2>
+        <p>En tu proyecto del cilindro, abre <code>Simular</code> (<kbd>F5</kbd>), convierte la entrada <code>marcha</code> en interruptor con clic derecho, abre el panel <code>Traza</code> (<kbd>Ctrl</kbd>+<kbd>J</kbd>) y observa qué ocurre al pulsar <code>a0</code> y <code>a1</code>.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p>Al convertir <code>marcha</code> en interruptor, queda enclavada en <code>1</code> tras un solo clic. Cada vez que pulsas <code>a0</code> y luego <code>a1</code>, el panel <code>Traza</code> registra el franqueamiento de <code>t1</code>, <code>t2</code> y el fin de la temporización de <code>t3</code> con su marca temporal.</p>
+        </details>
+      </section>
 
       <nav class="paginacion" aria-label="Navegación entre capítulos">
         <a class="boton-nav" href="./cap6_encapsulacion.html">← Anterior: Encapsulación</a>

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Capítulo 5. Jerarquías y forzado | Guía de GRAFCET Connect</title>
-  <meta name="description" content="Capítulo 5 de la guía de uso de GRAFCET Connect: grafcets parciales, macroetapas y órdenes de forzado.">
+  <meta name="description" content="Organiza proyectos grandes en grafcets parciales y aprende a usar las órdenes de forzado en GRAFCET Connect.">
   <link rel="stylesheet" href="./guia.css">
 </head>
 <body>
@@ -28,10 +28,10 @@
         <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
         <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
         <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
-        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap5_jerarquias.html" aria-current="page"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
-        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span></a></li>
+        <li><a href="./cap5_jerarquias.html" aria-current="page"><span class="indice-num">5</span><span>Jerarquías y forzado</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span></a></li>
       </ul>
     </aside>
 
@@ -39,12 +39,71 @@
       <header class="cabecera-capitulo">
         <p class="capitulo-etiqueta">Capítulo 5 de 7</p>
         <h1>Jerarquías y forzado</h1>
-        <p class="intro">Organiza tu automatismo con grafcets parciales, macroetapas y órdenes de forzado.</p>
+        <p class="intro">
+          Cuando un automatismo crece (por ejemplo, marcha/paro, emergencia y ciclo principal), conviene dividirlo en <strong>grafcets parciales</strong> y coordinarlos con <strong>órdenes de forzado</strong>.
+        </p>
+        <p><a class="enlace-pdf" href="./guia-grafcet-connect.pdf">Descargar la guía en PDF</a></p>
       </header>
 
-      <div class="aviso-borrador">
-        <p><strong>En preparación:</strong> este capítulo se completará en la siguiente entrega de la guía.</p>
-      </div>
+      <section class="seccion" aria-labelledby="tit-parciales">
+        <h2 id="tit-parciales">1. Crea grafcets parciales</h2>
+        <p>Un grafcet parcial agrupa un subdiagrama dentro de un marco con nombre propio (<code>G1</code>, <code>G2</code>…). Los elementos sueltos fuera de todo marco pertenecen al grafcet raíz.</p>
+        <ol class="lista-pasos">
+          <li>En la barra superior de fichas, arrastra <code>Grafcet parcial</code> (el icono con la letra <strong>G</strong>) y suéltalo en un hueco libre del lienzo, o directamente encima de un grupo de etapas y transiciones sueltas para encerrarlo en un marco nuevo.</li>
+          <li>Suelta etapas y transiciones dentro del marco para construir la secuencia de ese parcial.</li>
+          <li>Si necesitas cambiar el nombre del marco (por ejemplo de <code>G1</code> a <code>GCiclo</code>), haz doble clic sobre la etiqueta del marco.</li>
+        </ol>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-ordenes-forzado">
+        <h2 id="tit-ordenes-forzado">2. Añade una orden de forzado</h2>
+        <p>Una orden de forzado se dibuja con doble rectángulo (por ejemplo <code>G2{ }</code> o <code>G2{INIT}</code>) y obliga al parcial destino a adoptar una situación mientras la etapa que la ordena está activa.</p>
+        <ol class="lista-pasos">
+          <li>Arrastra la ficha <code>Forzado</code> (rectángulo doble) desde la barra de fichas hasta el punto de unión derecho de una etapa (o haz clic derecho en una acción existente › <code>Tipo de acción</code> › <code>Orden de forzado</code>).</li>
+          <li>Haz doble clic en la orden para abrir <code>Propiedades · Orden de forzado</code>.</li>
+          <li>Elige el <strong>Parcial destino</strong> al que quieres forzar (no puede formar ciclos entre parciales) y la <strong>Forma</strong> de forzado:
+            <ul class="lista-pasos">
+              <li><code>Explícita</code> (<code>G2{1}</code>): activa exactamente las etapas que marques y desactiva las demás.</li>
+              <li><code>La situación actual</code> (<code>G2{*}</code>): congela el parcial en las etapas que tenga activas en ese instante.</li>
+              <li><code>Vacía</code> (<code>G2{ }</code>): desactiva todas las etapas del parcial (útil en parada de emergencia).</li>
+              <li><code>Inicial</code> (<code>G2{INIT}</code>): devuelve el parcial a sus etapas iniciales.</li>
+            </ul>
+          </li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap5_forzado.png" alt="Diagrama con dos grafcets parciales, Mostrar dependencias activado y Propiedades de una orden de forzado mostrando parcial destino y forma.">
+            <figcaption>Orden de forzado entre grafcets parciales con <code>Mostrar dependencias</code> activado.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Marco del grafcet parcial:</strong> delimita el parcial destino (<code>G2</code>) con su etiqueta en la esquina.</span></li>
+            <li><span class="punto">2</span><span><strong>Orden de forzado:</strong> el doble recuadro unido a la etapa indica el parcial y la situación forzada.</span></li>
+            <li><span class="punto">3</span><span><strong>Propiedades de la orden:</strong> permite elegir el parcial destino, la forma (<code>Explícita</code>, <code>La situación actual</code>, <code>Vacía</code>, <code>Inicial</code>) y las etapas si es explícita.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-dependencias">
+        <h2 id="tit-dependencias">3. Visualiza las dependencias entre parciales</h2>
+        <p>En proyectos con varios parciales, pulsa el botón <code>Mostrar dependencias</code> en la barra superior derecha (o en <code>Ver › Mostrar dependencias</code>) para resaltar qué etapas fuerzan a qué parciales sin tener que abrir cada propiedad.</p>
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/anim_forzado_dependencias.gif" alt="Animación mostrando cómo se activa Mostrar dependencias en la barra superior para ver las relaciones entre parciales.">
+            <figcaption>Activación de <code>Mostrar dependencias</code> sobre una jerarquía con forzado.</figcaption>
+          </figure>
+        </div>
+        <p class="nota"><strong>Regla de jerarquía:</strong> en IEC 60848 la jerarquía entre parciales debe ser estricta (sin bucles). Si intentas que <code>G1</code> fuerce a <code>G2</code> y <code>G2</code> fuerce a <code>G1</code>, el editor te avisará y bloqueará el ciclo.</p>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-5">
+        <h2 id="tit-ejercicio-5">Ejercicio del capítulo 5</h2>
+        <p>Abre el ejemplo incluido <code>Proyecto › Ejemplos › Forzado (jerarquía)</code>, pulsa <code>Simular</code> (<kbd>F5</kbd>) y observa qué ocurre en el parcial subordinado cuando se activa la etapa que contiene la orden de forzado <code>Vacía</code>.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p>Al activarse la etapa con la orden <code>{ }</code> (Vacía), todas las etapas activas del parcial subordinado se apagan al instante y el parcial queda sin etapas activas hasta que la orden de forzado desaparece y se vuelve a inicializar o forzar a <code>INIT</code>.</p>
+        </details>
+      </section>
 
       <nav class="paginacion" aria-label="Navegación entre capítulos">
         <a class="boton-nav" href="./cap4_contador.html">← Anterior: Contador</a>
