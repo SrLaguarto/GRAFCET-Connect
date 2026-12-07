@@ -1,4 +1,6 @@
 """Recorridos de enlaces compartidos por Qt, selección con ratón y banco web. Sin dependencias Qt."""
+from bisect import bisect_left, bisect_right
+from functools import lru_cache
 import math
 from typing import Any
 
@@ -308,11 +310,8 @@ _ESTRECHOS_TXT = "iIljtfr!|.,:;() "
 _ANCHOS_TXT = "WMm@#%"
 
 
-def _ancho_texto_aprox(segs: list[dict[str, Any]] | None, tam: float) -> float:
-    """Anchura aproximada en Arial a tamaño `tam`, ligeramente conservadora para no pisar acciones."""
-    if not segs:
-        return 0.0
-    txt = "".join(str(tok.get("t", "")) for tok in segs)
+@lru_cache(maxsize=2048)
+def _ancho_cadena_aprox(txt: str, tam: float) -> float:
     total = 0.0
     for ch in txt:
         if ch in _ESTRECHOS_TXT:
@@ -324,6 +323,14 @@ def _ancho_texto_aprox(segs: list[dict[str, Any]] | None, tam: float) -> float:
         else:
             total += 0.56 * tam
     return float(math.ceil(total * 1.04))
+
+
+def _ancho_texto_aprox(segs: list[dict[str, Any]] | None, tam: float) -> float:
+    """Anchura aproximada en Arial a tamaño `tam`, ligeramente conservadora para no pisar acciones."""
+    if not segs:
+        return 0.0
+    txt = "".join(str(tok.get("t", "")) for tok in segs)
+    return _ancho_cadena_aprox(txt, tam)
 
 
 def _ancho_accion_aprox(a: dict[str, Any]) -> float:
@@ -531,26 +538,6 @@ def _flechas_de_lazo(out: list[dict[str, Any]]) -> set[str]:
     return _flechas_y_compartidos(out)[0]
 
 
-def _envolver_pts(pts: list[tuple[float, float]]) -> tuple[float, float, float, float]:
-    xs = [p[0] for p in pts]
-    ys = [p[1] for p in pts]
-    return min(xs), min(ys), max(xs), max(ys)
-
-
-def _cuenta_choques_tramo(
-    a: tuple[float, float],
-    z: tuple[float, float],
-    lista: list[tuple[str, bool, float, float, float, float]],
-) -> int:
-    n = 0
-    for _i, _acc, l, t, r, b in lista:
-        vertical = a[0] == z[0] and l < a[0] < r and max(min(a[1], z[1]), t) < min(max(a[1], z[1]), b)
-        horizontal = a[1] == z[1] and t < a[1] < b and max(min(a[0], z[0]), l) < min(max(a[0], z[0]), r)
-        if vertical or horizontal:
-            n += 1
-    return n
-
-
 def _pts_candidato(
     e: dict[str, Any],
     x: float,
@@ -570,45 +557,262 @@ def _pts_candidato(
     return [o0, o1, (x, o2[1]), (x, y_ent), (o4[0], y_ent), o5]
 
 
-def _contar_cortes(
-    pts: list[tuple[float, float]],
+def _geometria_lazo(
     e: dict[str, Any],
-    fijos: list[dict[str, Any]],
-    envolventes: dict[int, tuple[float, float, float, float]],
-) -> int:
-    encontrados = set()
-    x0_, y0_, x1_, y1_ = _envolver_pts(pts)
-    for otro in fijos:
-        ox0, oy0, ox1, oy1 = envolventes[id(otro)]
-        if ox1 < x0_ or ox0 > x1_ or oy1 < y0_ or oy0 > y1_:
+    pasos: dict[str, dict[str, Any]],
+    borradores: dict[str, list[dict[str, Any]]],
+    pos: dict[str, tuple[float, float]],
+) -> tuple[Any, ...]:
+    """Parámetros geométricos comunes a choques y cortes de un enlace candidato (5 o 6 puntos)."""
+    orig = e["pts"]
+    sid = e["sid"]
+    if len(orig) == 5:
+        o0, _o1, o2, o3, o4 = orig
+        y_ent_i = o2[1]
+        y_ent_d = _altura_entrada_segura(pasos, borradores, pos, sid, y_ent_i)
+        return (
+            True, True, o0[0], o0[1], o0[1], o0[1], o3[0], o4[0] + H,
+            y_ent_i, y_ent_d, None, o4,
+        )
+    o0, o1, o2, o3, o4, o5 = orig
+    es_post = e["rol"] == "post"
+    y_ent_i = o3[1]
+    y_ent_d = _altura_entrada_segura(pasos, borradores, pos, sid, y_ent_i) if es_post else y_ent_i
+    return (
+        False, es_post, o1[0], o1[1], o2[1], (o1[1] + o2[1]) / 2, o4[0], o5[0] + H,
+        y_ent_i, y_ent_d, (o0, o1), o5,
+    )
+
+
+def _registrar_fijo(
+    e: dict[str, Any],
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    v_by_x: dict[float, list[tuple[float, float, str, str]]],
+    h_by_y: dict[float, list[tuple[float, float, str, str]]],
+) -> None:
+    """Indexa los tramos verticales y horizontales de un enlace fijo para contar cortes."""
+    pts = e["pts"]
+    tid, sid = e["tid"], e["sid"]
+    ax, ay = pts[0]
+    for bx, by in pts[1:]:
+        if ax != bx or ay != by:
+            if ax == bx:
+                lo, hi = (ay, by) if ay < by else (by, ay)
+                all_v.append((ax, lo, hi, tid, sid, pts))
+                v_by_x.setdefault(ax, []).append((lo, hi, tid, sid))
+            else:
+                lo, hi = (ax, bx) if ax < bx else (bx, ax)
+                all_h.append((ay, lo, hi, tid, sid, pts))
+                h_by_y.setdefault(ay, []).append((lo, hi, tid, sid))
+        ax, ay = bx, by
+
+
+def _preparar_tramo_fijo(
+    a: tuple[float, float],
+    b: tuple[float, float],
+    e_tid: str,
+    e_sid: str,
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    v_by_x: dict[float, list[tuple[float, float, str, str]]],
+    h_by_y: dict[float, list[tuple[float, float, str, str]]],
+) -> tuple[list[tuple[tuple[float, float], list[tuple[float, float]] | None]], tuple[float, float] | None]:
+    """Cruces y solape colineal prefiltrados para un tramo de extremo que no depende de `x`."""
+    if a == b:
+        return [], None
+    ax, ay = a
+    bx, by = b
+    if ax == bx:
+        lo, hi = (ay, by) if ay < by else (by, ay)
+        cruces = [
+            ((ax, oy), o_pts if (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os) else None)
+            for oy, ox0, ox1, ot, os, o_pts in all_h
+            if lo <= oy <= hi and ox0 <= ax <= ox1
+        ]
+        solapa = any(
+            lo < oy1 and oy0 < hi and not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os)
+            for oy0, oy1, ot, os in v_by_x.get(ax, ())
+        )
+        return cruces, (ax, (ay + by) / 2) if solapa else None
+    lo, hi = (ax, bx) if ax < bx else (bx, ax)
+    cruces = [
+        ((ox, ay), o_pts if (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os) else None)
+        for ox, oy0, oy1, ot, os, o_pts in all_v
+        if oy0 <= ay <= oy1 and lo <= ox <= hi
+    ]
+    solapa = any(
+        lo < ox1 and ox0 < hi and not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os)
+        for ox0, ox1, ot, os in h_by_y.get(ay, ())
+    )
+    return cruces, ((ax + bx) / 2, (ay + by) / 2) if solapa else None
+
+
+def _anadir_cortes_h(
+    xa: float,
+    xb: float,
+    hy: float,
+    mid_y: float,
+    v_en_y: list[tuple[float, list[tuple[float, float]] | None]],
+    h_en_y: list[tuple[float, float]],
+    pts: list[tuple[float, float]],
+    encontrados: set[tuple[float, float]],
+) -> None:
+    if xa == xb:
+        return
+    lo, hi = (xa, xb) if xa < xb else (xb, xa)
+    for ox, o_pts in v_en_y:
+        if lo <= ox <= hi:
+            punto = (ox, hy)
+            if o_pts is None or punto not in pts or punto not in o_pts:
+                encontrados.add(punto)
+    for ox0, ox1 in h_en_y:
+        if lo < ox1 and ox0 < hi:
+            encontrados.add(((xa + xb) / 2, mid_y))
+            break
+
+
+def _filtrar_verticales_cortes(
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    e_tid: str,
+    e_sid: str,
+    y_sal: float,
+    y_ent_i: float,
+    y_ent_d: float,
+    usa_d: bool,
+) -> tuple[
+    list[tuple[float, list[tuple[float, float]] | None]],
+    list[tuple[float, list[tuple[float, float]] | None]],
+    list[tuple[float, list[tuple[float, float]] | None]],
+]:
+    v_sal: list[tuple[float, list[tuple[float, float]] | None]] = []
+    v_ent_i: list[tuple[float, list[tuple[float, float]] | None]] = []
+    v_ent_d: list[tuple[float, list[tuple[float, float]] | None]] = []
+    for ox, oy0, oy1, ot, os, o_pts in all_v:
+        en_s = oy0 <= y_sal <= oy1
+        en_i = oy0 <= y_ent_i <= oy1
+        en_d = usa_d and oy0 <= y_ent_d <= oy1
+        if not (en_s or en_i or en_d):
             continue
-        extremos = {e["tid"], e["sid"]} & {otro["tid"], otro["sid"]}
-        for a, b in zip(pts, pts[1:]):
-            if a == b:
-                continue
-            for c, d in zip(otro["pts"], otro["pts"][1:]):
-                if c == d:
-                    continue
-                vertical = a[0] == b[0]
-                otra_vertical = c[0] == d[0]
-                if vertical != otra_vertical:
-                    v, w, h, j = (a, b, c, d) if vertical else (c, d, a, b)
-                    punto = (v[0], h[1])
-                    en_v = min(v[1], w[1]) <= punto[1] <= max(v[1], w[1])
-                    en_h = min(h[0], j[0]) <= punto[0] <= max(h[0], j[0])
-                    if en_v and en_h:
-                        if extremos and punto in pts and punto in otro["pts"]:
-                            continue
+        par = (ox, o_pts if (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os) else None)
+        if en_s:
+            v_sal.append(par)
+        if en_i:
+            v_ent_i.append(par)
+        if en_d:
+            v_ent_d.append(par)
+    return v_sal, v_ent_i, v_ent_d if usa_d else v_ent_i
+
+
+def _filtrar_bandas_h(
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    e_tid: str,
+    e_sid: str,
+    y_v_top: float,
+    y_ent_i: float,
+    y_ent_d: float,
+    usa_d: bool,
+) -> tuple[
+    list[tuple[float, float, float, list[tuple[float, float]] | None]],
+    list[tuple[float, float, float, list[tuple[float, float]] | None]],
+]:
+    hay_vi, hay_vd = y_v_top != y_ent_i, usa_d and y_v_top != y_ent_d
+    if not (hay_vi or hay_vd):
+        return [], []
+    lo_i, hi_i = (y_v_top, y_ent_i) if y_v_top < y_ent_i else (y_ent_i, y_v_top)
+    lo_d, hi_d = (y_v_top, y_ent_d) if y_v_top < y_ent_d else (y_ent_d, y_v_top)
+    hb_i: list[tuple[float, float, float, list[tuple[float, float]] | None]] = []
+    hb_d: list[tuple[float, float, float, list[tuple[float, float]] | None]] = []
+    for oy, ox0, ox1, ot, os, o_pts in all_h:
+        en_i = hay_vi and lo_i <= oy <= hi_i
+        en_d = hay_vd and lo_d <= oy <= hi_d
+        if not (en_i or en_d):
+            continue
+        item = (oy, ox0, ox1, o_pts if (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os) else None)
+        if en_i:
+            hb_i.append(item)
+        if en_d:
+            hb_d.append(item)
+    return hb_i, hb_d if usa_d else hb_i
+
+
+def _crear_contador_cortes(
+    e: dict[str, Any],
+    geom: tuple[Any, ...],
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    v_by_x: dict[float, list[tuple[float, float, str, str]]],
+    h_by_y: dict[float, list[tuple[float, float, str, str]]],
+):
+    """Precalcula los tramos fijos relevantes para contar cortes de cualquier candidato `x` de `e`."""
+    _es_5, es_post, x_sal, y_sal, y_v_top, y_mid_sal, x_ent, x_umbral, y_ent_i, y_ent_d, seg_ini, o_fin = geom
+    e_tid, e_sid = e["tid"], e["sid"]
+    usa_d = y_ent_d != y_ent_i
+    fijo_ini = (
+        ([], None)
+        if seg_ini is None
+        else _preparar_tramo_fijo(seg_ini[0], seg_ini[1], e_tid, e_sid, all_v, all_h, v_by_x, h_by_y)
+    )
+    fijo_fin_i = _preparar_tramo_fijo((x_ent, y_ent_i), o_fin, e_tid, e_sid, all_v, all_h, v_by_x, h_by_y)
+    fijo_fin_d = (
+        _preparar_tramo_fijo((x_ent, y_ent_d), o_fin, e_tid, e_sid, all_v, all_h, v_by_x, h_by_y)
+        if usa_d else fijo_fin_i
+    )
+    v_sal, v_ent_i, v_ent_d = _filtrar_verticales_cortes(all_v, e_tid, e_sid, y_sal, y_ent_i, y_ent_d, usa_d)
+    h_sal = [
+        (ox0, ox1) for ox0, ox1, ot, os in h_by_y.get(y_sal, ())
+        if not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os)
+    ]
+    h_ent_i = [
+        (ox0, ox1) for ox0, ox1, ot, os in h_by_y.get(y_ent_i, ())
+        if not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os)
+    ]
+    h_ent_d = (
+        [
+            (ox0, ox1) for ox0, ox1, ot, os in h_by_y.get(y_ent_d, ())
+            if not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os)
+        ]
+        if usa_d else h_ent_i
+    )
+    hb_i, hb_d = _filtrar_bandas_h(all_h, e_tid, e_sid, y_v_top, y_ent_i, y_ent_d, usa_d)
+
+    def contar(x: float, pts: list[tuple[float, float]], limite: int | None = None) -> int:
+        der = es_post and x > x_umbral
+        y_e = y_ent_d if der else y_ent_i
+        encontrados: set[tuple[float, float]] = set()
+        for cruces, solape in (fijo_ini, fijo_fin_d if der else fijo_fin_i):
+            for punto, o_pts in cruces:
+                if o_pts is None or punto not in pts or punto not in o_pts:
+                    encontrados.add(punto)
+            if solape is not None:
+                encontrados.add(solape)
+        _anadir_cortes_h(x_sal, x, y_sal, y_mid_sal, v_sal, h_sal, pts, encontrados)
+        _anadir_cortes_h(
+            x, x_ent, y_e, y_e,
+            v_ent_d if der else v_ent_i,
+            h_ent_d if der else h_ent_i,
+            pts, encontrados,
+        )
+        if limite is not None and len(encontrados) >= limite:
+            return len(encontrados)
+        if y_v_top != y_e:
+            lo, hi = (y_v_top, y_e) if y_v_top < y_e else (y_e, y_v_top)
+            for oy0, oy1, ot, os in v_by_x.get(x, ()):
+                if lo < oy1 and oy0 < hi and not (e_tid == ot or e_tid == os or e_sid == ot or e_sid == os):
+                    encontrados.add((x, (y_v_top + y_e) / 2))
+                    break
+            if limite is not None and len(encontrados) >= limite:
+                return len(encontrados)
+            for oy, ox0, ox1, o_pts in (hb_d if der else hb_i):
+                if ox0 <= x <= ox1:
+                    punto = (x, oy)
+                    if o_pts is None or punto not in pts or punto not in o_pts:
                         encontrados.add(punto)
-                elif not extremos:
-                    eje, otro_eje = (1, 0) if vertical else (0, 1)
-                    if a[otro_eje] == c[otro_eje]:
-                        solapa = max(min(a[eje], b[eje]), min(c[eje], d[eje])) < min(
-                            max(a[eje], b[eje]), max(c[eje], d[eje])
-                        )
-                        if solapa:
-                            encontrados.add(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
-    return len(encontrados)
+                        if limite is not None and len(encontrados) >= limite:
+                            return len(encontrados)
+        return len(encontrados)
+
+    return contar
 
 
 def _es_lazo_enrutable(e: dict[str, Any]) -> bool:
@@ -646,70 +850,210 @@ def _clave_grupo_lazo(
     return ("post", circuitos[e["tid"]], parcial, e["sid"], lado)
 
 
+def _indice_intervalos(pares: list[tuple[float, float]]) -> tuple[list[float], list[float]] | None:
+    if not pares:
+        return None
+    return sorted(l for l, _ in pares), sorted(r for _, r in pares)
+
+
+def _cuenta_h(xa: float, xb: float, idx: tuple[list[float], list[float]] | None) -> int:
+    if idx is None:
+        return 0
+    lo, hi = (xa, xb) if xa < xb else (xb, xa)
+    return bisect_left(idx[0], hi) - bisect_right(idx[1], lo)
+
+
+def _cuenta_v(x: float, idx: tuple[list[float], list[float]] | None) -> int:
+    if idx is None:
+        return 0
+    return bisect_left(idx[0], x) - bisect_right(idx[1], x)
+
+
 def _choques_fijos_y_filtros(
     e: dict[str, Any],
-    validas: list[tuple[str, bool, float, float, float, float]],
+    geom: tuple[Any, ...],
+    cajas: list[tuple[str, bool, float, float, float, float]],
+    pos: dict[str, tuple[float, float]],
+    arriba_etapa: dict[str, int],
+):
+    es_5, es_post, x_sal, y_sal, y_v_top, _ym, x_ent, x_umbral, y_ent_i, y_ent_d, seg_ini, o_fin = geom
+    tid, sid = e["tid"], e["sid"]
+    t_acc_sid = pos[sid][1] - H - arriba_etapa[sid] - 4 if es_post and sid in arriba_etapa else None
+    usa_d = y_ent_d != y_ent_i
+    hay_h1 = es_5 or y_sal == y_v_top
+    hay_vi, hay_vd = y_v_top != y_ent_i, usa_d and y_v_top != y_ent_d
+    v_lo_i, v_hi_i = (y_v_top, y_ent_i) if y_v_top < y_ent_i else (y_ent_i, y_v_top)
+    v_lo_d, v_hi_d = (y_v_top, y_ent_d) if y_v_top < y_ent_d else (y_ent_d, y_v_top)
+    x_fin, y_fin = o_fin[0] if es_5 else x_ent, o_fin[1]
+    ff_v = x_fin == o_fin[0]
+    ff_lo_i, ff_hi_i = (y_ent_i, y_fin) if y_ent_i < y_fin else (y_fin, y_ent_i)
+    ff_lo_d, ff_hi_d = (y_ent_d, y_fin) if y_ent_d < y_fin else (y_fin, y_ent_d)
+    ff_xlo, ff_xhi = (x_fin, o_fin[0]) if x_fin < o_fin[0] else (o_fin[0], x_fin)
+    hay_f0 = seg_ini is not None and seg_ini[0] != seg_ini[1]
+    f0x, f0y = seg_ini[0] if hay_f0 else (0.0, 0.0)
+    f0_v = hay_f0 and seg_ini[0][0] == seg_ini[1][0]
+    f0_h = hay_f0 and seg_ini[0][1] == seg_ini[1][1]
+    f0_lo, f0_hi = (
+        ((seg_ini[0][1], seg_ini[1][1]) if seg_ini[0][1] < seg_ini[1][1] else (seg_ini[1][1], seg_ini[0][1]))
+        if f0_v else
+        ((seg_ini[0][0], seg_ini[1][0]) if seg_ini[0][0] < seg_ini[1][0] else (seg_ini[1][0], seg_ini[0][0]))
+        if hay_f0 else (0.0, 0.0)
+    )
+    h1_p: list[tuple[float, float]] = []
+    h3_i_p: list[tuple[float, float]] = []
+    h3_d_p: list[tuple[float, float]] = []
+    v_i_p: list[tuple[float, float]] = []
+    v_d_p: list[tuple[float, float]] = []
+    fijo_0 = fijo_fi = fijo_fd = 0
+    for ident, es_acc, l, t, r, b in cajas:
+        if not es_acc:
+            if ident == tid or ident == sid:
+                continue
+        elif ident == sid and t_acc_sid is not None:
+            t = t_acc_sid
+        if hay_f0 and (
+            (f0_v and l < f0x < r and f0_lo < b and t < f0_hi)
+            or (f0_h and t < f0y < b and f0_lo < r and l < f0_hi)
+        ):
+            fijo_0 += 1
+        if ff_v and l < x_fin < r:
+            if y_ent_i != y_fin and ff_lo_i < b and t < ff_hi_i:
+                fijo_fi += 1
+            if usa_d and y_ent_d != y_fin and ff_lo_d < b and t < ff_hi_d:
+                fijo_fd += 1
+        elif not ff_v:
+            if y_ent_i == y_fin and t < y_ent_i < b and ff_xlo < r and l < ff_xhi:
+                fijo_fi += 1
+            if usa_d and y_ent_d == y_fin and t < y_ent_d < b and ff_xlo < r and l < ff_xhi:
+                fijo_fd += 1
+        if hay_h1 and t < y_v_top < b:
+            h1_p.append((l, r))
+        if t < y_ent_i < b:
+            h3_i_p.append((l, r))
+        if usa_d and t < y_ent_d < b:
+            h3_d_p.append((l, r))
+        if hay_vi and v_lo_i < b and t < v_hi_i:
+            v_i_p.append((l, r))
+        if hay_vd and v_lo_d < b and t < v_hi_d:
+            v_d_p.append((l, r))
+    fijo_i = fijo_0 + fijo_fi
+    fijo_d = fijo_0 + fijo_fd if usa_d else fijo_i
+    h1_idx = _indice_intervalos(h1_p)
+    h3_i_idx = _indice_intervalos(h3_i_p)
+    h3_d_idx = _indice_intervalos(h3_d_p) if usa_d else h3_i_idx
+    v_i_idx = _indice_intervalos(v_i_p)
+    v_d_idx = _indice_intervalos(v_d_p) if usa_d else v_i_idx
+
+    def cuenta(x: float) -> int:
+        der = es_post and x > x_umbral
+        ye = y_ent_d if der else y_ent_i
+        n = fijo_d if der else fijo_i
+        if x != x_sal and h1_idx is not None:
+            n += _cuenta_h(x_sal, x, h1_idx)
+        vl = v_d_idx if der else v_i_idx
+        if y_v_top != ye and vl is not None:
+            n += _cuenta_v(x, vl)
+        h3 = h3_d_idx if der else h3_i_idx
+        if x != x_fin and h3 is not None:
+            n += _cuenta_h(x, x_fin, h3)
+        return n
+
+    return cuenta
+
+
+def _candidatos_grupo(
+    clave_g: tuple[Any, ...],
+    grupo: list[dict[str, Any]],
+    izquierda: float,
+    derecha: float,
+    cantidad_k: int,
+    pos: dict[str, tuple[float, float]],
+) -> tuple[str, list[float], float]:
+    lado_pref = clave_g[4] if clave_g[0] == "post" else (
+        "i" if grupo[0]["pts"][2][0] < min(grupo[0]["pts"][0][0], grupo[0]["pts"][-1][0]) else "d"
+    )
+    max_x = min(
+        (pos[e["tid"]][0] - TALLO_T for e in grupo if e.get("orient") == "izquierda"),
+        default=float("inf"),
+    )
+    min_x_lim = max(
+        (pos[e["tid"]][0] + TALLO_T for e in grupo if e.get("orient") == "derecha"),
+        default=float("-inf"),
+    )
+    iniciales = [e["pts"][1][0] if len(e["pts"]) == 5 else e["pts"][2][0] for e in grupo]
+    crudos = list(iniciales) + [
+        x for n in range(cantidad_k + 2)
+        for x in (izquierda - 70 - 26 * n, derecha + 70 + 26 * n)
+    ]
+    candidatos = list(dict.fromkeys(x for x in crudos if min_x_lim <= x <= max_x))
+    if not candidatos:
+        candidatos = [max_x if max_x < float("inf") else min_x_lim]
+    x_ref = iniciales[0] if len(grupo) == 1 else (izquierda - 70 if lado_pref == "i" else derecha + 70)
+    return lado_pref, candidatos, x_ref
+
+
+def _elegir_carril_grupo(
+    clave_g: tuple[Any, ...],
+    grupo: list[dict[str, Any]],
+    limites: dict[str, tuple[float, float]],
+    cantidad: dict[str, int],
+    circuitos: dict[str, str],
+    cajas: list[tuple[str, bool, float, float, float, float]],
+    arriba_etapa: dict[str, int],
     pasos: dict[str, dict[str, Any]],
     borradores: dict[str, list[dict[str, Any]]],
     pos: dict[str, tuple[float, float]],
-):
-    orig = e["pts"]
-    if len(orig) == 5:
-        o0, _o1, o2, _o3, o4 = orig
-        y_ent_i = o2[1]
-        y_ent_d = _altura_entrada_segura(pasos, borradores, pos, e["sid"], o2[1])
-        h_sal = [c for c in validas if c[3] < o0[1] < c[5]]
-        h_ent_i = [c for c in validas if c[3] < y_ent_i < c[5]]
-        h_ent_d = h_ent_i if y_ent_d == y_ent_i else [c for c in validas if c[3] < y_ent_d < c[5]]
-        v_i = [c for c in validas if max(min(o0[1], y_ent_i), c[3]) < min(max(o0[1], y_ent_i), c[5])]
-        v_d = v_i if y_ent_d == y_ent_i else [
-            c for c in validas if max(min(o0[1], y_ent_d), c[3]) < min(max(o0[1], y_ent_d), c[5])
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]],
+    v_by_x: dict[float, list[tuple[float, float, str, str]]],
+    h_by_y: dict[float, list[tuple[float, float, str, str]]],
+) -> list[list[tuple[float, float]]]:
+    k = circuitos[grupo[0]["tid"]]
+    izquierda, derecha = limites[k]
+    lado_pref, candidatos, x_ref = _candidatos_grupo(clave_g, grupo, izquierda, derecha, cantidad[k], pos)
+    geoms = [_geometria_lazo(e, pasos, borradores, pos) for e in grupo]
+    contadores = [_choques_fijos_y_filtros(e, g, cajas, pos, arriba_etapa) for e, g in zip(grupo, geoms)]
+    choques_de = [sum(fn(x) for fn in contadores) for x in candidatos]
+    minimo = min(choques_de)
+    if lado_pref == "i":
+        umbral_lado = min(min(e["pts"][0][0], e["pts"][-1][0]) for e in grupo)
+        empates = [
+            (x >= umbral_lado, abs(x - x_ref), idx, x)
+            for idx, (x, n) in enumerate(zip(candidatos, choques_de))
+            if n == minimo
         ]
-        fijo_i = _cuenta_choques_tramo((o4[0], y_ent_i), o4, validas)
-        fijo_d = fijo_i if y_ent_d == y_ent_i else _cuenta_choques_tramo((o4[0], y_ent_d), o4, validas)
-
-        def cuenta_5(x: float) -> int:
-            der = x > o4[0] + H
-            y_e = y_ent_d if der else y_ent_i
-            h_e = h_ent_d if der else h_ent_i
-            v_l = v_d if der else v_i
-            n = fijo_d if der else fijo_i
-            p1, p2, p3 = (x, o0[1]), (x, y_e), (o4[0], y_e)
-            n += _cuenta_choques_tramo(o0, p1, h_sal) if x != o0[0] else 0
-            n += _cuenta_choques_tramo(p1, p2, v_l) if o0[1] != y_e else 0
-            n += _cuenta_choques_tramo(p2, p3, h_e) if x != o4[0] else 0
-            return n
-        return cuenta_5
-
-    o0, o1, o2, o3, o4, o5 = orig
-    y2, y3 = o2[1], o3[1]
-    y3_d = _altura_entrada_segura(pasos, borradores, pos, e["sid"], y3) if e["rol"] == "post" else y3
-    fijo_0 = _cuenta_choques_tramo(o0, o1, validas)
-    fijo_i = fijo_0 + _cuenta_choques_tramo((o4[0], y3), o5, validas)
-    fijo_d = fijo_i if y3_d == y3 else fijo_0 + _cuenta_choques_tramo((o4[0], y3_d), o5, validas)
-    h1 = [c for c in validas if c[3] < y2 < c[5]] if o1[1] == y2 else validas
-    h3_i = [c for c in validas if c[3] < y3 < c[5]]
-    h3_d = h3_i if y3_d == y3 else [c for c in validas if c[3] < y3_d < c[5]]
-    v_i = [c for c in validas if max(min(y2, y3), c[3]) < min(max(y2, y3), c[5])] if y2 != y3 else validas
-    v_d = v_i if y3_d == y3 else (
-        [c for c in validas if max(min(y2, y3_d), c[3]) < min(max(y2, y3_d), c[5])] if y2 != y3_d else validas
-    )
-
-    def cuenta_6(x: float) -> int:
-        der = e["rol"] == "post" and x > o5[0] + H
-        ye = y3_d if der else y3
-        h3 = h3_d if der else h3_i
-        vl = v_d if der else v_i
-        n = fijo_d if der else fijo_i
-        p2, p3, p4 = (x, y2), (x, ye), (o4[0], ye)
-        if x != o1[0]:
-            n += _cuenta_choques_tramo(o1, p2, h1)
-        if y2 != ye:
-            n += _cuenta_choques_tramo(p2, p3, vl)
-        if x != o4[0]:
-            n += _cuenta_choques_tramo(p3, p4, h3)
-        return n
-    return cuenta_6
+    else:
+        umbral_lado = max(max(e["pts"][0][0], e["pts"][-1][0]) for e in grupo)
+        empates = [
+            (x <= umbral_lado, abs(x - x_ref), idx, x)
+            for idx, (x, n) in enumerate(zip(candidatos, choques_de))
+            if n == minimo
+        ]
+    if len(empates) == 1:
+        return [_pts_candidato(e, empates[0][3], pasos, borradores, pos) for e in grupo]
+    # Al recorrer en orden estricto de desempate (otro_lado, distancia, orden original),
+    # un candidato posterior solo puede ganar si mejora estrictamente `mejor_cortes` (y 0 corta de inmediato).
+    empates.sort()
+    cont_cortes = [
+        _crear_contador_cortes(e, g, all_v, all_h, v_by_x, h_by_y)
+        for e, g in zip(grupo, geoms)
+    ]
+    mejor_cortes: int | None = None
+    mejor_pts: list[list[tuple[float, float]]] = []
+    for _otro, _dist, _idx, x in empates:
+        lista_pts = [_pts_candidato(e, x, pasos, borradores, pos) for e in grupo]
+        cortes_tot = 0
+        for fn_cortes, pts in zip(cont_cortes, lista_pts):
+            limite = None if mejor_cortes is None else mejor_cortes - cortes_tot
+            cortes_tot += fn_cortes(x, pts, limite)
+            if mejor_cortes is not None and cortes_tot >= mejor_cortes:
+                break
+        if mejor_cortes is None or cortes_tot < mejor_cortes:
+            mejor_cortes = cortes_tot
+            mejor_pts = lista_pts
+            if mejor_cortes == 0:
+                break
+    return mejor_pts
 
 
 def _separar_lazos(M, out, pos, circuitos):
@@ -718,13 +1062,25 @@ def _separar_lazos(M, out, pos, circuitos):
     cualquier vuelta (P8). Los recorridos manuales se superponen después (P-IMP-113 y P-IMP-118)."""
     lazos = [e for e in out if _es_lazo_enrutable(e)]
     if not lazos:
-        return
+        return None
     ids = {e["id"] for e in lazos}
-    fijos = [e for e in out if e["id"] not in ids]
+    all_v: list[tuple[float, float, float, str, str, list[tuple[float, float]]]] = []
+    all_h: list[tuple[float, float, float, str, str, list[tuple[float, float]]]] = []
+    v_by_x: dict[float, list[tuple[float, float, str, str]]] = {}
+    h_by_y: dict[float, list[tuple[float, float, str, str]]] = {}
+    for e in out:
+        if e["id"] not in ids:
+            _registrar_fijo(e, all_v, all_h, v_by_x, h_by_y)
     pasos = {s["id"]: s for s in M.get("steps", [])}
     trans_por_id = {t["id"]: t for t in M["transitions"]}
     borradores = _borradores_por_etapa(M)
     cajas = _cajas_obstaculos(M, pos, borradores)
+    arriba_etapa: dict[str, int] = {}
+    for e in lazos:
+        sid = e["sid"]
+        if e["rol"] == "post" and sid not in arriba_etapa and sid in pasos:
+            acciones = list(pasos[sid].get("actions", [])) + borradores.get(sid, [])
+            arriba_etapa[sid] = _extras_acciones(acciones)[0]
     limites: dict[str, tuple[float, float]] = {}
     for ident, (x, _) in pos.items():
         k = circuitos[ident]
@@ -739,7 +1095,6 @@ def _separar_lazos(M, out, pos, circuitos):
         k = circuitos[e["tid"]]
         cantidad[k] = cantidad.get(k, 0) + 1
 
-    envolventes = {id(o): _envolver_pts(o["pts"]) for o in fijos}
     grupos_mapa: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
     for e in lazos:
         clave = _clave_grupo_lazo(e, pos, circuitos, trans_por_id)
@@ -752,58 +1107,14 @@ def _separar_lazos(M, out, pos, circuitos):
         return max_span, min_id
 
     for clave_g, grupo in sorted(grupos_mapa.items(), key=orden_grupo):
-        k = circuitos[grupo[0]["tid"]]
-        izquierda, derecha = limites[k]
-        lado_pref = clave_g[4] if clave_g[0] == "post" else (
-            "i" if grupo[0]["pts"][2][0] < min(grupo[0]["pts"][0][0], grupo[0]["pts"][-1][0]) else "d"
+        mejor_pts = _elegir_carril_grupo(
+            clave_g, grupo, limites, cantidad, circuitos, cajas, arriba_etapa,
+            pasos, borradores, pos, all_v, all_h, v_by_x, h_by_y,
         )
-        max_x = min(
-            (pos[e["tid"]][0] - TALLO_T for e in grupo if e.get("orient") == "izquierda"),
-            default=float("inf"),
-        )
-        min_x_lim = max(
-            (pos[e["tid"]][0] + TALLO_T for e in grupo if e.get("orient") == "derecha"),
-            default=float("-inf"),
-        )
-        iniciales = [e["pts"][1][0] if len(e["pts"]) == 5 else e["pts"][2][0] for e in grupo]
-        crudos = list(iniciales) + [
-            x for n in range(cantidad[k] + 2)
-            for x in (izquierda - 70 - 26 * n, derecha + 70 + 26 * n)
-        ]
-        candidatos = list(dict.fromkeys(x for x in crudos if min_x_lim <= x <= max_x))
-        if not candidatos:
-            candidatos = [max_x if max_x < float("inf") else min_x_lim]
-
-        if len(grupo) == 1:
-            x_ref = iniciales[0]
-        else:
-            x_ref = izquierda - 70 if lado_pref == "i" else derecha + 70
-
-        contadores = [
-            _choques_fijos_y_filtros(
-                e, _validas_para_enlace(e, cajas, pasos, borradores, pos), pasos, borradores, pos
-            )
-            for e in grupo
-        ]
-        choques_de = [sum(fn(x) for fn in contadores) for x in candidatos]
-        minimo = min(choques_de)
-        mejor = None
-        for x, n in zip(candidatos, choques_de):
-            if n != minimo:
-                continue
-            lista_pts = [_pts_candidato(e, x, pasos, borradores, pos) for e in grupo]
-            cortes_tot = sum(_contar_cortes(pts, e, fijos, envolventes) for e, pts in zip(grupo, lista_pts))
-            if lado_pref == "i":
-                otro_lado = any(x >= min(e["pts"][0][0], e["pts"][-1][0]) for e in grupo)
-            else:
-                otro_lado = any(x <= max(e["pts"][0][0], e["pts"][-1][0]) for e in grupo)
-            puntuacion = (n, cortes_tot, otro_lado, abs(x - x_ref))
-            if mejor is None or puntuacion < mejor[0]:
-                mejor = (puntuacion, lista_pts)
-        for e, pts in zip(grupo, mejor[1]):
+        for e, pts in zip(grupo, mejor_pts):
             e["pts"] = pts
-            fijos.append(e)
-            envolventes[id(e)] = _envolver_pts(pts)
+            _registrar_fijo(e, all_v, all_h, v_by_x, h_by_y)
+    return cajas
 
 
 def _apartar_manual_de_acciones(
@@ -949,7 +1260,7 @@ def enlaces(M: dict[str, Any]) -> list[dict[str, Any]]:
     for e in out:
         if e["rol"] == "post":
             llegadas.setdefault(e["sid"], []).append(e["id"])
-    _separar_lazos(M, out, pos, circuitos)  # primero los carriles automáticos; encima, lo colocado a mano
+    cajas_lazos = _separar_lazos(M, out, pos, circuitos)  # primero los carriles automáticos; encima, lo colocado a mano
     cajas_etapas = [pos[sid] for sid in steps]
     pasos_por_id = {s["id"]: s for s in M.get("steps", [])}
     borradores = _borradores_por_etapa(M)
@@ -971,7 +1282,8 @@ def enlaces(M: dict[str, Any]) -> list[dict[str, Any]]:
             a, b = pts[0], pts[-1]
             pts = [a, (a[0], y1), (x, y1), (x, y2), (b[0], y2), b]
             if cajas_acc is None:
-                cajas_acc = [c for c in _cajas_obstaculos(M, pos, borradores) if c[1]]
+                fuente_cajas = cajas_lazos if cajas_lazos is not None else _cajas_obstaculos(M, pos, borradores)
+                cajas_acc = [c for c in fuente_cajas if c[1]]
             pts = _apartar_manual_de_acciones(pts, cajas_acc)
         elif ("middleY" in route or "laneX" in route) and len(pts) == 4:
             # Un carril guardado cuando el enlace daba un rodeo ya no hace falta: queda su altura de salida, sin escalón
