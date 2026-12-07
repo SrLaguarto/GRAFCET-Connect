@@ -867,6 +867,12 @@ class Session:
         self._stim: Stimulus | None = None
         self._work: dict[str, Any] | None = None
         self._flushed = 0
+        self._limited_actions: tuple[tuple[str, str, str, int], ...] = tuple(
+            (a.id, a.step, cm.steps[a.step].partial, a.limit_us)
+            for acts in cm.continuous_by_target.values()
+            for a in acts
+            if a.limit_us is not None
+        )
 
     # -- registro
     def _log(self, kind: str, **data: Any) -> dict[str, Any]:
@@ -913,27 +919,33 @@ class Session:
 
     # -- selección del siguiente hecho
     def _limited_ends(self) -> dict[int, list[str]]:
+        if not self._limited_actions:
+            return {}
+        z = self.z
+        situation = z.situation
+        frozen = z.frozen
+        since = z.since
+        now = z.time
         ends: dict[int, list[str]] = {}
-        for acts in self.cm.continuous_by_target.values():
-            for a in acts:
-                if a.limit_us is not None and a.step in self.z.situation and self.cm.steps[a.step].partial not in self.z.frozen:
-                    end = self.z.since[a.step] + a.limit_us
-                    if end > self.z.time and end <= MAX_US:
-                        ends.setdefault(end, []).append(f"limit:{a.id}")
+        for aid, step, partial, limit_us in self._limited_actions:
+            if step in situation and partial not in frozen:
+                end = since[step] + limit_us
+                if end > now and end <= MAX_US:
+                    ends.setdefault(end, []).append(f"limit:{aid}")
         return ends
 
     def next_stimulus(self) -> Stimulus | Diagnostic | None:
         z = self.z
         deadlines: dict[int, list[str]] = self._limited_ends()
+        frozen = z.frozen
         for key, st in z.temporal.items():
-            spec = self.cm.temporals[key]
-            congelado = bool(spec.base_steps) and all(
-                self.cm.steps[sid].partial in z.frozen for sid in spec.base_steps
-            )
-            if congelado:
-                continue  # 7.3 B: congelado mientras dura el forzado
-            if st.deadline is not None:
-                deadlines.setdefault(st.deadline, []).append(key)
+            if st.deadline is None:
+                continue
+            if frozen:
+                spec = self.cm.temporals[key]
+                if spec.base_steps and all(self.cm.steps[sid].partial in frozen for sid in spec.base_steps):
+                    continue  # 7.3 B: congelado mientras dura el forzado
+            deadlines.setdefault(st.deadline, []).append(key)
         nd = min(deadlines) if deadlines else None
         nb = self.batches[z.next_batch] if z.next_batch < len(self.batches) else None
         horizon = self.scenario.horizon

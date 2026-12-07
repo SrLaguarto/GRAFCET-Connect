@@ -1,6 +1,7 @@
 """Nombres, declaraciones e inspección de variables para el editor."""
 from __future__ import annotations
 
+from collections import Counter
 import re
 from typing import Any
 from grafcet.diagnostics import Diagnostic, DiagnosticError
@@ -53,8 +54,12 @@ class _Variables:
     def variables(self) -> list[dict[str, Any]]:
         """El diccionario: cada variable con cuántos usos tiene (expresiones y acciones que la escriben)."""
         m = self.ed.model
-        return [dict(v, usos=len(self.ed.usages(v["id"])) + sum(a["targetRef"] == v["id"] for a in m["actions"]))
-                for v in m["variables"]]
+        usos_expr = self.ed.all_usages()
+        escrituras = Counter(a["targetRef"] for a in m["actions"])
+        return [
+            dict(v, usos=len(usos_expr.get(v["id"], ())) + escrituras[v["id"]])
+            for v in m["variables"]
+        ]
 
     def nueva_variable(self, nombre: str, papel: str = "input", tipo: dict[str, Any] | None = None) -> str | None:
         """Crea una variable (una operación de deshacer); devuelve el motivo si el nombre no es válido o está repetido. Los

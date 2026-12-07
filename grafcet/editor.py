@@ -91,6 +91,7 @@ class Editor:
         self.ids = ids or IdGenerator()
         self.undo_stack: list[tuple[str, Any, Any]] = []
         self.redo_stack: list[tuple[str, Any, Any]] = []
+        self._usages_cache: tuple[dict[str, Any], dict[str, list[dict[str, str]]]] | None = None
         # Reparación al abrir: un borrador sin alguno de sus extremos ya no se puede editar.
         # No se hace al validar ni al deshacer, para conservar intacto el historial de cada operación.
         endpoints = {x["id"] for coll in ("steps", "transitions") for x in model.get(coll, [])}
@@ -226,13 +227,49 @@ class Editor:
                 out.append({"id": ident, "kind": coll, "name": name, "partial": it.get("partialRef", it.get("scopeRef", ""))})
         return out
 
+    def _usages_index(self) -> dict[str, list[dict[str, str]]]:
+        """Índice identificador -> usos en expresiones para el documento actual.
+
+        El editor nunca muta `self.model` en el sitio (documentos sellados, `model.sellar`),
+        así que la memoria ligada a la identidad de `self.model` se invalida sola en `_txn`,
+        `undo` y `redo` cuando cambia el documento semántico.
+        """
+        m = self.model
+        cache = self._usages_cache
+        if cache is not None and cache[0] is m:
+            return cache[1]
+        owners_by_expr: dict[str, list[str]] = {}
+        for t in m["transitions"]:
+            owners_by_expr.setdefault(t["conditionRef"], []).append(t["id"])
+        for a in m["actions"]:
+            refs = (
+                a.get("conditionRef"),
+                a.get("valueRef"),
+                (a.get("trigger") or {}).get("expressionRef"),
+            )
+            for eid in dict.fromkeys(refs):
+                if eid is not None:
+                    owners_by_expr.setdefault(eid, []).append(a["id"])
+        by_ident: dict[str, list[dict[str, str]]] = {}
+        for e in m["expressions"]:
+            owners = owners_by_expr.get(e["id"])
+            if not owners:
+                continue
+            eid = e["id"]
+            text = e["text"]
+            for ident in dict.fromkeys(e.get("bindings", {}).values()):
+                lista = by_ident.setdefault(ident, [])
+                for owner in owners:
+                    lista.append({"expression": eid, "owner": owner, "text": text})
+        self._usages_cache = (m, by_ident)
+        return by_ident
+
+    def all_usages(self) -> dict[str, list[dict[str, str]]]:
+        """Usos en expresiones de todos los identificadores en una pasada (mismo contenido y orden que `usages`)."""
+        return {ident: [dict(u) for u in lista] for ident, lista in self._usages_index().items()}
+
     def usages(self, ident: str) -> list[dict[str, str]]:
-        users = []
-        for e in self.model["expressions"]:
-            if ident in e.get("bindings", {}).values():
-                for owner in self._expr_owners(self.model, e["id"]):
-                    users.append({"expression": e["id"], "owner": owner, "text": e["text"]})
-        return users
+        return [dict(u) for u in self._usages_index().get(ident, ())]
 
     @staticmethod
     def _expr_owners(m: dict[str, Any], eid: str) -> list[str]:

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections import deque
+from collections import Counter, deque
 from fractions import Fraction
 from typing import Any, Callable
 
@@ -72,9 +72,10 @@ def display_names(doc: dict[str, Any]) -> dict[str, str]:
     plabel = {p["id"]: p["label"] for p in doc["partials"]}
     out: dict[str, str] = {}
     for coll, key, scope in (("variables", "name", "scopeRef"), ("steps", "label", "partialRef")):
+        counts = Counter(x[key] for x in doc[coll])
         for x in doc[coll]:
-            same = [o for o in doc[coll] if o[key] == x[key]]
-            out[x["id"]] = x[key] if len(same) == 1 else f"{plabel.get(x[scope], x[scope])}.{x[key]}"
+            name = x[key]
+            out[x["id"]] = name if counts[name] == 1 else f"{plabel.get(x[scope], x[scope])}.{name}"
     out.update({p["id"]: p["label"] for p in doc["partials"]})
     out.update({x["id"]: x.get("label", x["id"]) for x in doc["hierarchy"]["macros"]})
     out.update({x["id"]: f"expansión de {out.get(x['ownerMacroRef'], x['ownerMacroRef'])}"
