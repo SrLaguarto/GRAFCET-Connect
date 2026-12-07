@@ -234,12 +234,15 @@ class _DelegadoNombrePapel(DelegadoNombres):
     def initStyleOption(self, option: Any, index: Any) -> None:  # noqa: N802
         super(DelegadoNombres, self).initStyleOption(option, index)
         if index.column() not in self.columnas or not option.text:
+            self._ultimas_lineas = 1
             return
         papel = index.data(ROL_PAPEL_CONSOLA)
         extra = 0 if (self._en_paint or not papel) else self.MARGEN_BARRA
         fm = QFontMetrics(option.font)
         ancho = max(24, option.rect.width() - extra - self._margen())
-        option.text = SALTO.join(self.contexto.lineas(str(index.data() or ""), fm, ancho, self.max_lineas))
+        lineas = self.contexto.lineas(str(index.data() or ""), fm, ancho, self.max_lineas)
+        self._ultimas_lineas = len(lineas)
+        option.text = SALTO.join(lineas)
         option.textElideMode = Qt.TextElideMode.ElideNone
         option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText
 
@@ -494,10 +497,15 @@ class Simulacion:
     @staticmethod
     def _ancho_celdas(tabla: QTableWidget, col: int, fm: QFontMetrics, relleno: int = 8) -> int:
         max_w = 0
+        vistos: set[str] = set()
         for r in range(tabla.rowCount()):
             it = tabla.item(r, col)
-            if it is not None and it.text():
-                max_w = max(max_w, fm.horizontalAdvance(it.text()) + relleno)
+            if it is None:
+                continue
+            texto = it.text()
+            if texto and texto not in vistos:
+                vistos.add(texto)
+                max_w = max(max_w, fm.horizontalAdvance(texto) + relleno)
         return max_w
 
     def _asegurar_cabeceras_tablas(self) -> None:
@@ -1150,8 +1158,9 @@ class Simulacion:
                             raw = raw - 65536 if senal.formato == "INT16" and raw >= 32768 else raw
                             raw = Fraction(raw) / Fraction(senal.escala)
                         valores[senal.variable] = raw
+                asignadas = self.panel_es.variables_asignadas()
                 for vid in self.botones:
-                    if vid in self.panel_es.indicadores:
+                    if vid in asignadas:
                         self.botones[vid].setEnabled(False)
                         if vid in self.campos:
                             self.campos[vid].setEnabled(False)
@@ -1309,6 +1318,86 @@ class Simulacion:
         self._cache_accion_etapa = (M, n_pasos, mapa)
         return mapa
 
+    def _filas_afectadas_vars(
+        self,
+        ahora: list[tuple[str, ...]],
+        meta: list[tuple[str, bool]] | None,
+        cambiadas: list[int],
+        anchos_antes: tuple[int, ...],
+        anchos_ahora: tuple[int, ...],
+        cambio_ctx: bool,
+    ) -> set[int]:
+        medir = set(cambiadas)
+        fm = QFontMetrics(self.t_vars.font())
+        del0, del3 = self._del_vars
+        if anchos_antes[0] != anchos_ahora[0]:
+            m0 = del0._margen()
+            for r, fila in enumerate(ahora):
+                if r in medir:
+                    continue
+                extra = del0.MARGEN_BARRA if (meta and r < len(meta) and meta[r][0]) else 0
+                u_antes = max(24, anchos_antes[0] - extra - m0)
+                u_ahora = max(24, anchos_ahora[0] - extra - m0)
+                if u_antes != u_ahora:
+                    l_antes = len(del0.contexto.lineas(fila[0], fm, u_antes, del0.max_lineas))
+                    l_ahora = len(del0.contexto.lineas(fila[0], fm, u_ahora, del0.max_lineas))
+                    if l_antes != l_ahora:
+                        medir.add(r)
+        if anchos_antes[3] != anchos_ahora[3]:
+            m3 = del3._margen()
+            u3_antes = max(24, anchos_antes[3] - m3)
+            u3_ahora = max(24, anchos_ahora[3] - m3)
+            afectados: set[str] = set()
+            for texto in {fila[3] for fila in ahora}:
+                l_antes = len(partir_nombre(texto, fm, u3_antes))
+                l_ahora = len(partir_nombre(texto, fm, u3_ahora))
+                if l_antes != l_ahora or (cambio_ctx and (l_antes > del3.max_lineas or l_ahora > del3.max_lineas)):
+                    afectados.add(texto)
+            if afectados:
+                medir.update(r for r, fila in enumerate(ahora) if fila[3] in afectados)
+        elif cambio_ctx:
+            medir.update(del3.filas_con_posible_elision(self.t_vars, ahora, 3))
+        return medir
+
+    def _aplicar_reparto_incremental(
+        self,
+        reparto: Any,
+        t: QTableWidget,
+        planes_ahora: list[dict[str, Any]],
+        delegado: Any,
+        titulo: str,
+        ahora: list[tuple[str, ...]],
+        meta: list[tuple[str, bool]] | None,
+        cambiadas: list[int],
+        cambio_ctx: bool,
+    ) -> None:
+        plan_antes = reparto.plan
+        anchos_antes = tuple(t.columnWidth(c) for c in range(t.columnCount()))
+        ocultas_antes = tuple(t.isColumnHidden(c) for c in range(t.columnCount()))
+        self._ajustar_minimo_tabla(reparto, delegado, titulo, planes_ahora)
+        plan_ahora = reparto.aplicar(planes_ahora, ejecutar_despues=False)
+        if plan_ahora is None:
+            return
+        anchos_ahora = tuple(t.columnWidth(c) for c in range(t.columnCount()))
+        ocultas_ahora = tuple(t.isColumnHidden(c) for c in range(t.columnCount()))
+        selectivo = (
+            t is self.t_vars
+            and plan_antes is not None
+            and ocultas_antes == ocultas_ahora
+            and anchos_antes[1] == anchos_ahora[1]
+            and anchos_antes[2] == anchos_ahora[2]
+            and plan_antes.get("modo_corto") == plan_ahora.get("modo_corto")
+        )
+        if selectivo:
+            medir = self._filas_afectadas_vars(
+                ahora, meta, cambiadas, anchos_antes, anchos_ahora, cambio_ctx,
+            )
+            for r in sorted(medir):
+                t.resizeRowToContents(r)
+            self._alto_tabla(t)
+        else:
+            self.ajustar_tabla(t)
+
     def _actualizar_tabla_incremental(
         self,
         idx: int,
@@ -1342,10 +1431,12 @@ class Simulacion:
                 if a != b and (a[1] != b[1] or a[2] != b[2] or a[3] != b[3]):
                     cambio_plan = True
                     break
-        planes_ahora = self._reparto[idx].planes() if cambio_plan else prev_planes
+        reparto = self._reparto[idx]
+        planes_ahora = reparto.planes() if cambio_plan else prev_planes
         if planes_ahora != prev_planes:
-            self._ajustar_minimo_tabla(self._reparto[idx], delegado, titulo, planes_ahora)
-            self._reparto[idx].aplicar()
+            self._aplicar_reparto_incremental(
+                reparto, t, planes_ahora, delegado, titulo, ahora, meta, cambiadas, cambio_ctx,
+            )
         else:
             medir = set(cambiadas)
             if cambio_ctx:
@@ -1369,8 +1460,7 @@ class Simulacion:
                           and all(a[0] == b[0] for a, b in zip(previo[0], rows))
                           and all(a[0] == b[0] for a, b in zip(previo[1], filas_t)))
         if not mismos_nombres:
-            self._variables_completo(M, S)
-            planes_v, planes_t = self._planes_vars(), self._planes_temp()
+            planes_v, planes_t = self._variables_completo(M, S)
         else:
             prev_meta = previo[3] if len(previo) > 3 else None
             prev_planes = previo[4] if len(previo) > 4 else (None, None)
@@ -1389,7 +1479,9 @@ class Simulacion:
                 self._asentar_panel_simulacion()
         self._previo_tablas = (rows, filas_t, self._clave_tablas(), meta_vars, (planes_v, planes_t))
 
-    def _variables_completo(self, M: dict[str, Any], S: dict[str, Any]) -> None:
+    def _variables_completo(
+        self, M: dict[str, Any], S: dict[str, Any],
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """La rutina completa de las tablas: lo rehace todo (filas, contextos de nombres, reparto de columnas, alto de filas y de la caja de
         entradas). Es el camino de referencia de la incremental (`_variables`)."""
         self._asegurar_cabeceras_tablas()
@@ -1397,17 +1489,20 @@ class Simulacion:
         self._filas(self.t_vars, rows, cifras=(2,), meta=meta_vars)
         self._del_vars[0].fijar(self._textos_columna(self.t_vars, 0))
         self._del_vars[1].fijar(self._textos_columna(self.t_vars, 3))
-        self._ajustar_minimo_tabla(self._reparto[0], self._del_vars[0], "Variable")
-        self._reparto[0].aplicar()  # (con los nombres de ahora: el reparto busca que quepan en dos líneas)
+        planes_v = self._planes_vars()
+        self._ajustar_minimo_tabla(self._reparto[0], self._del_vars[0], "Variable", planes_v)
+        if self._reparto[0].aplicar(planes_v) is None:
+            self.ajustar_tabla(self.t_vars)
         self.c_temp.setVisible(bool(S.get("temporal") or {}))
         self._filas(self.t_temp, filas_t, 1, cifras=(2, 3))
         self._del_temp.fijar(self._textos_columna(self.t_temp, 0))
-        self._ajustar_minimo_tabla(self._reparto[1], self._del_temp, "Dónde")
-        self._reparto[1].aplicar()
-        self.ajustar_tabla(self.t_vars)
-        self.ajustar_tabla(self.t_temp)
-        self._alto_entradas()
+        planes_t = self._planes_temp()
+        self._ajustar_minimo_tabla(self._reparto[1], self._del_temp, "Dónde", planes_t)
+        if self._reparto[1].aplicar(planes_t) is None:
+            self.ajustar_tabla(self.t_temp)
+        self._alto_entradas(tablas=False)
         self._asentar_panel_simulacion()
+        return planes_v, planes_t
 
     def _alto_tabla_variables(self) -> None:
         """F10: la tabla de Variables mide, como mucho, lo que deja el panel (menos lo demás de la página): así se desplaza ella y no la

@@ -15,24 +15,21 @@ from .campos_medidos import SpinMedido
 class TerminalDirecto(TerminalES):
     def __init__(self, marco, senal, variable, motivo, *, separar_grupo=False):
         self.separar_grupo = separar_grupo
+        self.senal = senal
         tipo = senal["type"].lower()
         entrada = senal["kind"].lower() == "input"
         area = ("discrete" if entrada else "coil") if tipo == "bit" else (
             "input-register" if entrada else "holding")
         super().__init__(marco, area, senal["id"], variable, motivo)
-        self.senal = senal
-        etiqueta = EtiquetaElidida(senal["name"])
-        etiqueta.setObjectName("canalES")
-        etiqueta.setToolTip(f"señal: {senal['name']}" + (f"\n{motivo}" if motivo else ""))
-        etiqueta.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.interior.layout().replaceWidget(self.canal, etiqueta)
-        self.canal.hide()
-        self.canal.deleteLater()
-        self.canal = etiqueta
+        tip = f"señal: {senal['name']}" + (f"\n{motivo}" if motivo else "")
+        self.canal.setToolTip(tip)
         self.valor.clear()
         self.valor.setVisible(tipo != "bit")  # como en Modbus: la cifra solo en las numéricas; las booleanas, con el piloto
-        self.setToolTip(etiqueta.toolTip())
-        self.nombre.setToolTip("\n".join(x for x in (variable["name"] if variable else "", etiqueta.toolTip()) if x))
+        self.setToolTip(tip)
+        self.nombre.setToolTip("\n".join(x for x in (variable["name"] if variable else "", tip) if x))
+
+    def _crear_etiqueta_canal(self, _area, _direccion):
+        return EtiquetaElidida(self.senal["name"])
 
     def paintEvent(self, evento):
         super().paintEvent(evento)
@@ -107,7 +104,8 @@ class MarcoDirecto(LienzoPLC):
         self.alto_fila = controlador.panel.alto_fila
         self.bloqueado = False
         self._eleccion = None
-        self.terminales = {}
+        self._terminales = {}
+        self._pendiente = False
         self._clave_layout = None
         super().__init__()
         self.setAutoFillBackground(False)
@@ -178,21 +176,65 @@ class MarcoDirecto(LienzoPLC):
                                          "type": union.tipo, "kind": union.papel})
         return senales
 
-    def dibujar(self):
+    @property
+    def terminales(self):
+        if self._pendiente:
+            self.asegurar_dibujo()
+        return self._terminales
+
+    def _esquema_oculto(self):
+        panel = self.controlador.panel
+        return panel.parentWidget() is not None and panel.isHidden()
+
+    def asegurar_dibujo(self):
+        if not self._pendiente:
+            return
+        self._pendiente = False
+        panel = self.controlador.panel
+        if panel.doc is None or panel.config.modo != "directo":
+            return
+        panel.indicadores.clear()
+        en_sitio = self.dibujar(forzar=True)
+        if not en_sitio:
+            self.controlador._valores_presentados.clear()
+        if panel.redondeos or panel.avisos_entrada:
+            panel._pintar_redondeos()
+        if panel._ultimos_valores:
+            self.controlador.mostrar_valores(panel._ultimos_valores)
+        self.controlador.ajustar_alto()
+
+    def _diferir_dibujo(self, senales, uniones, variables):
+        panel = self.controlador.panel
+        motivos = []
+        for identidad in senales:
+            union = uniones.get(identidad)
+            variable = variables.get(union.variable) if union else None
+            self._motivo_union(union, variable, motivos)
+        self._pendiente = True
+        panel.terminales.clear()
+        self.controlador.avisar_escena(motivos)
+        panel.aviso = ""
+        panel._pintar_nota()
+        return False
+
+    def dibujar(self, *, forzar=False):
         panel = self.controlador.panel
         variables = {v["id"]: v for v in panel.variables}
         uniones = {u.id: u for u in panel.config.uniones}
         senales = self._senales_visibles()
+        if not forzar and self._esquema_oculto():
+            return self._diferir_dibujo(senales, uniones, variables)
+        motivos = []
+        self._pendiente = False
         hueco_ayuda = self.MARGEN_INFERIOR_MARCO + estilo.E2
         self.layout().setRowMinimumHeight(3, hueco_ayuda if not senales else 0)
         self.ayuda.setVisible(not senales)
         clave = (panel.escala, panel.alto_fila, panel.ancho_interior, self.bloqueado,
                  tuple((s["id"], s["name"], s["type"], s["kind"]) for s in senales.values()))
-        motivos = []
-        if clave == self._clave_layout and set(self.terminales) == set(senales):
+        if clave == self._clave_layout and set(self._terminales) == set(senales):
             self.alto_fila = panel.alto_fila
             panel.terminales.clear()
-            for identidad, terminal in self.terminales.items():
+            for identidad, terminal in self._terminales.items():
                 union = uniones.get(identidad)
                 variable = variables.get(union.variable) if union else None
                 motivo = self._motivo_union(union, variable, motivos)
@@ -211,9 +253,9 @@ class MarcoDirecto(LienzoPLC):
         try:
             self.alto_fila = panel.alto_fila
             self.fijar_interior(panel.ancho_interior, estilo.ESCALAS[panel.escala]["ALTO_CONTROL"])
-            self._limpiar_terminales()
-            self.terminales.clear()
+            self._terminales.clear()
             panel.terminales.clear()
+            self._limpiar_terminales()
             digitales = max((sum(s["kind"].lower() == papel and s["type"].lower() == "bit"
                                  for s in senales.values()) for papel in ("input", "output")), default=0)
             for papel, fila in (("input", self.fila_izq), ("output", self.fila_der)):
@@ -245,14 +287,16 @@ class MarcoDirecto(LienzoPLC):
             motivos.append(f"{variable['name'] if variable else union.nombre}: {motivo}")
         return motivo
 
-    def _limpiar_terminales(self):
+    def _limpiar_terminales(self, *, inmediato=False):
         for fila in (self.fila_izq, self.fila_der):
             while fila.count():
                 item = fila.takeAt(0)
                 widget = item.widget()
                 if widget is not None:
                     widget.hide()
-                    widget.deleteLater()
+                    widget.setParent(None)
+                    if not inmediato:
+                        widget.deleteLater()
 
     def _poner_terminal(self, senal, fila, uniones, variables, motivos, *, separar_grupo=False):
         panel = self.controlador.panel
@@ -265,7 +309,7 @@ class MarcoDirecto(LienzoPLC):
             ayuda = "Una señal ya unida sigue funcionando aunque figure en el filtro de señales."
             terminal.setToolTip(terminal.toolTip() + "\n" + ayuda)
         fila.addWidget(terminal)
-        self.terminales[identidad] = terminal
+        self._terminales[identidad] = terminal
         panel.terminales[(terminal.area, identidad)] = terminal
         if variable:
             panel.indicadores[variable["id"]] = (terminal.led, terminal.valor)

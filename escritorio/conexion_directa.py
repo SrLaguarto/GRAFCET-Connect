@@ -223,6 +223,7 @@ class PanelDirecto(QObject):
         if modo == "modbus":
             self._clave_variables = None
             self.dibujo._clave_layout = None
+            self.dibujo._pendiente = False
             self._uniones_pendientes = None
             self.resumen_escena.hide()
             self.b_quitar_sin_senal.hide()
@@ -260,10 +261,13 @@ class PanelDirecto(QObject):
         self._valores_presentados.clear()
         self._clave_variables = None
         self._firma_dibujo = None
-        self.dibujo._limpiar_terminales()
-        self.dibujo.terminales.clear()
+        self.panel.terminales.clear()
+        self.panel.indicadores.clear()
+        self.dibujo._terminales.clear()
+        self.dibujo._limpiar_terminales(inmediato=True)
         self.dibujo._clave_layout = None
         self.dibujo._eleccion = None
+        self.dibujo._pendiente = False
         self.resumen_escena.hide()
         self.b_quitar_sin_senal.hide()
         self.config_modbus = None
@@ -472,7 +476,7 @@ class PanelDirecto(QObject):
         from fractions import Fraction
         from .entradas_salidas import NIVEL_ACTIVO, NIVEL_ASIGNADO
         from .textos import numero
-        for identidad, terminal in self.dibujo.terminales.items():
+        for identidad, terminal in self.dibujo._terminales.items():
             variable = terminal.variable
             valor = valores.get(variable["id"]) if variable else None
             firma = (terminal, valor)

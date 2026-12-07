@@ -694,13 +694,36 @@ def _empaquetar(piezas: list[str], fm: QFontMetrics, ancho: int) -> list[str]:
     return lineas[::-1]
 
 
+_CACHE_PARTIR: dict[tuple[str, int, str, tuple[int, int, int, int, int]], tuple[str, ...]] = {}
+_MAX_CACHE_PARTIR = 16384
+
+
+def _clave_fuente(fm: QFontMetrics) -> tuple[int, int, int, int, int]:
+    return (
+        fm.height(),
+        fm.ascent(),
+        fm.averageCharWidth(),
+        fm.horizontalAdvance("W"),
+        fm.horizontalAdvance("Wmi_.0 "),
+    )
+
+
 def partir_nombre(nombre: str, fm: QFontMetrics, ancho: int, sufijo: str = "") -> list[str]:
     """Las líneas en que se parte `nombre` para un hueco de `ancho` px: por los «_» (y «-», «.», espacios…) y, si no los hay, por las
     mayúsculas y las cifras; el nombre queda **entero** (sin «…»). `sufijo` (« = 0» de una entrada) va pegado al final de la última línea."""
-    ancho = max(ancho, 2 * fm.horizontalAdvance("W"))
+    clave_fm = _clave_fuente(fm)
+    ancho = max(ancho, 2 * clave_fm[3])
+    clave = (nombre, ancho, sufijo, clave_fm)
+    cached = _CACHE_PARTIR.get(clave)
+    if cached is not None:
+        return list(cached)
     piezas = [p for pieza in _trozos(nombre) for p in _subdividir(pieza, fm, ancho)] or [""]
     piezas[-1] += sufijo
-    return [linea.rstrip() for linea in _empaquetar(piezas, fm, ancho)]
+    resultado = tuple(linea.rstrip() for linea in _empaquetar(piezas, fm, ancho))
+    if len(_CACHE_PARTIR) >= _MAX_CACHE_PARTIR:
+        _CACHE_PARTIR.clear()
+    _CACHE_PARTIR[clave] = resultado
+    return list(resultado)
 
 
 class ContextoNombres:
@@ -883,6 +906,9 @@ class DelegadoNombres(QStyledItemDelegate):
         self.contexto = ContextoNombres()
         self.columnas = frozenset(columnas)
         self.max_lineas = lineas
+        self._anchos_nombres: tuple[str, ...] = ()
+        self._anchos_para: dict[tuple[int, tuple[int, int, int, int, int]], int] = {}
+        self._ultimas_lineas = 1
 
     def fijar(self, nombres) -> None:
         self.contexto.fijar(nombres)
@@ -896,35 +922,50 @@ class DelegadoNombres(QStyledItemDelegate):
         super().initStyleOption(option, index)
         if index.column() in self.columnas and option.text:
             fm = QFontMetrics(option.font)
-            option.text = SALTO.join(self.contexto.lineas(option.text, fm, option.rect.width() - self._margen(), self.max_lineas))
+            lineas = self.contexto.lineas(option.text, fm, option.rect.width() - self._margen(), self.max_lineas)
+            self._ultimas_lineas = len(lineas)
+            option.text = SALTO.join(lineas)
             option.textElideMode = Qt.TextElideMode.ElideNone  # (ya cabe: Qt no vuelve a cortarlo)
             option.features &= ~QStyleOptionViewItem.ViewItemFeature.WrapText  # ni a partirlo: las líneas son las de arriba
+        else:
+            self._ultimas_lineas = 1
 
     def sizeHint(self, option, index) -> QSize:  # noqa: N802
+        self._ultimas_lineas = 1
         tam = super().sizeHint(option, index)
-        opcion = QStyleOptionViewItem(option)
-        self.initStyleOption(opcion, index)
-        lineas = opcion.text.count(SALTO) + 1 if index.column() in self.columnas else 1
-        if lineas > 1:
+        if self._ultimas_lineas > 1:
             tam.setHeight(tam.height() + 2 * AIRE_LINEAS)  # (un poco de aire arriba y abajo: dos o tres líneas seguidas no se pegan a las de al lado)
         return tam
 
     def ancho_para(self, lineas: int, fm: QFontMetrics) -> int:
         """El ancho de columna con el que **todos** los nombres de la lista caben en `lineas` líneas (0 si no hay nombres): lo que
         `ReparteColumnas` busca para el nombre antes de dar ancho a las demás columnas."""
-        nombres = tuple(getattr(self.contexto, "_nombres", ()))
+        nombres = self.contexto.nombres
         if not nombres:
             return 0
-        clave = (lineas, nombres, fm.horizontalAdvance("Wmi_.0 "))
-        previo = getattr(self, "_ancho_para", None)
-        if previo is not None and previo[0] == clave:
-            return previo[1]
-        ancho = self._ancho_para = (clave, self._buscar_ancho(lineas, fm, nombres))
-        return ancho[1]
+        if nombres != self._anchos_nombres:
+            self._anchos_nombres = nombres
+            self._anchos_para.clear()
+        clave = (lineas, _clave_fuente(fm))
+        ancho = self._anchos_para.get(clave)
+        if ancho is None:
+            ancho = self._anchos_para[clave] = self._buscar_ancho(lineas, fm, nombres)
+        return ancho
 
     def _buscar_ancho(self, lineas: int, fm: QFontMetrics, nombres: tuple[str, ...]) -> int:
         margen = self._margen()
-        cabe = lambda w: all(len(partir_nombre(n, fm, w - margen)) <= lineas for n in nombres)  # noqa: E731
+        w_min = 2 * fm.horizontalAdvance("W")
+        orden = sorted(((fm.horizontalAdvance(n.rstrip()), n) for n in nombres), reverse=True)
+
+        def cabe(w: int) -> bool:
+            limite = max(w - margen, w_min)
+            for wn, n in orden:
+                if wn + 2 <= limite:
+                    break
+                if len(partir_nombre(n, fm, w - margen)) > lineas:
+                    return False
+            return True
+
         bajo, alto = 40, 420
         if not cabe(alto):
             return alto
@@ -969,15 +1010,17 @@ class ReparteColumnas(QObject):
 
     def eventFilter(self, objeto, evento) -> bool:  # noqa: N802
         if evento.type() == QEvent.Type.Resize and objeto is self.tabla.viewport():
-            self.aplicar()
+            if evento.size().width() != evento.oldSize().width():
+                self.aplicar()
         return False
 
-    def aplicar(self) -> dict | None:
+    def aplicar(self, opciones: list[dict] | None = None, *, ejecutar_despues: bool = True) -> dict | None:
         t = self.tabla
         ancho = t.viewport().width()
         if ancho < 40:  # (aún sin repartir: ya llegará el cambio de tamaño)
             return None
-        opciones = self.planes()
+        if opciones is None:
+            opciones = self.planes()
         elegido = opciones[-1]
         para_elegir = self.ancho_plan() if self.ancho_plan is not None else ancho
         querido = max(self.minimo, self.ideal() if self.ideal is not None else 0)
@@ -1001,7 +1044,7 @@ class ReparteColumnas(QObject):
         self.plan = elegido
         if self.al_elegir is not None:
             self.al_elegir(elegido)
-        if self.despues is not None:
+        if ejecutar_despues and self.despues is not None:
             self.despues()
         cab.viewport().update()
         t.viewport().update()

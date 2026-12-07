@@ -276,6 +276,8 @@ class ConexionES:
         """Deja el botón con el aspecto de la página que se ve (también si la página la cambió otra vía: la flecha ← del
         panel, la prueba guiada…): «E/S externas» en el dibujo GRAFCET; «Vista GRAFCET», pulsado, en la vista de E/S."""
         es = self.paginas_es.currentIndex() == 1
+        if es:
+            self.panel_es.directa.dibujo.asegurar_dibujo()
         self.a_es.blockSignals(True)
         self.a_es.setChecked(es)
         self.a_es.blockSignals(False)

@@ -478,7 +478,7 @@ class TerminalES(QFrame):
             self.led.fijar((color_tipo(variable),), NIVEL_ASIGNADO)
         else:  # sin asignar: tenue, con el color propio del área (los registros admiten Decimal y Entera)
             self.led.fijar((COLOR_TIPO["decimal"], COLOR_TIPO["int"]) if analogica else (COLOR_TIPO["bool"],), NIVEL_TENUE)
-        self.canal = QLabel(f"{ETIQUETA_CANAL[area]} {direccion}")
+        self.canal = self._crear_etiqueta_canal(area, direccion)
         self.canal.setObjectName("canalES")  # (su color, en la hoja del panel: una hoja por etiqueta costaba 3 de cada 88 filas)
         self.nombre = EtiquetaElidida(variable["name"] if variable else "",
                                       Qt.AlignmentFlag.AlignRight if entrada else Qt.AlignmentFlag.AlignLeft)
@@ -541,6 +541,9 @@ class TerminalES(QFrame):
                 l.addWidget(self.b_quitar)
             l.addStretch(1)
         self.setToolTip(f"{AREAS[area]} · dirección {direccion}\nArrastra una variable, o haz clic en ella y en este canal. Botón derecho para quitar o configurar.")
+
+    def _crear_etiqueta_canal(self, area, direccion):
+        return QLabel(f"{ETIQUETA_CANAL[area]} {direccion}")
 
     def _pulsar_quitar(self):
         if self.variable is not None:
@@ -1676,6 +1679,12 @@ class PanelES(QWidget):
     def showEvent(self, evento):  # noqa: N802
         super().showEvent(evento)
         self._vigilar_eleccion()
+        self.directa.dibujo.asegurar_dibujo()
+
+    def variables_asignadas(self):
+        if self.config.modo == "directo":
+            return {u.variable for u in self.config.uniones}
+        return self.indicadores
 
     def _pintar_eleccion(self):
         for lista in (self.lista_entradas, self.lista_salidas):
