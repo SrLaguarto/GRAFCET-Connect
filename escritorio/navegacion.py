@@ -41,6 +41,21 @@ class _DialogoNavegacion(DialogoBase):
         )
 
 
+def _elementos_con_parcial(M, partes, marcos):
+    """Recorrido único de elementos y parciales visibles usado por los registros y el desplegable de parciales."""
+    for tipo, clave in (('Etapa', 'steps'), ('Transición', 'transitions'), ('Macroetapa', 'macros')):
+        for e in M.get(clave, []):
+            yield tipo, e, e.get('partial')
+    for b in M.get('bars', []):
+        yield 'Barra', b, partes[b['id']]
+    for p in M.get('partials', []):
+        if p['id'] in marcos:
+            yield 'Parcial', p, p['id']
+    for a in M.get('draftActions', []):
+        if not a.get('etapa'):
+            yield 'Acción en borrador', a, a.get('partial')
+
+
 def registros_base(M):
     """Lo de los registros que solo depende del documento (identificador, nombre, tipo, parcial y caja de cada elemento; de las etapas,
     transiciones y macroetapas, también el propio elemento, para decir su estado): es lo caro y no cambia al simular."""
@@ -49,24 +64,27 @@ def registros_base(M):
     salida = []
     def agregar(i, nombre, tipo, parcial, caja, elemento=None):
         salida.append(dict(id=i, nombre=str(nombre), tipo=tipo, parcial=parcial or 'g', caja=caja, elemento=elemento, enparcial=parcial))
-    for tipo, clave in (('Etapa', 'steps'), ('Transición', 'transitions'), ('Macroetapa', 'macros')):
-        for e in M.get(clave, []):
-            agregar(e['id'], e.get('label', nombres.get(e['id'], e['id'])), tipo, e.get('partial'),
-                    QRectF(e['x']+SX-H, e['y']-H, 2*H, 2*H), e)
-            if clave == 'steps':
-                for a, x, y, w in _geometria_acciones(e['x']+SX, e['y'], e.get('actions', []), e.get('actionLayout', 'fila'))[0]:
-                    agregar(a['id'], ''.join(t['t'] for t in a.get('text', [])), 'Acción', e.get('partial'), QRectF(x, y-H, w, 2*H))
     partes = parciales_dibujo(M)
-    for b in M.get('bars', []):
-        agregar(b['id'], b.get('label', 'Simultaneidad'), 'Barra', partes[b['id']], QRectF(b['x']+SX, b['y'], b['ancho'], 10))
     marcos = cajas_parciales(M)
-    for p in M.get('partials', []):
-        b = marcos.get(p['id'])
-        if b: agregar(p['id'], p['label'], 'Parcial', p['id'], QRectF(b['x0'], b['y0'], b['x1']-b['x0'], b['y1']-b['y0']))
-    for a in M.get('draftActions', []):
-        if not a.get('etapa'):
-            agregar(a['id'], ''.join(t['t'] for t in a.get('text', [])) or '?', 'Acción en borrador', a.get('partial'),
-                    QRectF(a['x']+SX, a['y']-H, _ancho_accion(a), 2*H))
+    for tipo, e, parcial in _elementos_con_parcial(M, partes, marcos):
+        if tipo in ('Etapa', 'Transición', 'Macroetapa'):
+            agregar(e['id'], e.get('label', nombres.get(e['id'], e['id'])), tipo, parcial,
+                    QRectF(e['x']+SX-H, e['y']-H, 2*H, 2*H), e)
+            if tipo == 'Etapa':
+                geom = _geometria_acciones(
+                    e['x'] + SX, e['y'], e.get('actions', []), e.get('actionLayout', 'fila')
+                )[0]
+                for a, x, y, w in geom:
+                    texto_acc = ''.join(t['t'] for t in a.get('text', []))
+                    agregar(a['id'], texto_acc, 'Acción', parcial, QRectF(x, y - H, w, 2 * H))
+        elif tipo == 'Barra':
+            agregar(e['id'], e.get('label', 'Simultaneidad'), tipo, parcial, QRectF(e['x']+SX, e['y'], e['ancho'], 10))
+        elif tipo == 'Parcial':
+            b = marcos[e['id']]
+            agregar(e['id'], e['label'], tipo, parcial, QRectF(b['x0'], b['y0'], b['x1']-b['x0'], b['y1']-b['y0']))
+        else:
+            agregar(e['id'], ''.join(t['t'] for t in e.get('text', [])) or '?', tipo, parcial,
+                    QRectF(e['x']+SX, e['y']-H, _ancho_accion(e), 2*H))
     return salida
 
 
@@ -102,7 +120,16 @@ def registros(M, S, base=None):
 
 class Navegacion(QFrame):
     def __init__(self, vista):
-        super().__init__(); self.vista = vista; self.datos = []; self.actual = None
+        super().__init__()
+        self.vista = vista
+        self._datos = []
+        self._datos_pendientes = False
+        self._registrado = None
+        self._partes = None
+        self._filtrado = False
+        self.M = None
+        self.S = None
+        self.actual = None
         self.setAccessibleName('Navegación del GRAFCET')
         self.setAccessibleDescription('Buscar y recorrer elementos; filtrar parciales sin alterar la simulación.')
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -205,23 +232,66 @@ class Navegacion(QFrame):
         return (tuple(S.get('situation') or ()), tuple(S.get('virtual') or ()), tuple(f['target'] for f in S.get('forces', [])),
                 tuple(i for i, t in (S.get('transitions') or {}).items() if t.get('forced')))
 
+    @property
+    def datos(self):
+        if self._datos_pendientes:
+            self._asegurar_datos()
+        return self._datos
+
+    @datos.setter
+    def datos(self, valor):
+        self._datos = valor
+        self._datos_pendientes = False
+
+    def _asegurar_datos(self):
+        self._datos_pendientes = False
+        M, S = self.M, self.S
+        if M is None or S is None:
+            return
+        previo, clave = self._registrado, self._del_estado(S)
+        if previo is None or previo[0] is not M or previo[1] != clave:
+            base = previo[2] if previo is not None and previo[0] is M else registros_base(M)
+            self._datos = registros(M, S, base)
+            self._registrado = (M, clave, base)
+
+    @staticmethod
+    def _firma_parciales(M):
+        from .geometria.marcos import parciales_con_caja, parciales_dibujo
+        partes = parciales_dibujo(M) if M.get('bars') else {}
+        con_caja = parciales_con_caja(M)
+        pids = dict.fromkeys(parcial or 'g' for _, _, parcial in _elementos_con_parcial(M, partes, con_caja))
+        nombres = M.get('names', {})
+        return tuple(
+            (pid, 'Principal' if pid == 'g' and nombres.get(pid, pid) == 'g' else nombres.get(pid, pid))
+            for pid in pids
+        )
+
     def actualizar(self, M, S):
         self.M, self.S = M, S
-        previo, clave = getattr(self, '_registrado', None), self._del_estado(S)
-        if previo is None or previo[0] is not M or previo[1] != clave:  # (los registros solo cambian con el documento o con esto del estado)
-            base = previo[2] if previo is not None and previo[0] is M else registros_base(M)  # (y lo caro, solo con el documento)
-            self.datos = registros(M, S, base); self._registrado = (M, clave, base)
-        partes = dict.fromkeys([d['parcial'] for d in self.datos if d['parcial']])
-        firma = tuple(
-            (pid, 'Principal' if pid == 'g' and M.get('names', {}).get(pid, pid) == 'g' else M.get('names', {}).get(pid, pid))
-            for pid in partes
-        )
-        if firma != getattr(self, '_partes', None):
-            anterior = self.parcial.currentData(); self.parcial.blockSignals(True); self.parcial.clear()
+        firma = self._firma_parciales(M)
+        if firma != self._partes:
+            anterior = self.parcial.currentData()
+            self.parcial.blockSignals(True)
+            self.parcial.clear()
             self.parcial.addItem('Todos los parciales', None)
-            for pid, nombre in firma: self.parcial.addItem(str(nombre), pid)
-            self.parcial.setCurrentIndex(max(0, self.parcial.findData(anterior))); self.parcial.blockSignals(False); self._partes = firma
-        self._listar(); self.filtrar()
+            for pid, nombre in firma:
+                self.parcial.addItem(str(nombre), pid)
+            self.parcial.setCurrentIndex(max(0, self.parcial.findData(anterior)))
+            self.parcial.blockSignals(False)
+            self._partes = firma
+        activa = (
+            not self.buscador.isHidden()
+            or self.opciones.isVisible()
+            or bool(self.buscar.text())
+            or bool(self.parcial.currentData())
+            or self._filtrado
+        )
+        if not activa:
+            self._datos_pendientes = True
+            return
+        self._asegurar_datos()
+        self._listar()
+        self.filtrar()
 
     def _reajustar_opciones(self):
         """Ajusta el alto de `Navegación` sin huecos al plegar la lista y con filas enteras al desplegarla."""
@@ -276,6 +346,9 @@ class Navegacion(QFrame):
             self._reajustar_opciones()
 
     def abrir(self):
+        if self._datos_pendientes:
+            self._asegurar_datos()
+            self._listar()
         alto_ctrl = estilo.ALTO_CONTROL_COMPACTO or 30
         if self.buscador.height() != alto_ctrl + 2 or self.buscar.height() != alto_ctrl:
             self._aplicar_estilos_navegacion()
@@ -289,6 +362,10 @@ class Navegacion(QFrame):
             self.vista._recolocar_barra_diferido()
 
     def abrir_opciones(self):
+        if self._datos_pendientes:
+            self._asegurar_datos()
+            self._listar()
+            self.filtrar()
         self._aplicar_estilos_navegacion()
         self._reajustar_opciones()
         self.opciones.show(); self.opciones.raise_(); self.opciones.activateWindow(); self.parcial.setFocus()

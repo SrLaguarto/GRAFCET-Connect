@@ -1,5 +1,6 @@
 """Recorridos de enlaces compartidos por Qt, selección con ratón y banco web. Sin dependencias Qt."""
 from bisect import bisect_left, bisect_right
+from collections import OrderedDict
 from functools import lru_cache
 import math
 from typing import Any
@@ -1137,8 +1138,101 @@ def _apartar_manual_de_acciones(
     return [pts[0], pts[1], (x, pts[2][1]), (x, pts[3][1]), pts[4], pts[5]]
 
 
+_CACHE_ACTIVA = True
+_CACHE_ENLACES: OrderedDict[tuple[Any, ...], tuple[dict[str, Any], ...]] = OrderedDict()
+_MAX_CACHE_ENLACES = 16
+
+
+def _congelar(valor: Any) -> Any:
+    if isinstance(valor, dict):
+        return tuple(sorted((k, _congelar(v)) for k, v in valor.items()))
+    if isinstance(valor, list):
+        return tuple(_congelar(v) for v in valor)
+    return valor
+
+
+def _copiar_enlace(e: dict[str, Any]) -> dict[str, Any]:
+    copia = dict(e)
+    copia["pts"] = list(e["pts"])
+    if "handles" in e:
+        copia["handles"] = [dict(h) for h in e["handles"]]
+    if "arrows" in e:
+        copia["arrows"] = [{**f, "pts": list(f["pts"])} for f in e["arrows"]]
+    if "arrowKinds" in e:
+        copia["arrowKinds"] = list(e["arrowKinds"])
+    if "compartidoCon" in e:
+        copia["compartidoCon"] = list(e["compartidoCon"])
+    return copia
+
+
+def _firma_accion_enrutado(a: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        _ancho_accion_aprox(a),
+        a.get("kind"),
+        bool(a.get("cond")),
+        a.get("trigger"),
+        bool(a.get("tmr")),
+    )
+
+
+def _firma_enrutado(M: dict[str, Any]) -> tuple[Any, ...]:
+    steps = tuple(
+        (
+            s["id"],
+            s["x"],
+            s["y"],
+            _parcial(s.get("partial")),
+            s.get("actionLayout", "fila"),
+            tuple(_firma_accion_enrutado(a) for a in s.get("actions", ())),
+        )
+        for s in M.get("steps", ())
+    )
+    macros = tuple((m["id"], m["x"], m["y"]) for m in M.get("macros", ()))
+    transitions = tuple(
+        (
+            t["id"],
+            t["x"],
+            t["y"],
+            _parcial(t.get("partial")),
+            orientacion(t),
+            tuple(t.get("preDib", t["pre"])),
+            tuple(t.get("postDib", t["post"])),
+            bool(t.get("simulPre")),
+            bool(t.get("simulPost")),
+        )
+        for t in M["transitions"]
+    )
+    bars = tuple(
+        (b["id"], b["x"], b["y"], b["ancho"], b["kind"], tuple(b["arriba"]), tuple(b["abajo"]))
+        for b in M.get("bars", ())
+    )
+    drafts = tuple(
+        (d["etapa"], _firma_accion_enrutado(d))
+        for d in M.get("draftActions", ())
+        if d.get("etapa")
+    )
+    estilos = _congelar(M.get("linkStyles")) if M.get("linkStyles") else ()
+    return steps, macros, transitions, bars, drafts, estilos
+
+
 def enlaces(M: dict[str, Any]) -> list[dict[str, Any]]:
     """Cada enlace entre una transición y una etapa, con su recorrido en el dibujo y su rol («pre»: la etapa es anterior)."""
+    firma: tuple[Any, ...] | None = None
+    if _CACHE_ACTIVA:
+        firma = _firma_enrutado(M)
+        en_cache = _CACHE_ENLACES.get(firma)
+        if en_cache is not None:
+            _CACHE_ENLACES.move_to_end(firma)
+            return [_copiar_enlace(e) for e in en_cache]
+    out = _enlaces_sin_cache(M)
+    if _CACHE_ACTIVA and firma is not None:
+        _CACHE_ENLACES[firma] = tuple(_copiar_enlace(e) for e in out)
+        if len(_CACHE_ENLACES) > _MAX_CACHE_ENLACES:
+            _CACHE_ENLACES.popitem(last=False)
+    return out
+
+
+def _enlaces_sin_cache(M: dict[str, Any]) -> list[dict[str, Any]]:
     pos = posiciones(M)
     circuitos = _circuitos(M, pos)
     left, min_x = _izquierda(M, pos, circuitos)

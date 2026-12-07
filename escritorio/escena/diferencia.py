@@ -69,7 +69,11 @@ def diferencia(anterior: ModeloVisual | None, nuevo: ModeloVisual) -> Cambios:
     orden_viejo = anterior.orden if anterior is not None else ()
     altas = {c: d for c, d in nuevo.objetos.items() if c not in viejos}
     bajas = tuple(c for c in orden_viejo if c not in nuevo.objetos)
-    cambiadas = {c: d for c, d in nuevo.objetos.items() if c in viejos and viejos[c] != d}
+    cambiadas = {
+        c: d
+        for c, d in nuevo.objetos.items()
+        if c in viejos and viejos[c] is not d and viejos[c] != d
+    }
     return Cambios(altas, bajas, cambiadas, {c: forma(viejos[c]) == forma(d) for c, d in cambiadas.items()},
                    reordenadas(orden_viejo, nuevo.orden), nuevo.orden)
 

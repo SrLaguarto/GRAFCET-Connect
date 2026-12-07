@@ -79,6 +79,8 @@ class Modos:
             self._marcar_errores(False, False)
         self._variables_es_vistas = {v["id"] for v in e.ed.model["variables"]}
         self._auto_es_pendientes = set()
+        self._es_vars_sinc = None
+        self._diag_estado = None
         self.destino_traer=None;self.aviso_traer.hide()
         self.navegacion.buscar.clear(); self.navegacion.parcial.setCurrentIndex(0); self.navegacion.actual = None
         self.diagrama.seleccion_navegacion.clear()
@@ -194,6 +196,7 @@ class Modos:
         if not editar:
             self._resaltado_diagnostico.clear()
             self.flot.ocultar()
+            self._aviso_estado = None
             self.l_aviso.poner_estado(0, 0, clickable=False, abierto=False)
         if editar:
             self.refrescar_edicion()
@@ -293,7 +296,7 @@ class Modos:
             self._poner_chip("lectura", "EJEMPLO · SOLO LECTURA", "Ejemplo de solo lectura: se puede simular; para editar, abre un proyecto o crea uno nuevo")
         else:
             self._poner_chip("editar", "EDICIÓN", "Modo edición: Simular inicia la simulación")
-        self.ayuda.setToolTip(self._ayuda if getattr(self,"solo_lectura",False) else AYUDA_EDICION[e.herramienta])
+        self.ayuda.setToolTip(self._ayuda if getattr(self, "solo_lectura", False) else AYUDA_EDICION[e.herramienta])
         mensaje, info = e.texto_estado()
         es_seleccion = not e._mensaje
         if es_seleccion and mensaje and not mensaje.startswith("Acción suelta"):
@@ -308,61 +311,91 @@ class Modos:
         sel = [e.nombre(i) for i in e.sel]
         self.l_sel.setText(("Selección: " + ", ".join(sel)) if sel else "Nada seleccionado.")
         n_etapas, n_trans = len(e.M["steps"]), len(e.M["transitions"])
-        self._poner_reloj(f"{n_etapas} etapa{'' if n_etapas == 1 else 's'} · "
-                          f"{n_trans} transici{'ón' if n_trans == 1 else 'ones'}")
+        self._poner_reloj(
+            f"{n_etapas} etapa{'' if n_etapas == 1 else 's'} · "
+            f"{n_trans} transici{'ón' if n_trans == 1 else 'ones'}"
+        )
         self.a_herr[e.herramienta].setChecked(True)
         self.flot.actualizar()
         self.variables.mostrar(e)
-        planos=hasattr(self,"paginas_es") and self.paginas_es.currentIndex()==2
+        planos = hasattr(self, "paginas_es") and self.paginas_es.currentIndex() == 2
         self.a_deshacer.setEnabled(bool(e.ed.undo_stack))
         self.a_rehacer.setEnabled(bool(e.ed.redo_stack))
-        self.a_borrar.setEnabled(bool(e.sel) and not planos and not getattr(self,"solo_lectura",False))
+        self.a_borrar.setEnabled(bool(e.sel) and not planos and not getattr(self, "solo_lectura", False))
         self._actualizar_portapapeles()
-        self.a_debajo.setEnabled(len(e.sel) == 1 and not getattr(self,"solo_lectura",False))
+        self.a_debajo.setEnabled(len(e.sel) == 1 and not getattr(self, "solo_lectura", False))
         bloq = [d for d in diags if d["blocks"]]
-        self.l_resumen.setText("El grafcet se puede simular." if not bloq else
-                               f"No se puede simular: {len(bloq)} error{'es' if len(bloq) != 1 else ''}")
-        self.l_resumen.setStyleSheet(f"color: {COL['ok'] if not bloq else COL['err']}")
-        self.lista_diag.clear()
-        for d in diags:
-            titulo = d.get("titulo") or e._titulo_elemento(d["target"])
-            detalle = d.get("detalle") or (d["message"][:1].upper() + d["message"][1:])
-            principal, completo = partir(detalle)
-            item = QListWidgetItem(f"{titulo}\n{principal}")
-            targets = list(d.get("targets") or ([d["target"]] if d["target"] else []))
-            item.setData(ROL_DIAG_OBJETIVO, d["target"])
-            item.setData(ROL_DIAG_TITULO, titulo)
-            item.setData(ROL_DIAG_DETALLE, principal)
-            item.setData(ROL_DIAG_GRAVEDAD, "error" if d["blocks"] else "aviso")
-            item.setData(ROL_DIAG_TARGETS, targets)
-            # El código no va en el texto (P-IMP-89), pero sigue a la vista en la ayuda emergente (REQ-EDT-09).
-            referencia = f"Referencia: {d['code']}"
-            ayuda = [x for x in (completo, d["correction"], referencia) if x]
-            item.setToolTip("\n".join(ayuda))
-            item.setForeground(QColor(COL["text"]))
-            self.lista_diag.addItem(item)
-        for texto, detalle_exec in self._avisos_ejecucion:  # por qué paró el motor la última vez que se simuló
-            cuerpo = texto.split(": ", 1)[1] if texto.startswith("Simulación detenida: ") else texto
-            cuerpo = cuerpo[:1].upper() + cuerpo[1:] if cuerpo else ""
-            item = QListWidgetItem(f"Simulación detenida\n{cuerpo}")
-            item.setData(ROL_DIAG_TITULO, "Simulación detenida")
-            item.setData(ROL_DIAG_DETALLE, cuerpo)
-            item.setData(ROL_DIAG_GRAVEDAD, "error")
-            item.setData(ROL_DIAG_TARGETS, [])
-            item.setToolTip(detalle_exec)
-            item.setForeground(QColor(COL["text"]))
-            self.lista_diag.addItem(item)
+        texto_resumen = (
+            "El grafcet se puede simular."
+            if not bloq
+            else f"No se puede simular: {len(bloq)} error{'es' if len(bloq) != 1 else ''}"
+        )
+        clave_resumen = (texto_resumen, bool(bloq))
+        if clave_resumen != self._resumen_estado:
+            self._resumen_estado = clave_resumen
+            self.l_resumen.setText(texto_resumen)
+            self.l_resumen.setStyleSheet(f"color: {COL['ok'] if not bloq else COL['err']}")
+        clave_diag = (
+            tuple(
+                (
+                    d["code"],
+                    d.get("titulo"),
+                    d.get("detalle"),
+                    d["message"],
+                    d["correction"],
+                    d["blocks"],
+                    d["target"],
+                    tuple(d.get("targets") or ()),
+                )
+                for d in diags
+            ),
+            tuple(self._avisos_ejecucion),
+        )
+        if clave_diag != self._diag_estado or (bool(diags or self._avisos_ejecucion) and self.lista_diag.count() == 0):
+            self._diag_estado = clave_diag
+            self.lista_diag.clear()
+            for d in diags:
+                titulo = d.get("titulo") or e._titulo_elemento(d["target"])
+                detalle = d.get("detalle") or (d["message"][:1].upper() + d["message"][1:])
+                principal, completo = partir(detalle)
+                item = QListWidgetItem(f"{titulo}\n{principal}")
+                targets = list(d.get("targets") or ([d["target"]] if d["target"] else []))
+                item.setData(ROL_DIAG_OBJETIVO, d["target"])
+                item.setData(ROL_DIAG_TITULO, titulo)
+                item.setData(ROL_DIAG_DETALLE, principal)
+                item.setData(ROL_DIAG_GRAVEDAD, "error" if d["blocks"] else "aviso")
+                item.setData(ROL_DIAG_TARGETS, targets)
+                # El código no va en el texto (P-IMP-89), pero sigue a la vista en la ayuda emergente (REQ-EDT-09).
+                referencia = f"Referencia: {d['code']}"
+                ayuda = [x for x in (completo, d["correction"], referencia) if x]
+                item.setToolTip("\n".join(ayuda))
+                item.setForeground(QColor(COL["text"]))
+                self.lista_diag.addItem(item)
+            for texto, detalle_exec in self._avisos_ejecucion:  # por qué paró el motor la última vez que se simuló
+                cuerpo = texto.split(": ", 1)[1] if texto.startswith("Simulación detenida: ") else texto
+                cuerpo = cuerpo[:1].upper() + cuerpo[1:] if cuerpo else ""
+                item = QListWidgetItem(f"Simulación detenida\n{cuerpo}")
+                item.setData(ROL_DIAG_TITULO, "Simulación detenida")
+                item.setData(ROL_DIAG_DETALLE, cuerpo)
+                item.setData(ROL_DIAG_GRAVEDAD, "error")
+                item.setData(ROL_DIAG_TARGETS, [])
+                item.setToolTip(detalle_exec)
+                item.setForeground(QColor(COL["text"]))
+                self.lista_diag.addItem(item)
         hay_detalle = self.lista_diag.count() > 0
         errores, avisos = len(bloq) + (1 if self._avisos_ejecucion else 0), len(diags) - len(bloq)
         if not hay_detalle and self._errores_auto and self.a_ver_errores.isChecked():
             self._marcar_errores(False, False)  # lo abrió un Play fallido y ya no queda nada: se cierra solo
         abierto = self.a_ver_errores.isChecked()
-        self.l_aviso.poner_estado(
-            errores,
-            avisos,
-            clickable=self.a_ver_errores.isEnabled(),
-            abierto=abierto,
-        )
+        clave_aviso = (errores, avisos, self.a_ver_errores.isEnabled(), abierto)
+        if clave_aviso != self._aviso_estado:
+            self._aviso_estado = clave_aviso
+            self.l_aviso.poner_estado(
+                errores,
+                avisos,
+                clickable=self.a_ver_errores.isEnabled(),
+                abierto=abierto,
+            )
         partes = [
             f"{n} {'error' if n == 1 else 'errores'}" for n in (errores,) if n
         ] + [

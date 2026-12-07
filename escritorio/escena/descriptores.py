@@ -56,8 +56,9 @@ class Grabadora:
         self.verdaderos: set[str] = set()
         self.parcial: str | None = None
         self.elementos: tuple[str, ...] = ()
-        self.secuencia: list[tuple[Clave, Descriptor]] = []
+        self._orden: list[Clave] = []
         self.objetos: dict[Clave, list[Descriptor]] = {}
+        self.tuplas: dict[Clave, tuple[Descriptor, ...]] = {}
         self.actual: Clave = ("sin_grupo",)   # la clave real del grupo actual (con sufijo si se repite)
         self._base: Clave = ("sin_grupo",)    # la que se pidió
         self._cerradas: set[Clave] = set()
@@ -72,24 +73,53 @@ class Grabadora:
         previo = self._base
         if clave == self._base:
             return previo
-        if self.objetos.get(self.actual):
+        if self.actual in self.tuplas or self.objetos.get(self.actual):
             self._cerradas.add(self._base)
         real = clave
         if clave in self._cerradas:
             self._veces[clave] = self._veces.get(clave, 1) + 1
             real = (*clave, f"#{self._veces[clave]}")
         self._base, self.actual = clave, real
-        self.objetos.setdefault(real, [])
         return previo
 
     def _anotar(self, descriptor: Descriptor) -> None:
-        self.secuencia.append((self.actual, descriptor))
-        self.objetos.setdefault(self.actual, []).append(descriptor)
+        clave = self.actual
+        lst = self.objetos.get(clave)
+        if lst is None:
+            if clave in self.tuplas:
+                lst = list(self.tuplas.pop(clave))
+                self.objetos[clave] = lst
+            else:
+                lst = []
+                self.objetos[clave] = lst
+                self._orden.append(clave)
+        lst.append(descriptor)
+
+    def emitir_tupla(self, clave: Clave, descs: tuple[Descriptor, ...]) -> None:
+        if not descs:
+            return
+        if clave not in self.tuplas and clave not in self.objetos:
+            self.tuplas[clave] = descs
+            self._orden.append(clave)
+            return
+        lst = self.objetos.get(clave)
+        if lst is None:
+            lst = list(self.tuplas.pop(clave))
+            self.objetos[clave] = lst
+        lst.extend(descs)
 
     @property
     def orden(self) -> tuple[Clave, ...]:
         """Las claves en el orden en que aparece su primer descriptor."""
-        return tuple(dict.fromkeys(c for c, _ in self.secuencia))
+        return tuple(self._orden)
+
+    @property
+    def secuencia(self) -> list[tuple[Clave, Descriptor]]:
+        return [
+            (c, d)
+            for c in self._orden
+            for d in (self.tuplas[c] if c in self.tuplas else self.objetos[c])
+        ]
 
     # --- medidas y utilidades (las mismas que `_Pintor`)
     pen = staticmethod(pluma)

@@ -1,5 +1,5 @@
 """Extensión de los parciales, separación de recuadros sin solapes y trazos de dependencia."""
-from collections import defaultdict
+from collections import OrderedDict, defaultdict
 from typing import Any
 
 from grafcet.routing import NORMAL, TALLO_T, orientacion, punto_t
@@ -12,35 +12,76 @@ from .enlaces import _vigentes, enlaces, simul_d
 from .textos import MARGEN_COMENTARIO, rects_comentarios, rects_textos_t
 
 
+def _anotar_enlaces_parciales(
+    M: dict[str, Any],
+    de: dict[str, str | None],
+    ids_parciales: set[str] | None,
+    out: dict[str, list[float]],
+    lista_enlaces: list[dict[str, Any]] | None = None,
+) -> None:
+    for e in (enlaces(M) if lista_enlaces is None else lista_enlaces):
+        pid = de.get(e["sid"] if e["rol"] == "barra" else e["tid"])
+        if not pid or (ids_parciales is not None and pid not in ids_parciales):
+            continue
+        b = out.get(pid)
+        for puntos in (e["pts"], e.get("ptsAntesDeComentario", ())):
+            for px, py in puntos:
+                if b is None:
+                    b = out[pid] = [px, py, px, py]
+                else:
+                    if px < b[0]:
+                        b[0] = px
+                    if py < b[1]:
+                        b[1] = py
+                    if px > b[2]:
+                        b[2] = px
+                    if py > b[3]:
+                        b[3] = py
+
+
 def _contenido_parciales(
     M: dict[str, Any],
     pos: dict[str, Punto],
     medir: MedirTexto,
     medir_comentario: MedirComentario | None = None,
     comentarios: list[tuple[str, Rect]] | None = None,
+    ids_parciales: set[str] | None = None,
+    lista_enlaces: list[dict[str, Any]] | None = None,
 ) -> dict[str, list[float]]:
     """Por parcial, el rectángulo [x0, y0, x1, y1] (en el dibujo, sin márgenes de marco) de todo lo que se dibuja
-    de él: sus etapas y macroetapas, sus transiciones (el trazo, su designación a la izquierda y su receptividad a
-    la derecha, y los trazos de una simultaneidad), las acciones y órdenes unidas a sus etapas (con las marcas que
-    sobresalen y los trazos que las unen), los recorridos de sus enlaces (también los de retorno y los desvíos),
-    las barras que unen elementos suyos y el rectángulo final (con MARGEN_COMENTARIO) de cada comentario de etapa
-    y de transición del parcial. No cuenta lo que depende del estado de la simulación (el tiempo de un
-    temporizador, las etiquetas «inestable»…): los comentarios no cambian al simular, así que el marco tampoco.
-    Igual que `contenidoParciales` de tools/dibujo.js."""
+    de él (etapas, macroetapas, transiciones, acciones, enlaces, barras y comentarios). Igual que `contenidoParciales`
+    de tools/dibujo.js."""
     out: dict[str, list[float]] = {}
     de: dict[str, str | None] = {}
 
     def anotar(pid: str | None, x0: float, y0: float, x1: float, y1: float) -> None:
-        if not pid:
+        if not pid or (ids_parciales is not None and pid not in ids_parciales):
             return
-        b = out.setdefault(pid, [x0, y0, x1, y1])
-        b[:] = [min(b[0], x0), min(b[1], y0), max(b[2], x1), max(b[3], y1)]
+        b = out.get(pid)
+        if b is None:
+            out[pid] = [x0, y0, x1, y1]
+            return
+        if x0 < b[0]:
+            b[0] = x0
+        if y0 < b[1]:
+            b[1] = y0
+        if x1 > b[2]:
+            b[2] = x1
+        if y1 > b[3]:
+            b[3] = y1
+
+    borr_con_etapa = {d["etapa"] for d in M.get("draftActions", []) if d.get("etapa")}
+    orden_acc = M.get("actionOrder") or {}
     for s in M["steps"]:
-        x, y = pos[s["id"]]
-        de[s["id"]] = pid = s.get("partial")
+        sid, pid = s["id"], s.get("partial")
+        de[sid] = pid
+        if not pid or (ids_parciales is not None and pid not in ids_parciales):
+            continue
+        x, y = pos[sid]
         anotar(pid, x - H, y - H, x + H, y + H)
-        acciones = acciones_etapa(M, s)
-        if acciones and pid:
+        sin_extras = sid not in borr_con_etapa and sid not in orden_acc
+        acciones = s["actions"] if sin_extras else acciones_etapa(M, s)
+        if acciones:
             cajas, union = geometria_acciones(x, y, acciones, s.get("actionLayout", "fila"), medir=medir)
             for a, ax, cy, w in cajas:
                 arriba, abajo = extra(a)
@@ -49,33 +90,27 @@ def _contenido_parciales(
                 for px, py in tramo:
                     anotar(pid, px, py, px, py)
     for m in M.get("macros", []):
-        x, y = pos[m["id"]]
-        de[m["id"]] = pid = m.get("partial")
-        anotar(pid, x - H, y - H, x + H, y + H)
+        mid, pid = m["id"], m.get("partial")
+        de[mid] = pid
+        if pid and (ids_parciales is None or pid in ids_parciales):
+            x, y = pos[mid]
+            anotar(pid, x - H, y - H, x + H, y + H)
     for t in M["transitions"]:
-        tx, ty = t["x"] + SX, t["y"]
-        de[t["id"]] = pid = t.get("partial")
-        _anotar_transicion(t, tx, ty, pid, pos, medir, anotar)
-    # Un enlace es del parcial de su transición o, si es de barra, del elemento enlazado.
-    for e in enlaces(M):
-        pid = de.get(e["sid"] if e["rol"] == "barra" else e["tid"])
-        for px, py in e["pts"]:
-            anotar(pid, px, py, px, py)
-        for px, py in e.get("ptsAntesDeComentario", ()):
-            anotar(pid, px, py, px, py)
+        tid, pid = t["id"], t.get("partial")
+        de[tid] = pid
+        if pid and (ids_parciales is None or pid in ids_parciales):
+            _anotar_transicion(t, t["x"] + SX, t["y"], pid, pos, medir, anotar)
+    _anotar_enlaces_parciales(M, de, ids_parciales, out, lista_enlaces)
     for b in M.get("bars", []):
         bx, by, w, h = barra(b)
-        for ident in list(b["arriba"]) + list(b["abajo"]):
+        for ident in (*b["arriba"], *b["abajo"]):
             anotar(de.get(ident), bx, by, bx + w, by + h)
     if comentarios is None and medir_comentario is not None:
         comentarios = _comentarios_vigentes(M, medir, medir_comentario)
-        if comentarios is None:
-            hay_comentarios = (
-                any(s.get("comment") for s in M["steps"])
-                or any(t.get("comment") for t in M["transitions"])
-            )
-            if hay_comentarios:
-                comentarios = rects_comentarios(M, medir, medir_comentario)
+        if comentarios is None and (
+            any(s.get("comment") for s in M["steps"]) or any(t.get("comment") for t in M["transitions"])
+        ):
+            comentarios = rects_comentarios(M, medir, medir_comentario)
     if comentarios:
         m = MARGEN_COMENTARIO
         for ident, r in comentarios:
@@ -83,13 +118,65 @@ def _contenido_parciales(
     return out
 
 
+def _firma_segs_marco(segs: list[dict[str, Any]] | None) -> Any:
+    if not segs:
+        return ()
+    if len(segs) == 1:
+        s0 = segs[0]
+        return (s0["t"], True) if s0.get("s") else s0["t"]
+    return tuple((s["t"], True) if s.get("s") else s["t"] for s in segs)
+
+
+def _firma_accion_marco(a: dict[str, Any]) -> tuple[Any, ...]:
+    return (
+        a.get("id"),
+        a["kind"],
+        a.get("trigger"),
+        bool(a.get("tmr")),
+        _firma_segs_marco(a.get("text")),
+        _firma_segs_marco(a.get("cond")),
+        _firma_segs_marco(a.get("event")),
+    )
+
+
+def firma_comentarios_modelo(
+    M: dict[str, Any],
+    medir: MedirTexto,
+    medir_comentario: MedirComentario,
+) -> tuple[Any, ...]:
+    borradores = M.get("draftActions") or ()
+    orden_acc = M.get("actionOrder") or {}
+    trans = tuple(
+        (t["id"], t["x"], t["y"], orientacion(t), t["comment"], _firma_segs_marco(t.get("cond")))
+        for t in M.get("transitions", ())
+        if t.get("comment")
+    )
+    pasos = []
+    for s in M.get("steps", ()):
+        if not s.get("comment"):
+            continue
+        sid = s["id"]
+        extras = tuple(_firma_accion_marco(d) for d in borradores if d.get("etapa") == sid)
+        pasos.append((
+            sid,
+            s["x"],
+            s["y"],
+            s["comment"],
+            s.get("actionLayout", "fila"),
+            tuple(_firma_accion_marco(a) for a in s.get("actions", ())),
+            extras,
+            tuple(orden_acc.get(sid, ())),
+        ))
+    return (medir, medir_comentario, trans, tuple(pasos))
+
+
 def _comentarios_vigentes(
     M: dict[str, Any], medir: MedirTexto, medir_comentario: MedirComentario
 ) -> list[tuple[str, Rect]] | None:
     clave = M.get("_rects_comentarios_de")
-    if clave is None or not _vigentes(M):
+    if clave is None:
         return None
-    if clave == (medir, medir_comentario, M.get("annotations"), M.get("draftActions")):
+    if clave == firma_comentarios_modelo(M, medir, medir_comentario):
         return M.get("_rects_comentarios")
     return None
 
@@ -127,6 +214,108 @@ def _anotar_transicion(t, tx, ty, pid, pos, medir, anotar):
         anotar(pid, min(xs) - 8, ty + d, max(xs) + 8, ty + d + BARRA_GROSOR)
 
 
+_CACHE_CAJAS_PARCIALES: OrderedDict[tuple[Any, ...], dict[str, dict[str, float]]] = OrderedDict()
+_MAX_CACHE_CAJAS_PARCIALES = 16
+
+
+def parciales_con_caja(M: dict[str, Any]) -> set[str]:
+    """IDs de los parciales de `M` que tienen caja en `cajas_parciales(M)` (sin medir geometría)."""
+    parts = M.get("partials") or ()
+    if not parts:
+        return set()
+    por_id = {p["id"]: p for p in parts}
+    con_caja = {p["id"] for p in parts if p.get("vacio")}
+    for clave in ("steps", "macros", "transitions"):
+        for x in M.get(clave, ()):
+            pid = x.get("partial")
+            if pid in por_id:
+                con_caja.add(pid)
+    for pid in list(con_caja):
+        actual = por_id.get(pid)
+        while actual is not None and actual.get("kind") == "partial":
+            dueno = actual.get("owner")
+            if not dueno or dueno in con_caja or dueno not in por_id:
+                break
+            con_caja.add(dueno)
+            actual = por_id.get(dueno)
+    return con_caja
+
+
+def _firma_cajas_parciales(
+    M: dict[str, Any],
+    parts: list[dict[str, Any]],
+    ids_parciales: set[str],
+    medir: MedirTexto,
+    medir_comentario: MedirComentario | None,
+    lista_enlaces: list[dict[str, Any]],
+) -> tuple[Any, ...]:
+    de: dict[str, str | None] = {}
+    etapas_en_p: set[str] = set()
+    pasos = []
+    for s in M["steps"]:
+        sid, pid = s["id"], s.get("partial")
+        de[sid] = pid
+        if pid in ids_parciales:
+            etapas_en_p.add(sid)
+            accs = s.get("actions", ())
+            pasos.append((
+                sid, s["x"], s["y"], pid, s.get("actionLayout", "fila"),
+                tuple(_firma_accion_marco(a) for a in accs) if accs else (),
+                s.get("comment") if medir_comentario is not None else None,
+            ))
+        else:
+            pasos.append((sid, s["x"], s["y"], pid))
+    macros = []
+    for m in M.get("macros", ()):
+        mid, pid = m["id"], m.get("partial")
+        de[mid] = pid
+        macros.append((mid, m["x"], m["y"], pid))
+    trans = []
+    for t in M["transitions"]:
+        tid, pid = t["id"], t.get("partial")
+        de[tid] = pid
+        if pid in ids_parciales:
+            trans.append((
+                tid, t["x"], t["y"], pid, orientacion(t), t.get("showLabel", True),
+                t.get("label", tid), _firma_segs_marco(t.get("cond")),
+                tuple(t.get("preDib", t["pre"])), tuple(t.get("postDib", t["post"])),
+                bool(t.get("simulPre")), bool(t.get("simulPost")),
+                t.get("comment") if medir_comentario is not None else None,
+            ))
+        else:
+            trans.append((tid, t["x"], t["y"], pid))
+    barras = tuple(
+        (b["x"], b["y"], b["ancho"], b["kind"], tuple(b["arriba"]), tuple(b["abajo"]))
+        for b in M.get("bars", ())
+    )
+    parciales = tuple(
+        (
+            p["id"], p.get("kind"), p.get("owner"), bool(p.get("vacio")),
+            p.get("x") if p.get("vacio") else None, p.get("y") if p.get("vacio") else None,
+        )
+        for p in parts
+    )
+    borradores = tuple(
+        (d["etapa"], _firma_accion_marco(d))
+        for d in M.get("draftActions", ())
+        if d.get("etapa") in etapas_en_p
+    )
+    orden_acc = M.get("actionOrder") or {}
+    ordenes = tuple((sid, tuple(orden_acc[sid])) for sid in sorted(orden_acc) if sid in etapas_en_p)
+    enls = tuple(
+        (
+            e["rol"], e["sid"], e["tid"], tuple(e["pts"]),
+            tuple(p_ant) if (p_ant := e.get("ptsAntesDeComentario")) else None,
+        )
+        for e in lista_enlaces
+        if de.get(e["sid"] if e["rol"] == "barra" else e["tid"]) in ids_parciales
+    )
+    return (
+        medir, medir_comentario, parciales, tuple(pasos), tuple(macros),
+        tuple(trans), barras, borradores, ordenes, enls,
+    )
+
+
 def cajas_parciales(
     M: dict[str, Any],
     pos: dict[str, tuple[float, float]] | None = None,
@@ -144,20 +333,43 @@ def cajas_parciales(
     en qué parcial cae lo que se suelta). Solo el editor anota un parcial con `vacio` (un recinto recién creado,
     sin etapas), con su esquina superior izquierda en `x`, `y` (coordenadas del modelo): se dibuja como marco
     vacío de VACIO_W × VACIO_H. Un parcial sin contenido ni `vacio` no tiene caja."""
-    pos = pos if pos is not None else posiciones(M)
     parts = M.get("partials") or []
+    if not parts:
+        return {}
+    ids_parciales = {c["id"] for c in parts}
+    lista_enlaces = enlaces(M)
+    com_cacheable = comentarios is None or (
+        medir_comentario is not None and comentarios is _comentarios_vigentes(M, medir, medir_comentario)
+    )
+    usar_cache = pos is None and com_cacheable and _MAX_CACHE_CAJAS_PARCIALES > 0
+    firma: tuple[Any, ...] | None = None
+    if usar_cache:
+        firma = _firma_cajas_parciales(M, parts, ids_parciales, medir, medir_comentario, lista_enlaces)
+        memo = _CACHE_CAJAS_PARCIALES.get(firma)
+        if memo is not None:
+            _CACHE_CAJAS_PARCIALES.move_to_end(firma)
+            return {k: dict(v) for k, v in memo.items()}
+    pos = pos if pos is not None else posiciones(M)
     box: dict[str, dict[str, float] | None] = {}
-    dibujado = _contenido_parciales(M, pos, medir, medir_comentario, comentarios)
-
-    def own(pid: str) -> list[tuple[float, float]]:
-        return ([pos[s["id"]] for s in M["steps"] if s.get("partial") == pid]
-                + [pos[m["id"]] for m in M.get("macros", []) if m.get("partial") == pid]
-                + [(t["x"] + SX, t["y"]) for t in M["transitions"] if t.get("partial") == pid])
+    dibujado = _contenido_parciales(M, pos, medir, medir_comentario, comentarios, ids_parciales, lista_enlaces)
+    propios: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for s in M["steps"]:
+        pid = s.get("partial")
+        if pid in ids_parciales:
+            propios[pid].append(pos[s["id"]])
+    for m in M.get("macros", []):
+        pid = m.get("partial")
+        if pid in ids_parciales:
+            propios[pid].append(pos[m["id"]])
+    for t in M["transitions"]:
+        pid = t.get("partial")
+        if pid in ids_parciales:
+            propios[pid].append((t["x"] + SX, t["y"]))
 
     def frame(pid: str) -> dict[str, float] | None:
         if pid in box:
             return box[pid]
-        pts = own(pid)
+        pts = propios.get(pid)
         b = ({"x0": min(p[0] for p in pts) - H - 26, "x1": max(p[0] for p in pts) + H + 70,
               "y0": min(p[1] for p in pts) - H - 22, "y1": max(p[1] for p in pts) + H + 22} if pts else None)
         if pid in dibujado:  # todo lo que se dibuja de él queda dentro, con margen
@@ -182,7 +394,12 @@ def cajas_parciales(
         box[pid] = b
         return b
 
-    return {c["id"]: b for c in parts if (b := frame(c["id"]))}
+    res = {c["id"]: b for c in parts if (b := frame(c["id"]))}
+    if usar_cache and firma is not None:
+        _CACHE_CAJAS_PARCIALES[firma] = {k: dict(v) for k, v in res.items()}
+        if len(_CACHE_CAJAS_PARCIALES) > _MAX_CACHE_CAJAS_PARCIALES:
+            _CACHE_CAJAS_PARCIALES.popitem(last=False)
+    return res
 
 
 def parciales_dibujo(M):

@@ -132,6 +132,10 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         self._escala = "normal"  # la escala de letra y de controles de ahora (estilo.escala_para): cambia sola con el tamaño
         self._previa_traza: list[tuple[str, str]] | None = None  # lo que enseña la traza (texto y tipo de cada fila)
         self._previo_tablas: tuple[Any, ...] | None = None  # filas y aspecto con los que se dejaron las tablas de estado (`_variables`)
+        self._es_vars_sinc: tuple[Any, Any, Any] | None = None
+        self._resumen_estado: tuple[str, bool] | None = None
+        self._diag_estado: tuple[Any, ...] | None = None
+        self._aviso_estado: tuple[int, int, bool, bool] | None = None
         estilo.activar_escala("normal")
         self._muy_estrecho = False
         self._ancho_forzado = 0  # por debajo de este ancho «Reiniciar» va como icono (lo fija `_vigilar_barra` si no cabe con texto)

@@ -13,6 +13,7 @@ from grafcet.routing import orientacion
 from grafcet.view import Vista, layout_from_presentation
 from .. import orden_acciones
 from ..geometria import enlaces as geo_enlaces
+from ..geometria.marcos import parciales_con_caja
 from ..geometria.base import EVOLUCION_HORIZONTAL, ajustar
 from ..geometria.receptividades import buscar_colocacion
 from ..anotaciones import importar_imagen, editar_texto
@@ -78,14 +79,16 @@ class _Modelo:
 
     def _barras(self) -> list[dict[str, Any]]:
         """Las barras de la presentación, con el arrastre en curso aplicado."""
-        out = copy.deepcopy(self.ed.bars())
         a = self.arrastre
+        if not a or a.get("tipo") not in ("estirar", "barra", "grupo"):
+            return self.ed.bars()
+        out = copy.deepcopy(self.ed.bars())
         for b in out:
-            if a and a["id"] == b["id"] and a.get("tipo") == "estirar":
+            if a["id"] == b["id"] and a.get("tipo") == "estirar":
                 b["x"], b["ancho"] = str(a["x"]), str(a["ancho"])
-            elif a and a["id"] == b["id"] and a.get("tipo") == "barra":
+            elif a["id"] == b["id"] and a.get("tipo") == "barra":
                 b["x"], b["y"] = str(a["x"]), str(a["y"])
-            elif a and a.get("tipo") == "grupo" and a["tipos"].get(b["id"]) == "barra":
+            elif a.get("tipo") == "grupo" and a["tipos"].get(b["id"]) == "barra":
                 x0, y0 = a["inicio"][b["id"]]
                 b["x"], b["y"] = str(x0 + a["x"] - a["x0"]), str(y0 + a["y"] - a["y0"])
         return out
@@ -93,12 +96,14 @@ class _Modelo:
     def reconstruir(self) -> None:
         """Rehace la estructura que se dibuja (Vista) a partir del modelo y las posiciones actuales."""
         ed = self.ed
-        self.vista = Vista(ed.model["id"], self.titulo, "", lambda: (ed.model, self.layout()), self.opciones,
+        lay = self.layout()
+        self.vista = Vista(ed.model["id"], self.titulo, "", lambda: (ed.model, lay), self.opciones,
                            hidden=ed.hidden_labels(), bars=self._barras(), link_styles=self.estilos_enlaces(),
                            draft_actions=self._borradores(), action_layouts=ed.action_layouts(),
                            comments=ed.comments(), orientations=ed.transition_orientations())
         self.M = self.vista.model
         self._base_vista = (ed.model, ed.presentation)  # de qué documentos viene M (ver `_fotograma`)
+        self._vista_limpia = (not self.arrastre, self.titulo, dict(self.opciones))
         orden_acciones.aplicar_vista(self.M, ed)
         if quitar_comillas_vista(self.M):  # el ancho de las cajas cambió: los recorridos de `Vista` ya no valen
             geo_enlaces.recalcular(self.M)
@@ -113,14 +118,15 @@ class _Modelo:
                 elif a.get("tipo") == "grupo" and n["id"] in a["inicio"]:
                     x,y=a["inicio"][n["id"]];n.update(x=x+a["x"]-a["x0"],y=y+a["y"]-a["y0"])
         self.nombres = self.M.get("names", {})
-        self._marcos_vacios()
+        self._marcos_vacios(lay)
         self._vista_sin_distribuir = self.M
         self.M = vista_con_comentarios(self.M, ignorar_marcos=self._marcos_arrastrados())
         vivos = set(posiciones(self.M)) | {d["id"] for d in self.M.get("drafts", [])} | {e["id"] for e in enlaces(self.M)} | {b["id"] for b in self.M.get("bars", [])}
         vivos |= {n["id"] for n in self.M.get("annotations",[])}
         self.nombres.update({n["id"]:("Texto" if n["kind"] == "text" else n.get("name","Imagen")) for n in self.M.get("annotations",[])})
         self.nombres.update({b["id"]: b["label"] for b in self.M.get("bars", [])})  # los avisos de una barra la llaman «Simultaneidad 2»
-        vivos |= set(cajas_parciales(self.M))  # los parciales con marco (un recinto, una expansión) también se seleccionan
+        # Los parciales con marco (un recinto, una expansión) también se seleccionan.
+        vivos |= parciales_con_caja(self.M)
         vivos |= {f["id"] for f in ed.model["forces"]}  # y las órdenes de forzado
         vivos |= {a["id"] for a in ed.model["actions"]} | {d["id"] for d in ed.draft_actions()}
         vivos |= {f"enlaceacc:{s['id']}" for s in self.M["steps"]
@@ -151,20 +157,42 @@ class _Modelo:
             return out
         M = dict(self._vista_sin_distribuir)
         M["steps"], M["macros"], M["transitions"] = (en_su_sitio(M[k]) for k in ("steps", "macros", "transitions"))
-        barras = {b["id"]: b for b in self._barras()}
-        nuevas = []
-        for b in M["bars"]:
-            n = barras[b["id"]]
-            pos = (float(Fraction(n["x"])), float(Fraction(n["y"])), float(Fraction(n["ancho"])))
-            nuevas.append(b if pos == (b["x"], b["y"], b["ancho"]) else {**b, "x": pos[0], "y": pos[1], "ancho": pos[2]})
-        M["bars"] = nuevas
+        if a and a.get("tipo") in ("estirar", "barra", "grupo"):
+            barras = {b["id"]: b for b in self._barras()}
+            nuevas = []
+            for b in M["bars"]:
+                n = barras[b["id"]]
+                pos = (float(Fraction(n["x"])), float(Fraction(n["y"])), float(Fraction(n["ancho"])))
+                if pos == (b["x"], b["y"], b["ancho"]):
+                    nuevas.append(b)
+                else:
+                    nuevas.append({**b, "x": pos[0], "y": pos[1], "ancho": pos[2]})
+            M["bars"] = nuevas
         M["linkStyles"] = self.estilos_enlaces()
         M["partials"] = [p for p in M.get("partials", []) if not p.get("vacio")]  # (los marcos vacíos se vuelven a poner abajo)
         self.M = M
-        geo_enlaces.recalcular(M)
-        self._marcos_vacios()
+        hay_com_etapa = any(s.get("comment") for s in M["steps"])
+        if hay_com_etapa:
+            M.pop("links", None)
+            M.pop("enlaces", None)
+            M.pop("_enlaces_de", None)
+            M["_recalcular_links"] = True
+        else:
+            geo_enlaces.recalcular(M)
+        self._marcos_vacios(lay)
         self._vista_sin_distribuir = M
+        self._vista_limpia = None
         self.M = vista_con_comentarios(M, ignorar_marcos=self._marcos_arrastrados())
+
+    def _vista_al_dia(self) -> bool:
+        base = self._base_vista
+        return (
+            base is not None
+            and base[0] is self.ed.model
+            and base[1] is self.ed.presentation
+            and not self.arrastre
+            and self._vista_limpia == (True, self.titulo, self.opciones)
+        )
 
     def _marcos_arrastrados(self) -> frozenset[str]:
         a = self.arrastre
@@ -176,7 +204,7 @@ class _Modelo:
             return frozenset(a.get("marcos", ()))
         return frozenset()
 
-    def _marcos_vacios(self) -> None:
+    def _marcos_vacios(self, lay: dict[str, tuple[float, float]] | None = None) -> None:
         """Un recinto sin etapas (el que acaba de crear «Añadir recinto…») no lo dibuja Vista, que solo lleva los parciales con
         etapas: aquí se anota en `M["partials"]` con `vacio`, para que el dibujo le ponga un marco vacío que se vea, se
         seleccione y reciba lo que se suelte dentro. Su esquina superior izquierda es la que se guardó en la presentación al
@@ -184,10 +212,20 @@ class _Modelo:
         parcial suelto sin etapas (el que crea la ficha «Grafcet parcial»), que no es recinto ni expansión: su marco es el
         redondeado de los parciales, en la posición guardada (sin ella, no se dibuja). Solo lo hace el editor: el banco y el
         simulador no dibujan un parcial sin etapas."""
-        m, pos, lay = self.ed.model, posiciones(self.M), self.layout()
+        m = self.ed.model
         puestos = {p["id"] for p in self.M.get("partials", [])}
         jerarquicos = ({e["partialRef"] for e in m["hierarchy"]["enclosures"]}
                        | {x["partialRef"] for x in m["hierarchy"]["expansions"]})
+        hay_sueltos = any(
+            parte["id"] != self.raiz and parte["id"] not in puestos and parte["id"] not in jerarquicos
+            and not parte["stepRefs"] and not parte["transitionRefs"]
+            for parte in m["partials"]
+        )
+        hay_recintos = any(e["partialRef"] not in puestos for e in m["hierarchy"]["enclosures"])
+        if not hay_sueltos and not hay_recintos:
+            return
+        pos = posiciones(self.M)
+        lay = self.layout() if lay is None else lay
         for parte in m["partials"]:  # un parcial suelto sin etapas, ni transiciones, ni recinto o expansión: su marco redondeado
             pid = parte["id"]
             if pid != self.raiz and pid not in puestos and pid not in jerarquicos and pid in lay \

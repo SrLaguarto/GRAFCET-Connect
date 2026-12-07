@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import functools
 import re
-from collections import Counter, deque
+from collections import Counter, OrderedDict, deque
 from fractions import Fraction
 from typing import Any, Callable
 
@@ -26,7 +26,7 @@ from .editor import _coord, new_presentation
 from .engine import Session, _Env
 from . import expressions as ex
 from .ids import INTERNAL_ID_RE, label_key, transition_effective_label
-from .model import validate_model
+from .model import esta_sellado, validate_model
 from .timeutil import format_duration
 from .values import format_value, parse_value
 
@@ -69,6 +69,10 @@ def display_names(doc: dict[str, Any]) -> dict[str, str]:
     expresiones (grafcet/editor.py). Una expansión es «expansión de <macroetapa>», un recinto «recinto <parcial>» y una
     orden de forzado «orden G{…} de <etapa>», las tres solo si su ID es interno (el de un ejemplo o el de un modelo
     escrito a mano sigue siendo su nombre). El dibujo y las tablas nunca muestran los ID internos que crea el editor."""
+    if _CACHE_VISTA_ACTIVA and esta_sellado(doc):
+        en_cache = _CACHE_DOC_VISTA.get(id(doc))
+        if en_cache is not None and en_cache[0] is doc:
+            return dict(en_cache[1]["names"])
     plabel = {p["id"]: p["label"] for p in doc["partials"]}
     out: dict[str, str] = {}
     for coll, key, scope in (("variables", "name", "scopeRef"), ("steps", "label", "partialRef")):
@@ -114,10 +118,11 @@ def display_names(doc: dict[str, Any]) -> dict[str, str]:
 
 def substitute(text: str, names: dict[str, str]) -> str:
     """Sustituye en un texto (mensajes del motor) los ID internos por sus nombres visibles."""
-    pairs = {i: n for i, n in names.items() if i != n}
-    if not pairs:
+    presentes = [i for i, n in names.items() if i != n and i in text]
+    if not presentes:
         return text
-    return _patron_ids(tuple(sorted(pairs, key=lambda i: (-len(i), i)))).sub(lambda mo: pairs[mo.group(1)], text)
+    ids = tuple(sorted(presentes, key=lambda i: (-len(i), i)))
+    return _patron_ids(ids).sub(lambda mo: names[mo.group(1)], text)
 
 
 @functools.lru_cache(maxsize=32)
@@ -283,6 +288,230 @@ def describe(r: dict[str, Any], texts: dict[str, str], names: dict[str, str] | N
     return None
 
 
+_CACHE_VISTA_ACTIVA = True
+_CACHE_DOC_VISTA: OrderedDict[int, tuple[dict[str, Any], dict[str, Any]]] = OrderedDict()
+_MAX_CACHE_DOC_VISTA = 16
+
+
+def _num(v: Any) -> float:
+    if isinstance(v, str) and "/" not in v:
+        x = float(v)
+        if x != x or x in (float("inf"), float("-inf")):
+            raise ValueError(v)
+        return x
+    if isinstance(v, int) and not isinstance(v, bool):
+        return float(v)
+    return float(Fraction(v))
+
+
+def _cond_limitada_doc(
+    a: dict[str, Any],
+    plain: bool,
+    disp: Callable[..., Any],
+    exprs: dict[str, dict[str, Any]],
+    names: dict[str, str],
+) -> Any:
+    base = None if plain else disp(a["conditionRef"])
+    if "limitUs" not in a:
+        return base
+    lit = lambda v: {"operator": "lit", "literal": {"type": "duration", "value": str(v)}}  # noqa: E731
+    m = {
+        "operator": "not",
+        "operands": [{
+            "operator": "delay",
+            "operands": [lit(int(a["limitUs"])), {"operator": "active", "reference": a["stepRef"]}, lit(0)],
+        }],
+    }
+    c = exprs.get(a["conditionRef"])
+    limite = norm(m, False, names, f"@limit:{a['id']}")
+    if base is not None and c is not None and c["mode"] == "executable" and c["meaning"]["operator"] == "or":
+        base = _paren(base)
+    return limite if base is None else base + [_seg(" · ")] + limite
+
+
+def _accion_doc(
+    a: dict[str, Any],
+    exprs: dict[str, dict[str, Any]],
+    names: dict[str, str],
+    disp: Callable[..., Any],
+    where: dict[str, str],
+) -> dict[str, Any]:
+    target = names.get(a["targetRef"], a["targetRef"])
+    etapa = names.get(a["stepRef"], a["stepRef"])
+    if a["mode"] == "continuous":
+        cond = exprs[a["conditionRef"]]
+        plain = (
+            cond["mode"] == "executable"
+            and cond["meaning"] == {"operator": "lit", "literal": {"type": "bool", "value": True}}
+        )
+        where.setdefault(a["conditionRef"], f"acción {target} ({etapa})")
+        return {
+            "kind": "continuous", "id": a["id"], "target": a["targetRef"],
+            "text": [_seg(target)], "cond": _cond_limitada_doc(a, plain, disp, exprs, names),
+            "condRef": a["conditionRef"], **_con_retardo(cond),
+        }
+    trig = a["trigger"]
+    if trig.get("expressionRef"):
+        where.setdefault(trig["expressionRef"], f"evento de {target} ({etapa})")
+    return {
+        "kind": "stored", "id": a["id"], "target": a["targetRef"], "trigger": trig["kind"],
+        "text": [_seg(f"{target} := ")] + disp(a["valueRef"], color=False),
+        "event": disp(trig.get("expressionRef")), "condRef": trig.get("expressionRef"),
+        **_con_retardo(exprs.get(trig.get("expressionRef"))),
+    }
+
+
+def _copiar_segs(segs: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    if segs is None:
+        return None
+    return [
+        dict(s) if ("eval" not in s and "neg" not in s) else {
+            **s,
+            **({"eval": list(s["eval"])} if "eval" in s else {}),
+            **(
+                {"neg": [{**g, "eval": list(g["eval"])} if "eval" in g else dict(g) for g in s["neg"]]}
+                if "neg" in s else {}
+            ),
+        }
+        for s in segs
+    ]
+
+
+def _copiar_accion(a: dict[str, Any]) -> dict[str, Any]:
+    copia = dict(a)
+    if "text" in a:
+        copia["text"] = _copiar_segs(a["text"])
+    if "cond" in a:
+        copia["cond"] = _copiar_segs(a["cond"])
+    if "event" in a:
+        copia["event"] = _copiar_segs(a["event"])
+    return copia
+
+
+def _copiar_trans_sem(ts: dict[str, Any]) -> dict[str, Any]:
+    copia = dict(ts)
+    if "cond" in ts:
+        copia["cond"] = _copiar_segs(ts["cond"])
+    if "numericVars" in ts:
+        copia["numericVars"] = list(ts["numericVars"])
+    return copia
+
+
+def _construir_acciones_doc(
+    doc: dict[str, Any],
+    exprs: dict[str, dict[str, Any]],
+    names: dict[str, str],
+    disp: Callable[..., Any],
+    where: dict[str, str],
+) -> dict[str, list[dict[str, Any]]]:
+    acts: dict[str, list[dict[str, Any]]] = {}
+    for a in doc["actions"]:
+        acts.setdefault(a["stepRef"], []).append(_accion_doc(a, exprs, names, disp, where))
+    orden = {aid: i for st in doc["steps"] for i, aid in enumerate(st["actionRefs"])}
+    for lista in acts.values():
+        lista.sort(key=lambda a: orden.get(a["id"], 0))
+    labels = {p["id"]: p["label"] for p in doc["partials"]}
+    for f in doc["forces"]:
+        sit = force_situation(f, names)
+        acts.setdefault(f["sourceStepRef"], []).append({
+            "kind": "force", "id": f["id"], "target": f["targetPartialRef"],
+            "text": [_seg(f"{labels[f['targetPartialRef']]}{sit}")],
+        })
+    return acts
+
+
+def _hacer_disp_doc(
+    exprs: dict[str, dict[str, Any]],
+    names: dict[str, str],
+    prev_base: dict[str, Any] | None,
+) -> tuple[Callable[..., Any], dict[tuple[str, bool, bool], list[dict[str, Any]]]]:
+    mismos = prev_base is not None and prev_base["names"] == names
+    prev_exprs = prev_base["exprs"] if mismos else {}
+    prev_disp = prev_base["disp_cache"] if mismos else {}
+    disp_cache: dict[tuple[str, bool, bool], list[dict[str, Any]]] = {}
+
+    def disp(eid: str | None, top: bool = False, color: bool = True) -> list[dict[str, Any]] | None:
+        if eid is None:
+            return None
+        clave = (eid, top, color)
+        if clave in disp_cache:
+            return disp_cache[clave]
+        e = exprs[eid]
+        if mismos and clave in prev_disp and prev_exprs.get(eid) == e:
+            res = prev_disp[clave]
+        elif e["mode"] == "executable":
+            res = norm(e["meaning"], top, names, eid if color else None)
+        else:
+            res = [_seg(e["text"])]
+        disp_cache[clave] = res
+        return res
+
+    return disp, disp_cache
+
+
+def _construir_base_doc(
+    doc: dict[str, Any],
+    names: dict[str, str],
+    prev_base: dict[str, Any] | None,
+) -> dict[str, Any]:
+    exprs = {e["id"]: e for e in doc["expressions"]}
+    numericas = {v["id"] for v in doc["variables"] if v["type"]["kind"] in ("int", "decimal")}
+    texts = {eid: e["text"] for eid, e in exprs.items()}
+    where = {t["conditionRef"]: f"transición {names[t['id']]}" for t in doc["transitions"]}
+    disp, disp_cache = _hacer_disp_doc(exprs, names, prev_base)
+    acts = _construir_acciones_doc(doc, exprs, names, disp, where)
+    hier = doc["hierarchy"]
+    marked = frozenset(sid for e in hier["enclosures"] for sid in e["activationRefs"])
+    kinds: dict[str, dict[str, Any]] = {
+        x["partialRef"]: {"kind": "expansion", "macro": x["ownerMacroRef"]} for x in hier["expansions"]
+    }
+    kinds.update({e["partialRef"]: {"kind": "enclosure", "ownerStep": e["ownerStepRef"]} for e in hier["enclosures"]})
+    trans_sem = {
+        t["id"]: {
+            "cond": disp(t["conditionRef"], top=True), "conditionRef": t["conditionRef"],
+            **_con_retardo(exprs.get(t["conditionRef"])), **_numericas(exprs.get(t["conditionRef"]), numericas),
+        }
+        for t in doc["transitions"]
+    }
+    partials = tuple(
+        {"id": p["id"], "label": p["label"], "owner": p.get("ownerRef"), **kinds.get(p["id"], {"kind": "partial"})}
+        for p in doc["partials"] if p["id"] != "g" and p["stepRefs"]
+    )
+    macros_base = tuple(
+        (x["id"], e["partialRef"], e["entryRef"], e["exitRef"], None if x["partialRef"] == "g" else x["partialRef"])
+        for x in hier["macros"] for e in hier["expansions"] if e["id"] == x["expansionRef"]
+    )
+    drafts = tuple({"id": d["id"], "from": d["fromRef"], "to": d["toRef"]} for d in doc.get("draftLinks", []))
+    inputs = tuple(sorted((v["id"] for v in doc["variables"] if v["role"] == "input"), key=lambda i: (names[i], i)))
+    numeric_inputs = {
+        v["id"]: v["type"]["kind"] for v in doc["variables"] if v["role"] == "input" and v["type"]["kind"] != "bool"
+    }
+    tr_ids = frozenset(t["id"] for t in doc["transitions"])
+    vivos = frozenset(s["id"] for s in doc["steps"]) | tr_ids | frozenset(x["id"] for x in hier["macros"])
+    return {
+        "names": names, "exprs": exprs, "disp_cache": disp_cache, "texts": texts, "where": where,
+        "acts": acts, "marked": marked, "trans_sem": trans_sem, "partials": partials,
+        "macros_base": macros_base, "drafts": drafts, "inputs": inputs, "numericInputs": numeric_inputs,
+        "tr_ids": tr_ids, "vivos": vivos,
+    }
+
+
+def _obtener_base_doc(doc: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    usar_cache = _CACHE_VISTA_ACTIVA and esta_sellado(doc)
+    if usar_cache:
+        en_cache = _CACHE_DOC_VISTA.get(id(doc))
+        if en_cache is not None and en_cache[0] is doc:
+            _CACHE_DOC_VISTA.move_to_end(id(doc))
+            return en_cache[1]
+    prev_base = next(reversed(_CACHE_DOC_VISTA.values()))[1] if (usar_cache and _CACHE_DOC_VISTA) else None
+    base = _construir_base_doc(doc, names, prev_base)
+    if usar_cache:
+        _CACHE_DOC_VISTA[id(doc)] = (doc, base)
+        if len(_CACHE_DOC_VISTA) > _MAX_CACHE_DOC_VISTA:
+            _CACHE_DOC_VISTA.popitem(last=False)
+    return base
+
+
 class Vista:
     """Un modelo con su sesión bajo unas lecturas dadas: lo que se dibuja en una ventana o en un panel."""
 
@@ -379,123 +608,85 @@ class Vista:
         self._arrancar()  # (como antes: el arranque ya se había hecho cuando alguien reemplazaba los diagnósticos)
         self._start_diags = diagnosticos
 
-    def _structure(self, key: str, title: str, help_text: str, doc: dict[str, Any], compilable: bool,
-                   layout: Layout | None) -> dict[str, Any]:
-        layout = {**auto_layout(doc), **(layout or {})}
-        exprs = {e["id"]: e for e in doc["expressions"]}
-        numericas = {v["id"] for v in doc["variables"] if v["type"]["kind"] in ("int", "decimal")}
-        self.texts = {eid: e["text"] for eid, e in exprs.items()}
-        names = self.names
-        self.where = {t["conditionRef"]: f"transición {names[t['id']]}" for t in doc["transitions"]}
-
-        def disp(eid: str | None, top: bool = False, color: bool = True) -> list[dict[str, Any]] | None:
-            if eid is None:
-                return None
-            e = exprs[eid]
-            return norm(e["meaning"], top, names, eid if color else None) if e["mode"] == "executable" else [_seg(e["text"])]
-        acts: dict[str, list[dict[str, Any]]] = {}
-        for a in doc["actions"]:
-            if a["mode"] == "continuous":
-                cond = exprs[a["conditionRef"]]
-                plain = cond["mode"] == "executable" and cond["meaning"] == {"operator": "lit", "literal": {"type": "bool", "value": True}}
-                acts.setdefault(a["stepRef"], []).append({"kind": "continuous", "id": a["id"], "target": a["targetRef"],
-                                                          "text": [_seg(names.get(a["targetRef"], a["targetRef"]))],
-                                                          "cond": self._cond_limitada(a, plain, disp),
-                                                          "condRef": a["conditionRef"], **_con_retardo(cond)})
-                self.where.setdefault(a["conditionRef"], f"acción {names.get(a['targetRef'], a['targetRef'])} "
-                                                         f"({names.get(a['stepRef'], a['stepRef'])})")
-            else:
-                trig = a["trigger"]
-                acts.setdefault(a["stepRef"], []).append({
-                    "kind": "stored", "id": a["id"], "target": a["targetRef"], "trigger": trig["kind"],
-                    "text": [_seg(f"{names.get(a['targetRef'], a['targetRef'])} := ")] + disp(a["valueRef"], color=False),
-                    "event": disp(trig.get("expressionRef")), "condRef": trig.get("expressionRef"),
-                    **_con_retardo(exprs.get(trig.get("expressionRef")))})
-                if trig.get("expressionRef"):
-                    self.where.setdefault(trig["expressionRef"], f"evento de {names.get(a['targetRef'], a['targetRef'])} "
-                                                                 f"({names.get(a['stepRef'], a['stepRef'])})")
-        orden = {aid: i for st in doc["steps"] for i, aid in enumerate(st["actionRefs"])}
-        for lista in acts.values():  # de izquierda a derecha, en el orden de la etapa
-            lista.sort(key=lambda a: orden.get(a["id"], 0))
-        # Jerarquía, con la notación de las figuras de la norma (tablas 8–11; imágenes P40-02, P42-02..05,
-        # P43-01, P43-02, P44-01, P45-01, P47-01..03): orden de forzado «G12{8,9,11}» en rectángulo doble, «*» de
-        # enlace de activación, recinto con su encapsulante y su nombre, expansión unida a su macroetapa
-        hier = doc["hierarchy"]
-        marked = {sid for e in hier["enclosures"] for sid in e["activationRefs"]}
-        labels = {p["id"]: p["label"] for p in doc["partials"]}
-        kinds: dict[str, dict[str, Any]] = {x["partialRef"]: {"kind": "expansion", "macro": x["ownerMacroRef"]}
-                                            for x in hier["expansions"]}
-        kinds.update({e["partialRef"]: {"kind": "enclosure", "ownerStep": e["ownerStepRef"]} for e in hier["enclosures"]})
-        for f in doc["forces"]:
-            sit = force_situation(f, names)
-            acts.setdefault(f["sourceStepRef"], []).append({"kind": "force", "id": f["id"], "target": f["targetPartialRef"],
-                                                           "text": [_seg(f"{labels[f['targetPartialRef']]}{sit}")]})
-        # Barras: solo las que tienen elementos existentes; las parejas que enlazan se dibujan por la barra, no directas
-        vivos = ({s["id"] for s in doc["steps"]} | {t["id"] for t in doc["transitions"]}
-                 | {x["id"] for x in hier["macros"]})  # una macroetapa se une a una barra como una etapa
+    def _construir_barras(
+        self, vivos: frozenset[str], tr_ids: frozenset[str]
+    ) -> tuple[list[dict[str, Any]], set[tuple[str, str, str]]]:
         barras, cubiertos = [], set()
         for n, b in enumerate(self.bars, 1):
             arriba = [i for i in b.get("arriba", []) if i in vivos]
             abajo = [i for i in b.get("abajo", []) if i in vivos]
-            barras.append({"id": b["id"], "kind": b["kind"], "x": float(Fraction(b["x"])), "y": float(Fraction(b["y"])),
-                           "ancho": float(Fraction(b["ancho"])), "arriba": arriba, "abajo": abajo,
-                           "label": f"{'Simultaneidad' if b['kind'] == 'Y' else 'Alternativa'} {n}"})
-            tr = {t["id"] for t in doc["transitions"]}
+            barras.append({
+                "id": b["id"], "kind": b["kind"], "x": _num(b["x"]), "y": _num(b["y"]),
+                "ancho": _num(b["ancho"]), "arriba": arriba, "abajo": abajo,
+                "label": f"{'Simultaneidad' if b['kind'] == 'Y' else 'Alternativa'} {n}",
+            })
             for a_ in arriba:
                 for z in abajo:
-                    if a_ in tr and z not in tr:
+                    if a_ in tr_ids and z not in tr_ids:
                         cubiertos.add((a_, z, "post"))
-                    elif z in tr and a_ not in tr:
+                    elif z in tr_ids and a_ not in tr_ids:
                         cubiertos.add((z, a_, "pre"))
-        return {
-            "key": key, "title": title, "help": help_text, "compilable": compilable, "names": names, "bars": barras,
-            "steps": [{"id": s["id"], "label": s["label"], "initial": s["initial"],
-                       "x": layout[s["id"]][0], "y": layout[s["id"]][1],
-                       "partial": None if s["partialRef"] == "g" else s["partialRef"], "kind": s["kind"],
-                       "activation": s["id"] in marked, "actions": acts.get(s["id"], []),
-                       "actionLayout": self.action_layouts.get(s["id"], "fila"),
-                       **({"comment": self.comments[s["id"]]} if s["id"] in self.comments else {})} for s in doc["steps"]],
-            "macros": [{"id": x["id"], "x": layout[x["id"]][0], "y": layout[x["id"]][1], "expansion": e["partialRef"],
-                        "entry": e["entryRef"], "exit": e["exitRef"],
-                        "partial": None if x["partialRef"] == "g" else x["partialRef"]}
-                       for x in hier["macros"] for e in hier["expansions"] if e["id"] == x["expansionRef"]],
-            "partials": [{"id": p["id"], "label": p["label"], "owner": p.get("ownerRef"),
-                          **kinds.get(p["id"], {"kind": "partial"})}
-                         for p in doc["partials"] if p["id"] != "g" and p["stepRefs"]],
-            "transitions": [{"id": t["id"], "label": names[t["id"]], "showLabel": t["id"] not in self.hidden,
-                             "preDib": [s for s in t["preRefs"] if (t["id"], s, "pre") not in cubiertos],
-                             "postDib": [s for s in t["postRefs"] if (t["id"], s, "post") not in cubiertos],
-                             "simulPre": len([s for s in t["preRefs"] if (t["id"], s, "pre") not in cubiertos]) > 1,
-                             "simulPost": len([s for s in t["postRefs"] if (t["id"], s, "post") not in cubiertos]) > 1,
-                             "pre": t["preRefs"], "post": t["postRefs"],
-                             "partial": t["partialRef"], "cond": disp(t["conditionRef"], top=True),
-                             "conditionRef": t["conditionRef"], **_con_retardo(exprs.get(t["conditionRef"])),
-                             **_numericas(exprs.get(t["conditionRef"]), numericas),
-                             "x": layout[t["id"]][0], "y": layout[t["id"]][1],
-                             **({"orient": self.orientations[t["id"]]} if t["id"] in self.orientations else {}),
-                             **({"comment": self.comments[t["id"]]} if t["id"] in self.comments else {})}
-                            for t in doc["transitions"]],
-            "drafts": [{"id": d["id"], "from": d["fromRef"], "to": d["toRef"]} for d in doc.get("draftLinks", [])],
-            "inputs": sorted((v["id"] for v in doc["variables"] if v["role"] == "input"), key=lambda i: (names[i], i)),
-            "numericInputs": {v["id"]: v["type"]["kind"] for v in doc["variables"]
-                              if v["role"] == "input" and v["type"]["kind"] != "bool"},
-        }
+        return barras, cubiertos
 
-    def _cond_limitada(self, a: dict[str, Any], plain: bool, disp: Callable[..., Any]) -> Any:
-        """Condición que se dibuja en una acción continua. Una limitada en el tiempo se dibuja como en la norma: su límite
-        es una condición más, NOT d/X (X, la etapa de la acción); con condición c, «c · NOT d/X». Solo dibujo: el modelo
-        guarda `limitUs` y el motor no cambia."""
-        base = None if plain else disp(a["conditionRef"])
-        if "limitUs" not in a:
-            return base
-        lit = lambda v: {"operator": "lit", "literal": {"type": "duration", "value": str(v)}}  # noqa: E731
-        m = {"operator": "not", "operands": [{"operator": "delay", "operands": [
-            lit(int(a["limitUs"])), {"operator": "active", "reference": a["stepRef"]}, lit(0)]}]}
-        c = next((e for e in self.doc["expressions"] if e["id"] == a["conditionRef"]), None)
-        limite = norm(m, False, self.names, f"@limit:{a['id']}")
-        if base is not None and c is not None and c["mode"] == "executable" and c["meaning"]["operator"] == "or":
-            base = _paren(base)
-        return limite if base is None else base + [_seg(" · ")] + limite
+    def _structure(self, key: str, title: str, help_text: str, doc: dict[str, Any], compilable: bool,
+                   layout: Layout | None) -> dict[str, Any]:
+        lay = layout or {}
+        faltan = any(
+            x["id"] not in lay
+            for x in (*doc["steps"], *doc["hierarchy"]["macros"], *doc["transitions"])
+        )
+        layout = {**auto_layout(doc), **lay} if faltan else lay
+        base = _obtener_base_doc(doc, self.names)
+        self.texts = dict(base["texts"])
+        self.where = dict(base["where"])
+        barras, cubiertos = self._construir_barras(base["vivos"], base["tr_ids"])
+        acts, marked, trans_sem = base["acts"], base["marked"], base["trans_sem"]
+        steps = [
+            {
+                "id": s["id"], "label": s["label"], "initial": s["initial"],
+                "x": layout[s["id"]][0], "y": layout[s["id"]][1],
+                "partial": None if s["partialRef"] == "g" else s["partialRef"],
+                "kind": s["kind"], "activation": s["id"] in marked,
+                "actions": [_copiar_accion(a) for a in acts.get(s["id"], ())],
+                "actionLayout": self.action_layouts.get(s["id"], "fila"),
+                **({"comment": self.comments[s["id"]]} if s["id"] in self.comments else {}),
+            }
+            for s in doc["steps"]
+        ]
+        transitions = []
+        for t in doc["transitions"]:
+            tid = t["id"]
+            pre_dib = (
+                [s for s in t["preRefs"] if (tid, s, "pre") not in cubiertos]
+                if cubiertos else list(t["preRefs"])
+            )
+            post_dib = (
+                [s for s in t["postRefs"] if (tid, s, "post") not in cubiertos]
+                if cubiertos else list(t["postRefs"])
+            )
+            transitions.append({
+                "id": tid, "label": self.names[tid], "showLabel": tid not in self.hidden,
+                "preDib": pre_dib, "postDib": post_dib,
+                "simulPre": len(pre_dib) > 1, "simulPost": len(post_dib) > 1,
+                "pre": list(t["preRefs"]), "post": list(t["postRefs"]), "partial": t["partialRef"],
+                **_copiar_trans_sem(trans_sem[tid]), "x": layout[tid][0], "y": layout[tid][1],
+                **({"orient": self.orientations[tid]} if tid in self.orientations else {}),
+                **({"comment": self.comments[tid]} if tid in self.comments else {}),
+            })
+        macros = [
+            {
+                "id": mid, "x": layout[mid][0], "y": layout[mid][1],
+                "expansion": exp, "entry": ent, "exit": sal, "partial": par,
+            }
+            for mid, exp, ent, sal, par in base["macros_base"]
+        ]
+        return {
+            "key": key, "title": title, "help": help_text, "compilable": compilable, "names": self.names,
+            "bars": barras, "steps": steps, "macros": macros,
+            "partials": [dict(p) for p in base["partials"]],
+            "transitions": transitions, "drafts": [dict(d) for d in base["drafts"]],
+            "inputs": list(base["inputs"]), "numericInputs": dict(base["numericInputs"]),
+        }
 
     def _verdades(self, eventos: dict[str, bool] | None = None) -> dict[str, bool]:
         """Lectura pura de los nodos con el mismo entorno efectivo que Session.observe()."""
@@ -800,7 +991,7 @@ def layout_from_presentation(pres: dict[str, Any], view: str | None = None) -> L
     for lay in pres.get("elementLayouts", []):
         if view is None or lay.get("viewRef") == view:
             try:
-                out[lay["elementRef"]] = (float(Fraction(lay["x"])), float(Fraction(lay["y"])))
+                out[lay["elementRef"]] = (_num(lay["x"]), _num(lay["y"]))
             except (KeyError, TypeError, ValueError, ZeroDivisionError):
                 continue  # posición ilegible: el elemento se coloca solo
     return out

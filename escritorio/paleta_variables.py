@@ -131,6 +131,8 @@ class PaletaVariables(PaletaBloques):
                 boton.hide()
 
     def _calcular(self, ancho):
+        if ancho == self._ancho:
+            return
         super()._calcular(ancho)
         if self.clave != "variables":
             self._titulos = []

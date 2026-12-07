@@ -123,7 +123,10 @@ def barajar(M, azar, fuerza):
 class LazosIguales(unittest.TestCase):
     def comparar(self, M, etiqueta):
         nuevos = routing.enlaces(copy.deepcopy(M))
-        with mock.patch.object(routing, "_separar_lazos", _separar_lazos_exhaustivo):
+        with (
+            mock.patch.object(routing, "_CACHE_ACTIVA", False),
+            mock.patch.object(routing, "_separar_lazos", _separar_lazos_exhaustivo),
+        ):
             antiguos = routing.enlaces(copy.deepcopy(M))
         self.assertEqual(nuevos, antiguos, etiqueta)
         return sum(1 for e in nuevos if len(e["pts"]) == 6)

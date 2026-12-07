@@ -5,10 +5,10 @@ from heapq import heappop, heappush
 from math import ceil
 from typing import Any, NamedTuple
 
-from .acciones import colocadas, extra, geometria_acciones, situacion
+from .acciones import acciones_etapa, colocadas, extra, geometria_acciones, grupos_sueltos, situacion
 from .base import ACT_MIN, EVOLUCION_HORIZONTAL, H, REJILLA, SX, TB, VACIO_H, VACIO_W
 from .base import Rect, ajustar, barra, caja_barra, caja_etapa, cruza, orientaciones, posiciones, rect_marco
-from .textos import rects_comentarios, textos_transiciones
+from .textos import rects_comentarios, rects_textos_t, textos_transiciones
 
 MARGEN_SOLAPE = 8
 BARRA_ALTO_MIN = 4
@@ -133,6 +133,98 @@ def solapa(elementos, huella: list[Rect], propios: set[str]) -> list[Rect]:
     return [h for h, ampliada in ampliadas if any(ampliada.intersects(r) for r in otros)]
 
 
+def _limites_zona(rects: list[Rect]) -> tuple[float, float, float, float]:
+    l0 = min(r.left() for r in rects)
+    t0 = min(r.top() for r in rects)
+    r0 = max(r.right() for r in rects)
+    b0 = max(r.bottom() for r in rects)
+    return l0, t0, r0, b0
+
+
+def _obstaculos_acciones_en_zona(
+    M: dict[str, Any],
+    clave: str,
+    pos: dict[str, tuple[float, float]],
+    medir,
+    zona: tuple[float, float, float, float],
+    obstaculos: list[tuple[Rect, float, float]],
+) -> None:
+    hx0, hy0, hx1, hy1 = zona
+    borr_con_etapa = {d["etapa"] for d in M.get("draftActions", []) if d.get("etapa")}
+    orden_acc = M.get("actionOrder") or {}
+    for s in M["steps"]:
+        sid = s["id"]
+        if sid == clave:
+            continue
+        px, py = pos[sid]
+        if px + H >= hx1 or py - H >= hy1:
+            continue
+        acciones = s["actions"] if (sid not in borr_con_etapa and sid not in orden_acc) else acciones_etapa(M, s)
+        if not acciones or py + H + (len(acciones) - 1) * 132 <= hy0:
+            continue
+        for _a, ax, cy, w in geometria_acciones(px, py, acciones, s.get("actionLayout", "fila"), medir=medir)[0]:
+            if ax < hx1 and ax + w > hx0 and cy - H < hy1 and cy + H > hy0:
+                obstaculos.append((Rect(ax, cy - H, w, 2 * H), px, px - H))
+    for g, miembros in grupos_sueltos(M).items():
+        if g == clave:
+            continue
+        disp = (M.get("actionLayouts") or {}).get(g, "fila")
+        cajas_g = geometria_acciones(miembros[0]["x"] + SX, miembros[0]["y"], miembros, disp, True, medir=medir)[0]
+        if not cajas_g:
+            continue
+        izq_g = min(ax for _a, ax, _cy, _w in cajas_g)
+        for _a, ax, cy, w in cajas_g:
+            if ax < hx1 and ax + w > hx0 and cy - H < hy1 and cy + H > hy0:
+                obstaculos.append((Rect(ax, cy - H, w, 2 * H), izq_g, izq_g))
+
+
+def _obstaculos_en_zona(
+    M: dict[str, Any],
+    clave: str,
+    medir,
+    medir_comentario,
+    alto_barra: float,
+    zona: tuple[float, float, float, float],
+) -> list[tuple[Rect, float, float]]:
+    hx0, hy0, hx1, hy1 = zona
+    trans = orientaciones(M)
+    pos = posiciones(M)
+    obstaculos: list[tuple[Rect, float, float]] = []
+    for i, (px, py) in pos.items():
+        if i == clave:
+            continue
+        if py + H <= hy0 or py - H >= hy1 or px + H <= hx0 or px - H >= hx1:
+            continue
+        r = caja_barra(trans[i], px, py) if i in trans else caja_etapa(px, py)
+        if cruza(r.limites(), zona):
+            obstaculos.append((r, px, r.left()))
+    for b in M.get("bars", []):
+        bx, by, bw, bh = barra(b)
+        r = caja_obstaculo_barra(bx, by, bw, bh, alto_barra)
+        if cruza(r.limites(), zona):
+            obstaculos.append((r, bx, bx))
+    _obstaculos_acciones_en_zona(M, clave, pos, medir, zona, obstaculos)
+    for t in M["transitions"]:
+        tid = t["id"]
+        tx, ty = pos[tid]
+        if ty - 50 >= hy1 or ty + 50 <= hy0:
+            continue
+        for r in rects_textos_t(t, tx, ty, medir):
+            if r is not None and cruza(r.limites(), zona):
+                obstaculos.append((r, tx, tx - TB))
+    hay_com = any(s.get("comment") for s in M["steps"]) or any(t.get("comment") for t in M["transitions"])
+    if hay_com:
+        from .marcos import _comentarios_vigentes
+
+        rects_com = _comentarios_vigentes(M, medir, medir_comentario)
+        if rects_com is None:
+            rects_com = rects_comentarios(M, medir, medir_comentario)
+        for i, r in rects_com:
+            if i != clave and cruza(r.limites(), zona):
+                obstaculos.append((r, pos[i][0], pos[i][0] - (TB if i in trans else H)))
+    return obstaculos
+
+
 def choques(M, clave: str, disposicion: str, previas, medir,
             medir_comentario, alto_barra=BARRA_ALTO_MIN) -> list[tuple[Rect, float, float, float]]:
     """Con qué choca la colocación `disposicion` de las acciones de la etapa (o del grupo suelto) `clave`: las etapas,
@@ -156,10 +248,18 @@ def choques(M, clave: str, disposicion: str, previas, medir,
     x, y, acciones, suelto = sit
     cajas, trazos = geometria_acciones(x, y, acciones, disposicion, suelto, medir=medir)
     huella, lineas = huella_acciones(cajas, trazos, previas)
-    obstaculos = obstaculos_acciones(M, clave, medir, medir_comentario, alto_barra)
+    todos = huella + lineas
+    if not todos:
+        return []
+    zona = _limites_zona(todos)
+    obstaculos = _obstaculos_en_zona(M, clave, medir, medir_comentario, alto_barra, zona)
+    lims = [(r.limites(), r.right()) for r in todos if r.w and r.h]
     out = []
     for r, ancla, izq in obstaculos:
-        toca = [h.right() for h in huella if h.intersects(r)] + [ln.right() for ln in lineas if ln.intersects(r)]
+        if not r.w or not r.h:
+            continue
+        rl = r.limites()
+        toca = [der for hl, der in lims if cruza(hl, rl)]
         if toca:
             out.append((r, ancla, izq, max(toca)))
     return out

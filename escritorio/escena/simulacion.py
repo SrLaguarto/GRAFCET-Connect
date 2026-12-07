@@ -26,13 +26,15 @@ class PinturaSimulacion:
         anterior = self._grupos.get(g.actual)
         if anterior is None or anterior[0] != firma:
             return False
-        g.objetos[g.actual].extend(anterior[1])
-        g.secuencia.extend(anterior[2])
+        g.emitir_tupla(g.actual, anterior[1])
         return True
 
     def guardar(self, g: Grabadora, firma: object) -> None:
-        descriptores = tuple(g.objetos[g.actual])
-        self._grupos[g.actual] = (firma, descriptores, tuple((g.actual, d) for d in descriptores))
+        clave = g.actual
+        descriptores = g.tuplas[clave] if clave in g.tuplas else tuple(g.objetos.get(clave, ()))
+        if descriptores:
+            g.tuplas[clave] = descriptores
+        self._grupos[clave] = (firma, descriptores, ())
 
 
 def referencias(*textos: list[dict[str, Any]] | None) -> frozenset[str]:

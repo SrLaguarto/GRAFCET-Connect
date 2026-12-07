@@ -121,17 +121,41 @@ class EscenaIncremental(QGraphicsScene):
             return
         # (no se usa `parentItem()`: en PySide6 deja al ítem como propiedad de Python y, al morir su envoltorio, lo borra de la escena)
         ids = {id(i) for i in mover}
-        orden = [
-            i for clave in mv.orden for d, items in self.nodos[clave] for i in items
-            if d[0] != "nota" or i.topLevelItem() is i
-        ]
+        zs_mover = {i.zValue() for i in mover}
+        restantes = len(ids)
         siguiente: dict[float, Any] = {}   # el siguiente ítem del dibujo, de cada z
-        for item in reversed(orden):
-            z = item.zValue()
-            if id(item) in ids:
-                if id(item) not in recien:
-                    self.removeItem(item)
-                    self.addItem(item)
-                if z in siguiente:
-                    item.stackBefore(siguiente[z])
-            siguiente[z] = item
+        for clave in reversed(mv.orden):
+            for d, items in reversed(self.nodos[clave]):
+                tipo = d[0]
+                if tipo == "nota":
+                    for item in reversed(items):
+                        if item.topLevelItem() is not item:
+                            continue
+                        z = item.zValue()
+                        if z not in zs_mover:
+                            continue
+                        iid = id(item)
+                        if iid in ids:
+                            if iid not in recien:
+                                self.removeItem(item)
+                                self.addItem(item)
+                            if z in siguiente:
+                                item.stackBefore(siguiente[z])
+                            restantes -= 1
+                        siguiente[z] = item
+                else:
+                    z = d[-3] if tipo == "comentario" else d[-4]
+                    if z not in zs_mover:
+                        continue
+                    for item in reversed(items):
+                        iid = id(item)
+                        if iid in ids:
+                            if iid not in recien:
+                                self.removeItem(item)
+                                self.addItem(item)
+                            if z in siguiente:
+                                item.stackBefore(siguiente[z])
+                            restantes -= 1
+                        siguiente[z] = item
+            if restantes <= 0:
+                break

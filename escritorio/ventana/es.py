@@ -250,14 +250,25 @@ class ConexionES:
         if not mostrando and not mismo:
             return
         if mismo:
-            cambio=p.firma(doc)!=p.firma_modelo
+            if (
+                not mostrando
+                and self._es_vars_sinc is not None
+                and self._es_vars_sinc[0] is doc["variables"]
+                and self._es_vars_sinc[1] == self._proyecto
+                and self._es_vars_sinc[2] == p.firma_modelo
+                and p.firma_modelo is not None
+            ):
+                return
+            cambio = p.firma(doc) != p.firma_modelo
             p.actualizar(doc)
+            self._es_vars_sinc = (doc["variables"], self._proyecto, p.firma_modelo)
             if cambio:
                 with self.candado:
                     if self.modbus.activo and self.modbus.estado != "cerrando":
                         self.modbus.reasignar(p.config, doc)
         else:
             self._cargar_config_modbus(doc)
+            self._es_vars_sinc = (doc["variables"], self._proyecto, p.firma_modelo)
         self._autoasignar_nuevas_es()
 
     def mostrar_es(self):

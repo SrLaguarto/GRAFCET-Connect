@@ -313,6 +313,75 @@ def _necesita_distribucion(M: dict[str, Any]) -> bool:
     return any(s.get("comment") for s in M["steps"]) or len(M.get("partials") or ()) >= 2
 
 
+_CACHE_DISTRIBUIR: OrderedDict[tuple[Any, ...], tuple[Any, ...]] = OrderedDict()
+_MAX_CACHE_DISTRIBUIR = 16
+
+
+def _congelar_com(valor: Any) -> Any:
+    if isinstance(valor, dict):
+        return tuple(sorted((k, _congelar_com(v)) for k, v in valor.items()))
+    if isinstance(valor, list):
+        return tuple(_congelar_com(v) for v in valor)
+    return valor
+
+
+def _firma_distribuir(
+    M: dict[str, Any],
+    medir: MedirTexto,
+    medir_comentario: MedirComentario,
+    ignorar_marcos: set[str] | frozenset[str],
+) -> tuple[Any, ...]:
+    pasos = tuple(
+        (s["id"], s["x"], s["y"], s.get("partial"), s.get("comment"), s.get("actionLayout", "fila"),
+         tuple(marcos._firma_accion_marco(a) for a in s.get("actions", ())))
+        for s in M.get("steps", ())
+    )
+    trans = tuple(
+        (t["id"], t["x"], t["y"], t.get("partial"), t.get("label", t["id"]), t.get("showLabel", True),
+         orientacion(t), t.get("comment"), tuple(t.get("preDib", t.get("pre", ()))),
+         tuple(t.get("postDib", t.get("post", ()))), bool(t.get("simulPre")), bool(t.get("simulPost")),
+         marcos._firma_segs_marco(t.get("cond")))
+        for t in M.get("transitions", ())
+    )
+    macros = tuple((m["id"], m["x"], m["y"], m.get("partial")) for m in M.get("macros", ()))
+    barras = tuple(
+        (b["id"], b["x"], b["y"], b["ancho"], b["kind"], tuple(b.get("arriba", ())), tuple(b.get("abajo", ())))
+        for b in M.get("bars", ())
+    )
+    notas = tuple(
+        (n["id"], n["x"], n["y"], n["width"], n["height"], n.get("partialRef"))
+        for n in M.get("annotations", ())
+    )
+    parciales = tuple(
+        (p["id"], p.get("kind"), p.get("owner"), p.get("vacio"), p.get("x"), p.get("y"))
+        for p in M.get("partials") or ()
+    )
+    return (
+        medir, medir_comentario, frozenset(ignorar_marcos),
+        pasos, trans, macros, barras, notas, parciales,
+        _congelar_com(M.get("draftActions")) if M.get("draftActions") else (),
+        _congelar_com(M.get("linkStyles")) if M.get("linkStyles") else (),
+        _congelar_com(M.get("actionOrder")) if M.get("actionOrder") else (),
+        _congelar_com(M.get("actionLayouts")) if M.get("actionLayouts") else (),
+    )
+
+
+def _aplicar_plan_distribuir(
+    M: dict[str, Any],
+    plan: tuple[Any, ...],
+    medir: MedirTexto,
+    medir_comentario: MedirComentario,
+) -> dict[str, Any]:
+    dxs, reservas, dx_parcial, dx_elems, rects_com, rects_fin = plan
+    vista = _aplicar(M, dxs, reservas, recalcular_enlaces=not dx_parcial)
+    if not dx_parcial:
+        _fijar_rects_comentarios(vista, rects_com, medir, medir_comentario)
+        return vista
+    nueva = _aplicar_marcos(vista, dx_parcial, dx_elems)
+    _fijar_rects_comentarios(nueva, rects_fin, medir, medir_comentario)
+    return nueva
+
+
 def distribuir(
     M: dict[str, Any], medir: MedirTexto, medir_comentario: MedirComentario,
     extras: dict[str, list[Rect]] | None = None, derechas: dict[str, float] | None = None,
@@ -321,12 +390,26 @@ def distribuir(
     """Aplica los desplazamientos por comentarios y separación de recuadros sin escribir en la presentación."""
     if not _necesita_distribucion(M):
         return M
-    if any(s.get("comment") for s in M["steps"]):
+    hay_com_etapa = any(s.get("comment") for s in M["steps"])
+    usar_cache = not extras and not derechas and hay_com_etapa and _MAX_CACHE_DISTRIBUIR > 0
+    firma: tuple[Any, ...] | None = None
+    if usar_cache:
+        firma = _firma_distribuir(M, medir, medir_comentario, ignorar_marcos)
+        plan = _CACHE_DISTRIBUIR.get(firma)
+        if plan is not None:
+            _CACHE_DISTRIBUIR.move_to_end(firma)
+            return _aplicar_plan_distribuir(M, plan, medir, medir_comentario)
+    if hay_com_etapa:
         disposicion = _Disposicion(M, medir, medir_comentario)
         dxs, reservas = _desplazamientos(disposicion, disposicion.moviles(extras or {}, derechas or {}))
     else:
         dxs, reservas = {}, {}
-    return _aplicar_con_marcos(M, dxs, reservas, medir, medir_comentario, ignorar_marcos)
+    vista, plan_out = _aplicar_con_marcos_y_plan(M, dxs, reservas, medir, medir_comentario, ignorar_marcos)
+    if usar_cache and firma is not None:
+        _CACHE_DISTRIBUIR[firma] = plan_out
+        if len(_CACHE_DISTRIBUIR) > _MAX_CACHE_DISTRIBUIR:
+            _CACHE_DISTRIBUIR.popitem(last=False)
+    return vista
 
 
 def _mover_barra(b: dict[str, Any], dxs: dict[str, float], nodos: dict[str, float]) -> dict[str, Any]:
@@ -343,8 +426,15 @@ def _mover_barra(b: dict[str, Any], dxs: dict[str, float], nodos: dict[str, floa
     return _mover(b, dx_b)
 
 
-def _aplicar(M: dict[str, Any], dxs: dict[str, float], reservas: dict[str, Rect]) -> dict[str, Any]:
-    vista = {**M, "_reservas_comentarios": reservas}
+def _aplicar(
+    M: dict[str, Any],
+    dxs: dict[str, float],
+    reservas: dict[str, Rect],
+    *,
+    recalcular_enlaces: bool = True,
+) -> dict[str, Any]:
+    vista = {**M, "_reservas_comentarios": dict(reservas)}
+    recalc_pendiente = bool(vista.pop("_recalcular_links", False))
     if dxs:
         nodos = _centros(M)
         for clave in _ELEMENTOS:
@@ -356,7 +446,17 @@ def _aplicar(M: dict[str, Any], dxs: dict[str, float], reservas: dict[str, Rect]
         if M.get("draftActions"):
             sueltas = {a["id"]: dxs.get(g, 0) for g, miembros in grupos_sueltos(M).items() for a in miembros}
             vista["draftActions"] = [_mover(a, sueltas.get(a["id"], 0)) for a in M["draftActions"]]
+        if recalcular_enlaces:
+            enlaces.recalcular(vista)
+        else:
+            vista["_recalcular_links"] = True
+    elif not recalcular_enlaces:
+        if recalc_pendiente:
+            vista["_recalcular_links"] = True
+    elif recalc_pendiente:
         enlaces.recalcular(vista)
+    elif not reservas and enlaces._vigentes(M):
+        pass
     elif "links" in vista:
         enlaces.fijar(vista)
     else:
@@ -370,6 +470,7 @@ def _desplazamientos_raiz_en_franja(
     dx_parcial: dict[str, float],
     medir: MedirTexto,
     medir_comentario: MedirComentario,
+    rects_com: list[tuple[str, Rect]] | None = None,
 ) -> dict[str, float]:
     """Desplaza elementos del parcial raíz a la derecha de un recuadro movido si quedarían pisados en su franja."""
     pertenencia = marcos.parciales_dibujo(vista)
@@ -377,7 +478,8 @@ def _desplazamientos_raiz_en_franja(
     for ident, r in textos._obstaculos_etiquetas_comentarios(vista, medir):
         if pertenencia.get(ident, "g") == "g":
             cajas_elem[ident].append(r)
-    for ident, r in textos.rects_comentarios(vista, medir, medir_comentario):
+    fuente_com = textos.rects_comentarios(vista, medir, medir_comentario) if rects_com is None else rects_com
+    for ident, r in fuente_com:
         if pertenencia.get(ident, "g") == "g":
             cajas_elem[ident].append(r)
     if not cajas_elem:
@@ -433,7 +535,8 @@ def _aplicar_marcos(
             sid: _corrida(r, dx_elems[sid]) if sid in dx_elems else r
             for sid, r in reservas.items()
         }
-    if "links" in vista:
+    recalc = nueva.pop("_recalcular_links", False)
+    if "links" in vista or recalc:
         enlaces.recalcular(nueva)
     else:
         enlaces.resolver(nueva)
@@ -442,12 +545,54 @@ def _aplicar_marcos(
 
 def _fijar_rects_comentarios(
     vista: dict[str, Any],
-    rects: list[tuple[str, Rect]],
+    rects: list[tuple[str, Rect]] | tuple[tuple[str, Rect], ...],
     medir: MedirTexto,
     medir_comentario: MedirComentario,
 ) -> None:
-    vista["_rects_comentarios"] = rects
-    vista["_rects_comentarios_de"] = (medir, medir_comentario, vista.get("annotations"), vista.get("draftActions"))
+    vista["_rects_comentarios"] = list(rects)
+    vista["_rects_comentarios_de"] = marcos.firma_comentarios_modelo(vista, medir, medir_comentario)
+
+
+def _aplicar_con_marcos_y_plan(
+    M: dict[str, Any],
+    dxs: dict[str, float],
+    reservas: dict[str, Rect],
+    medir: MedirTexto,
+    medir_comentario: MedirComentario,
+    ignorar_marcos: set[str] | frozenset[str] = frozenset(),
+) -> tuple[dict[str, Any], tuple[Any, ...]]:
+    vista = _aplicar(M, dxs, reservas)
+    hay_trans = any(t.get("comment") for t in vista["transitions"])
+    hay_etapas = any(s.get("comment") for s in vista["steps"])
+    rects_com = textos.rects_comentarios(vista, medir, medir_comentario) if (hay_trans or hay_etapas) else []
+    _fijar_rects_comentarios(vista, rects_com, medir, medir_comentario)
+    if len(vista.get("partials") or ()) < 2:
+        rects_t = tuple(rects_com)
+        return vista, (dict(dxs), dict(reservas), {}, {}, rects_t, rects_t)
+    cajas = marcos.cajas_parciales(
+        vista, medir=medir, medir_comentario=medir_comentario, comentarios=vista["_rects_comentarios"],
+    )
+    dx_parcial = marcos.desplazamientos_marcos(vista, cajas, ignorar=ignorar_marcos)
+    if not dx_parcial:
+        rects_t = tuple(rects_com)
+        return vista, (dict(dxs), dict(reservas), {}, {}, rects_t, rects_t)
+    pertenencia = marcos.parciales_dibujo(vista)
+    dx_elems: dict[str, float] = {}
+    for ident, pid in pertenencia.items():
+        if pid in dx_parcial:
+            dx_elems[ident] = dx_parcial[pid]
+    for n in vista.get("annotations", []):
+        pid = n.get("partialRef")
+        if pid in dx_parcial:
+            dx_elems[n["id"]] = dx_parcial[pid]
+    dx_elems.update(_desplazamientos_raiz_en_franja(vista, cajas, dx_parcial, medir, medir_comentario, rects_com))
+    nueva = _aplicar_marcos(vista, dx_parcial, dx_elems)
+    if hay_trans:
+        rects_fin = textos.rects_comentarios(nueva, medir, medir_comentario)
+    else:
+        rects_fin = [(i, _corrida(r, dx_elems[i]) if i in dx_elems else r) for i, r in rects_com]
+    _fijar_rects_comentarios(nueva, rects_fin, medir, medir_comentario)
+    return nueva, (dict(dxs), dict(reservas), dict(dx_parcial), dict(dx_elems), tuple(rects_com), tuple(rects_fin))
 
 
 def _aplicar_con_marcos(
@@ -458,34 +603,7 @@ def _aplicar_con_marcos(
     medir_comentario: MedirComentario,
     ignorar_marcos: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    vista = _aplicar(M, dxs, reservas)
-    hay_trans = any(t.get("comment") for t in vista["transitions"])
-    hay_etapas = any(s.get("comment") for s in vista["steps"])
-    rects_com = textos.rects_comentarios(vista, medir, medir_comentario) if (hay_trans or hay_etapas) else []
-    _fijar_rects_comentarios(vista, rects_com, medir, medir_comentario)
-    if len(vista.get("partials") or ()) < 2:
-        return vista
-    cajas = marcos.cajas_parciales(vista, medir=medir, medir_comentario=medir_comentario, comentarios=rects_com)
-    dx_parcial = marcos.desplazamientos_marcos(vista, cajas, ignorar=ignorar_marcos)
-    if not dx_parcial:
-        return vista
-    pertenencia = marcos.parciales_dibujo(vista)
-    dx_elems: dict[str, float] = {}
-    for ident, pid in pertenencia.items():
-        if pid in dx_parcial:
-            dx_elems[ident] = dx_parcial[pid]
-    for n in vista.get("annotations", []):
-        pid = n.get("partialRef")
-        if pid in dx_parcial:
-            dx_elems[n["id"]] = dx_parcial[pid]
-    dx_elems.update(_desplazamientos_raiz_en_franja(vista, cajas, dx_parcial, medir, medir_comentario))
-    nueva = _aplicar_marcos(vista, dx_parcial, dx_elems)
-    if hay_trans:
-        rects_fin = textos.rects_comentarios(nueva, medir, medir_comentario)
-    else:
-        rects_fin = [(i, _corrida(r, dx_elems[i]) if i in dx_elems else r) for i, r in rects_com]
-    _fijar_rects_comentarios(nueva, rects_fin, medir, medir_comentario)
-    return nueva
+    return _aplicar_con_marcos_y_plan(M, dxs, reservas, medir, medir_comentario, ignorar_marcos)[0]
 
 
 def _mover(n: dict[str, Any], dx: float) -> dict[str, Any]:

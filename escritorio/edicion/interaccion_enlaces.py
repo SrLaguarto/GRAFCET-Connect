@@ -16,13 +16,15 @@ from .utilidades import etiqueta_etapa_nueva
 
 class _Enlaces:
     def estilos_enlaces(self) -> dict[str, Any]:
+        a = self.arrastre
+        if not a or a.get("tipo") not in ("flecha", "tramo", "grupo"):
+            return dict(self.ed.link_styles())
         styles = copy.deepcopy(self.ed.link_styles())
-        if self.arrastre and self.arrastre.get("tipo") in ("flecha", "tramo"):
-            styles[self.arrastre["id"]] = self.arrastre["style"]
-        elif self.arrastre and self.arrastre.get("tipo") == "grupo":
+        if a.get("tipo") in ("flecha", "tramo"):
+            styles[a["id"]] = a["style"]
+        elif a.get("tipo") == "grupo":
             # los enlaces con sus dos extremos en lo que se mueve llevan su recorrido manual (alturas y carril absolutos) con
             # ellos, como se guardará al soltar; los de un extremo solo se recalculan con la posición nueva
-            a = self.arrastre
             styles.update(self._rutas_con_grupo(set(a["ids"]), a["x"] - a["x0"], a["y"] - a["y0"]))
         return styles
 
@@ -76,7 +78,7 @@ class _Enlaces:
 
     def _unir_cercanos(self, ids: set[str], *, vista_actual: bool = False) -> bool:
         """Une el par de puntos libres compatibles más cercano, dentro del mismo paso de deshacer."""
-        if not vista_actual:
+        if not vista_actual and not self._vista_al_dia():
             self.reconstruir()
         radio = min(RADIO_UNION / self._zoom(), RADIO_UNION_MAX)
         pos = posiciones(self.M)
@@ -85,7 +87,22 @@ class _Enlaces:
         propios = [a for i in ids if i in presentes for a in anclas(self.M, i, pos) if self._ancla_libre(a)]
         if not propios:
             return False
-        ajenos = [a for i in (*pos, *(d["id"] for d in borradores)) if i not in ids for a in anclas(self.M, i, pos)]
+        margen = radio + 80.0
+        xmin = min(p["pos"].x() for p in propios) - margen
+        xmax = max(p["pos"].x() for p in propios) + margen
+        ymin = min(p["pos"].y() for p in propios) - margen
+        ymax = max(p["pos"].y() for p in propios) + margen
+        cercanos = [
+            i for i, (cx, cy) in pos.items()
+            if i not in ids and xmin <= cx <= xmax and ymin <= cy <= ymax
+        ]
+        for d in borradores:
+            did = d["id"]
+            if did not in ids and not d.get("etapa") and d.get("cabeza", True):
+                dx, dy = d["x"] + SX, d["y"]
+                if xmin <= dx <= xmax and ymin <= dy <= ymax:
+                    cercanos.append(did)
+        ajenos = [a for i in cercanos for a in anclas(self.M, i, pos)]
         menor = radio * radio
         mejor = None
         for punto in propios:

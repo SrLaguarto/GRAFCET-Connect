@@ -140,6 +140,8 @@ class Edicion(
         self.menu_desmarcadas: set[str] = set()  # opciones del último menú que son casillas sin marcar (enlace de activación)
         self.M: dict[str, Any] = {}
         self._vista_sin_distribuir: dict[str, Any] = {}
+        self._base_vista: tuple[Any, Any] | None = None
+        self._vista_limpia: tuple[bool, str, dict[str, str]] | None = None
         # Ganchos de interfaz: la ventana los sustituye por diálogos
         self.pedir_condicion: Callable[[str], None] = lambda tid: None
         self.pedir_etiqueta: Callable[[str], None] = lambda ident: None

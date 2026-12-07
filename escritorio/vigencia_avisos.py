@@ -53,14 +53,18 @@ def texto_estado(edicion):
 
 def presentar_estado(ventana, mensaje, info):
     from . import estilo
-    ventana.ayuda.setText(mensaje)
-    ventana.ayuda.setToolTip(mensaje)
-    ventana.ayuda.setVisible(bool(mensaje))
+    ayuda = ventana.ayuda
+    ayuda.setText(mensaje)
+    ayuda.setToolTip(mensaje)
+    ayuda.setVisible(bool(mensaje))
     error = bool(mensaje) and not info
-    ventana.ayuda.setStyleSheet(
+    hoja = (
         f"color: {estilo.ERROR if error else estilo.TINTA_2}; font-weight: {600 if error else 400}; "
-        f"font-size: {estilo.T_PEQUENA}px")
-    ventana.ayuda_pantalla.actualizar(mensaje, ventana.ayuda.width())
+        f"font-size: {estilo.T_PEQUENA}px"
+    )
+    if ayuda.styleSheet() != hoja:
+        ayuda.setStyleSheet(hoja)
+    ventana.ayuda_pantalla.actualizar(mensaje, ayuda.width())
     barra = ventana.statusBar()
     if mensaje:
         barra.showMessage(mensaje)

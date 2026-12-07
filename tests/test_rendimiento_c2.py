@@ -274,6 +274,7 @@ def _separar_lazos_anterior(M, out, pos, circuitos):
 
 def enlaces_anterior(M: dict[str, Any]) -> list[dict[str, Any]]:
     with (
+        mock.patch.object(routing, "_CACHE_ACTIVA", False),
         mock.patch.object(routing, "_separar_lazos", _separar_lazos_anterior),
         mock.patch.object(routing, "_ancho_texto_aprox", _ancho_texto_aprox_anterior),
     ):

@@ -14,6 +14,7 @@ from shiboken6 import isValid
 from .interaccion_propiedades import ArrastrePropiedades
 from . import encuadre, estilo
 from .diagrama import ANCLA, COL, EVOLUCION_HORIZONTAL, Z_BAR, Z_EDIT, orientaciones, posiciones
+from .escena.edicion import PinturaEdicion
 from .escena.escena import EscenaIncremental
 from .escena.modelo_visual import construir
 from .paneles import TituloSeccion, pintar_marcador
@@ -50,6 +51,7 @@ class Lupa(QWidget):
         self.vista = vista
         self.origen = QRectF()
         self._escena = EscenaIncremental(self)  # aplica solo la diferencia del modelo visual, como el lienzo
+        self._pintura_edicion = PinturaEdicion()
         self._modelo = None
         self._dependencias = None
         self.elemento = None
@@ -109,7 +111,8 @@ class Lupa(QWidget):
     def preparar_dibujo(self, modelo: dict[str, Any], dependencias: bool) -> None:
         if modelo is self._modelo and dependencias == self._dependencias:
             return
-        self._escena.aplicar(construir(modelo, {}, None, None, None, dependencias))  # (si construir falla, la escena queda como estaba)
+        mv = construir(modelo, {}, None, None, None, dependencias, pintura_edicion=self._pintura_edicion)
+        self._escena.aplicar(mv)  # (si construir falla, la escena queda como estaba)
         self._modelo, self._dependencias = modelo, dependencias
 
     def paintEvent(self, evento: Any) -> None:  # noqa: N802
@@ -125,7 +128,7 @@ class Lupa(QWidget):
         minimo = Z_BAR if self.tallo_transicion is not None else float("-inf")
         p = QPainter(self)
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
-        ocultos = ocultar_vecinos(escena, self.elemento, Z_EDIT, minimo)
+        ocultos = ocultar_vecinos(escena, self.elemento, Z_EDIT, minimo, self.origen)
         try:
             t = self.transformar()
             destino = t.mapRect(self.origen)

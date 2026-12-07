@@ -308,6 +308,12 @@ def sellar(doc: dict[str, Any], revision: str) -> None:
         del _SELLADOS[next(iter(_SELLADOS))]
 
 
+def esta_sellado(doc: dict[str, Any]) -> bool:
+    """Indica si `doc` es un documento sellado (inmutable) registrado por el editor."""
+    sello = _SELLADOS.get(id(doc))
+    return sello is not None and sello[0] is doc
+
+
 COMPROBAR_SELLOS = "GRAFCONNECT_COMPROBAR_SELLOS"  # con esta variable a «1», cada acierto de la memoria se comprueba (solo pruebas y antes de publicar)
 
 

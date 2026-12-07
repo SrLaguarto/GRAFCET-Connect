@@ -64,6 +64,7 @@ from .geometria.enlaces import _ajustar_enlaces, enlaces, simul_d
 from .geometria.marcos import _dependencia_cajas, _dependencias_recinto, parciales_dibujo
 from .geometria.seleccion import _segmento
 from .escena.descriptores import Grabadora, Servicios
+from .escena.edicion import PinturaEdicion
 from .escena.escena import EscenaIncremental
 from .escena.simulacion import PinturaSimulacion, referencias
 from .textos_diagrama import texto_nuevo
@@ -725,6 +726,8 @@ def _realces(pt: _Pintor, M: dict[str, Any], sel: set[str], marcados: set[str], 
 
 
 def _colores_elementos(M, S):
+    if not S:
+        return {}
     activos = set(S.get("situation") or []) if not S.get("blocked") else set()
     activos.update(i for i, v in (S.get("macros") or {}).items() if v)
     roles = {i: "active" for i in activos}
@@ -790,14 +793,37 @@ def dibujar_directo(scene: QGraphicsScene, M: dict[str, Any], S: dict[str, Any],
     return _recorrer(_Pintor(scene), M, S, sel, marcados, naranja, uniones, ordenes, dependencias)
 
 
+def _clave_fuentes_edicion() -> tuple[str, ...]:
+    return (
+        _fuente(15, False, False).key(),
+        _fuente(13, False, False).key(),
+        _fuente(16, False, False).key(),
+        _fuente(14, False, False).key(),
+        _fuente(18, True, False).key(),
+    )
+
+
+def _indexar_marcadas(marcadas: set[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for m in marcadas:
+        partes = m.split(":", 2)
+        if len(partes) >= 2:
+            out.setdefault(partes[1], []).append(m)
+    return out
+
+
 def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | None, marcados: set[str] | None,
               naranja: set[str] | None, uniones: list[dict[str, Any]] | None, ordenes: list[dict[str, Any]] | None,
               dependencias: bool, *,
               comentarios: geo_comentarios.ComentariosSimulacion | None = None,
-              pintura: PinturaSimulacion | None = None) -> list[dict[str, Any]]:
+              pintura: PinturaSimulacion | None = None,
+              pintura_edicion: PinturaEdicion | None = None) -> list[dict[str, Any]]:
     """El recorrido del dibujo, sobre un `_Pintor` (crea los ítems) o una `Grabadora` (anota descriptores): decide qué se dibuja
     y dónde; lo comparten los dos destinos."""
     cajas: list[dict[str, Any]] = []
+    pe = pintura_edicion if (pintura_edicion is not None and not S and Memoria.activa) else None
+    if pe is not None:
+        pe.preparar(_clave_fuentes_edicion())
     tmp = _temporizadores(S)
     lecturas_acciones = _lecturas_acciones(M, S)
     capsulas, derechas, obstaculos = _capsulas_transiciones(M, S, tmp)
@@ -839,6 +865,7 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         else:
             pos_com = comentarios.resolver(M, derechas, obstaculos)
     marcadas = {i for i in (sel or set()) if i.startswith(("accion:", "parte:"))} | {f"parpadeo:{i}" for i in (naranja or ())}
+    marcadas_por_aid = _indexar_marcadas(marcadas) if (pe is not None and marcadas) else {}
     rep_trans = pintura.fijo("repetidas", lambda: _transiciones_repetidas(M)) if pintura else (
         _transiciones_repetidas(M)
     )
@@ -851,7 +878,20 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         caps = capsulas.get(tid, ())
         rol, borrada, bloqueada = roles.get(tid), tid in cleared, bool(blk and blk.get("element") == tid)
         repetida = tid in rep_trans
-        _pintar_transicion_sim(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, pintura)
+        if pe is not None:
+            pre_ids = t.get("preDib", t["pre"])
+            post_ids = t.get("postDib", t["post"])
+            if orientacion(t) == "abajo" and not t.get("simulPre") and not t.get("simulPost") and len(pre_ids) <= 1:
+                pre_pts = (bool(pre_ids and pre_ids[0] in pos),)
+                post_pts = (any(p in pos for p in post_ids),)
+            else:
+                pre_pts = tuple(pos[p] for p in pre_ids if p in pos)
+                post_pts = tuple(pos[p] for p in post_ids if p in pos)
+            if not pe.recuperar_transicion(pt, t, pre_pts, post_pts, repetida):
+                _pintar_transicion(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida)
+                pe.guardar_transicion(pt, t, pre_pts, post_pts, repetida)
+        else:
+            _pintar_transicion_sim(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, pintura)
         if t.get("comment"):  # a la derecha de la receptividad (o de la transición, si no tiene)
             pt.entrar(("comentario", t["id"]))
             pt.comentario(*pos_com[t["id"]], t["comment"], Z_BAR)
@@ -866,10 +906,13 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         if b["kind"] == "Y":
             pt.rect(bx, by+1, w, h-2, None, Z_LINK+0.25, "panel")
             pt.line(bx, by + h, bx + w, by + h, trazo, Z_LINK + 0.5, tipo)
-    for e in enlaces(M):
+    lista_enlaces = enlaces(M)
+    for e in lista_enlaces:
         pt.elementos = tuple(i for i in (e.get("sid"), e.get("tid")) if i)
         pt.parcial = pertenencia.get(e.get("tid") or e.get("sid"))
         pt.entrar(("enlace", e["id"]))
+        if pe is not None and pe.recuperar_enlace(pt, e, pt.parcial):
+            continue
         color_enlace = _color_enlace(M, roles, e)
         if pintura and pintura.recuperar(pt, color_enlace):
             continue
@@ -877,30 +920,76 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         pt.poly([(float(x), float(y)) for x, y in e["pts"]], pt.pen(color_enlace), z_enlace)
         for flecha in e["arrows"]:
             pt.poly(flecha["pts"], None, Z_LINK + 0.1, fill=color_enlace)
-        if pintura:
+        if pe is not None:
+            pe.guardar_enlace(pt, e, pt.parcial)
+        elif pintura:
             pintura.guardar(pt, color_enlace)
+    borr_con_etapa = {d["etapa"] for d in M.get("draftActions", []) if d.get("etapa")}
+    orden_acc = M.get("actionOrder") or {}
+    sel_set = sel or ()
     for s in M["steps"]:
         pt.elementos = (s["id"],)
         pt.parcial = s.get("partial") or "g"
         pt.entrar(("etapa", s["id"]))
         x, y = pos[s["id"]]
         sid = s["id"]
-        stale, act = bool(blk) and sid in situation, not blk and sid in situation
-        cand = bool(blk) and sid in reached and not stale
-        vir = sid in virtual and not act
-        uns = not vir and not act and not stale and not cand and sid in unstable
-        estado = (stale, act, cand, vir, uns)
-        if not pintura or not pintura.recuperar(pt, estado):
-            _pintar_etapa(pt, s, x, y, nombre, estado)
-            if pintura:
-                pintura.guardar(pt, estado)
-        acciones = acciones_etapa(M, s)
-        _acciones(pt, x, y, acciones, S, tmp, cajas, s["id"], marcadas, s.get("actionLayout", "fila"),
-                  uniones=uniones, resaltar=f"enlaceacc:{s['id']}" in (sel or ()), ordenes=ordenes, pintura=pintura,
-                  lecturas=lecturas_acciones)
+        if pe is not None:
+            nom_parcial = nombre(s["partial"], s["partial"]) if s.get("partial") else None
+            if not pe.recuperar_etapa(pt, s, nom_parcial):
+                _pintar_etapa(pt, s, x, y, nombre, (False, False, False, False, False))
+                pe.guardar_etapa(pt, s, nom_parcial)
+        else:
+            stale, act = bool(blk) and sid in situation, not blk and sid in situation
+            cand = bool(blk) and sid in reached and not stale
+            vir = sid in virtual and not act
+            uns = not vir and not act and not stale and not cand and sid in unstable
+            estado = (stale, act, cand, vir, uns)
+            if not pintura or not pintura.recuperar(pt, estado):
+                _pintar_etapa(pt, s, x, y, nombre, estado)
+                if pintura:
+                    pintura.guardar(pt, estado)
+        acciones = s["actions"] if (sid not in borr_con_etapa and sid not in orden_acc) else acciones_etapa(M, s)
+        resaltar_acc = f"enlaceacc:{sid}" in sel_set
+        disposicion = s.get("actionLayout", "fila")
+        if pe is not None and acciones:
+            marcadas_e = (
+                tuple(sorted(m for a in acciones for m in marcadas_por_aid.get(a["id"], ())))
+                if marcadas_por_aid
+                else ()
+            )
+            if not pe.recuperar_acciones(
+                pt, s, acciones, x, y, pt.parcial, disposicion, resaltar_acc, marcadas_e, cajas, uniones, ordenes
+            ):
+                ord_ini = len(pt._orden)
+                c_ini = len(cajas)
+                u_ini = len(uniones) if uniones is not None else 0
+                o_ini = len(ordenes) if ordenes is not None else 0
+                _acciones(
+                    pt, x, y, acciones, S, tmp, cajas, sid, marcadas, disposicion,
+                    uniones=uniones, resaltar=resaltar_acc, ordenes=ordenes, pintura=pintura,
+                    lecturas=lecturas_acciones,
+                )
+                pe.guardar_acciones(
+                    pt, s, acciones, x, y, pt.parcial, disposicion, resaltar_acc, marcadas_e, ord_ini,
+                    cajas[c_ini:],
+                    uniones[u_ini:] if uniones is not None else [],
+                    ordenes[o_ini:] if ordenes is not None else [],
+                    con_uniones=uniones is not None,
+                    con_ordenes=ordenes is not None,
+                )
+        elif acciones:
+            _acciones(pt, x, y, acciones, S, tmp, cajas, sid, marcadas, disposicion,
+                      uniones=uniones, resaltar=resaltar_acc, ordenes=ordenes, pintura=pintura,
+                      lecturas=lecturas_acciones)
         if s.get("comment"):  # a la derecha de la etapa, o de su última acción si las tiene
             pt.entrar(("comentario", s["id"]))
             pt.comentario(*pos_com[s["id"]], s["comment"], Z_STEP)
+    if pe is not None:
+        pe.podar(
+            {t["id"] for t in M["transitions"]},
+            {e["id"] for e in lista_enlaces},
+            {s["id"] for s in M["steps"]},
+        )
     for m in M.get("macros", []):  # macroetapa: divisiones horizontales superior e inferior
         pt.elementos = (m["id"],)
         pt.parcial = m.get("partial") or "g"
@@ -1061,7 +1150,7 @@ def _marcos(pt: _Pintor, M: dict[str, Any], pos: dict[str, tuple[float, float]],
     encapsulante con las esquinas del lado del marco de cada uno de sus recintos que mira hacia ella (`_dependencias_recinto`)."""
     parts = M.get("partials") or []
     roles = roles or {}
-    cajas = pintura.fijo("marcos", lambda: cajas_parciales(M, pos)) if pintura else cajas_parciales(M, pos)
+    cajas = pintura.fijo("marcos", lambda: cajas_parciales(M)) if pintura else cajas_parciales(M)
 
     for p in parts:
         pt.parcial = p["id"]
@@ -1835,6 +1924,7 @@ class VistaDiagrama(QGraphicsView):
         self._ultimo: tuple[Any, ...] | None = None  # lo último que se dibujó: lo repinta el botón de dependencias
         self._comentarios_simulacion = geo_comentarios.ComentariosSimulacion(_Pintor.ancho, medida_comentario)
         self._pintura_simulacion = PinturaSimulacion()
+        self._pintura_edicion = PinturaEdicion()
         self.dibujado: tuple[Any, ...] | None = None  # (M, huella del estado) de lo que la escena tiene dibujado, lo pida quien lo pida (H5)
         self._firma_encuadre: tuple[Any, ...] | None = None  # con qué se encuadró la última vez (al simular): si no cambia, no se vuelve a encuadrar
         self._ajuste_pendiente = False  # se encajó el dibujo antes de que la vista se mostrara (con su tamaño final): al mostrarse o al primer cambio de tamaño se encaja de nuevo
@@ -2652,8 +2742,10 @@ class VistaDiagrama(QGraphicsView):
         if incremental:
             from .escena.modelo_visual import construir
             comentarios = self._comentarios_simulacion if self.controlador is None else None
+            pintura_ed = self._pintura_edicion if (self.controlador is not None and not S) else None
             mv = construir(M, S, sel, marcados, naranja, self.dependencias,
-                           comentarios=comentarios, pintura=self._pintura_simulacion)
+                           comentarios=comentarios, pintura=self._pintura_simulacion,
+                           pintura_edicion=pintura_ed)
             if solo_realces:
                 escena.aplicar(mv)
                 self.dibujado = (M, self.huella_estado(S))

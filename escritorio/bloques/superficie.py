@@ -56,6 +56,7 @@ class _Superficie(QWidget):
         self._bloques: list[tuple[QRectF, tuple, Any]] = []
         self._piezas: list[tuple[QRectF, str, tuple, str]] = []
         self._alto, self._necesario, self._ancho = 40, 0.0, -1
+        self._altos: dict[int, int] = {}
         self._objetivo: tuple | None = None
         self._pulsado: tuple[QPointF, Any] | None = None
         self._editor: _Editor | None = None
@@ -80,6 +81,7 @@ class _Superficie(QWidget):
 
     def invalidar(self) -> None:
         self._ancho = -1
+        self._altos.clear()
         self.setMinimumHeight(self.heightForWidth(max(self.width(), 80)))
         self.updateGeometry()
         self.update()
@@ -93,8 +95,12 @@ class _Superficie(QWidget):
         return True
 
     def heightForWidth(self, w: int) -> int:  # noqa: N802
+        if w in self._altos:
+            return self._altos[w]
         self._calcular(w)
-        return int(self._alto)
+        alto = int(self._alto)
+        self._altos[w] = alto
+        return alto
 
     def sizeHint(self) -> QSize:  # noqa: N802
         return QSize(240, self.heightForWidth(240))  # fijo: un ancho que dependiera del actual no dejaría estrechar
@@ -201,7 +207,11 @@ class _Superficie(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         self._fondo(p)
+        clip = event.rect().adjusted(-6, -6, 6, 6)
+        izq, arr, der, abj = clip.left(), clip.top(), clip.right(), clip.bottom()
         for c, x, y in self._cajas:
+            if x + c.w < izq or x > der or y + c.h < arr or y > abj:
+                continue
             self.motor.pintar(p, c, x, y, None, self._objetivo)
         self._extra(p)
         p.end()
