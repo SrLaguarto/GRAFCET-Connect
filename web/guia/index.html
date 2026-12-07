@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Guía de uso | GRAFCET Connect</title>
+  <meta name="description" content="Guía práctica paso a paso para aprender a dibujar, simular y conectar diagramas GRAFCET (IEC 60848) con GRAFCET Connect.">
+  <link rel="stylesheet" href="./guia.css">
+</head>
+<body>
+  <a class="salto" href="#contenido">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="contenedor fila-cabecera">
+      <a class="marca" href="./index.html">
+        <span class="marca-insignia" aria-hidden="true">G</span>
+        <span>GRAFCET Connect</span>
+      </a>
+      <span class="cabecera-sub">Guía de uso</span>
+    </div>
+  </header>
+
+  <div class="contenedor disposicion-guia">
+    <aside class="indice-lateral" aria-label="Índice de la guía">
+      <p class="indice-titulo">Capítulos</p>
+      <ul class="indice-lista">
+        <li><a href="./index.html" aria-current="page"><span class="indice-num">0</span><span>Portada</span></a></li>
+        <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
+        <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
+        <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+      </ul>
+    </aside>
+
+    <main id="contenido" class="contenido-guia">
+      <header class="cabecera-capitulo">
+        <p class="capitulo-etiqueta">Guía de uso · IEC 60848</p>
+        <h1>Aprende GRAFCET Connect paso a paso</h1>
+        <p class="intro">
+          Esta guía te enseña a manejar el editor y el simulador desde cero. Irás viendo cada zona de la pantalla y construirás un ejemplo real que crece capítulo a capítulo: primero un cilindro sencillo, luego con temporizador y más adelante con contador.
+        </p>
+      </header>
+
+      <section class="seccion" aria-labelledby="tit-que-necesitas">
+        <h2 id="tit-que-necesitas">Qué vas a encontrar aquí</h2>
+        <ul class="lista-pasos">
+          <li><strong>Explicaciones directas:</strong> cada clic y cada botón con su nombre exacto en pantalla.</li>
+          <li><strong>Capturas numeradas:</strong> círculos numerados sobre la ventana real para localizar cada parte al instante.</li>
+          <li><strong>Un ejercicio en cada capítulo:</strong> para practicar lo aprendido y comprobar la solución cuando termines.</li>
+        </ul>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-indice-capitulos">
+        <h2 id="tit-indice-capitulos">Índice de capítulos</h2>
+        <div class="rejilla-capitulos">
+          <a class="tarjeta-capitulo" href="./cap1_pantalla.html">
+            <span class="tarjeta-cap-num">Capítulo 1</span>
+            <h3>La pantalla</h3>
+            <p>Las zonas principales: menús, barra de herramientas, paleta, lienzo, zoom, Variables, Propiedades y Consola de simulación.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap2_cilindro.html">
+            <span class="tarjeta-cap-num">Capítulo 2</span>
+            <h3>Primer GRAFCET: cilindro</h3>
+            <p>Crea un proyecto nuevo, declara entradas y salidas, coloca etapas y transiciones, escribe receptividades y simula tu primer cilindro.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap3_temporizador.html">
+            <span class="tarjeta-cap-num">Capítulo 3</span>
+            <h3>Temporizador</h3>
+            <p>Añade una espera temporizada al cilindro, escribe <code>3s/X2</code> con el editor de bloques y observa la cápsula de tiempo al simular.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap4_contador.html">
+            <span class="tarjeta-cap-num">Capítulo 4 · En preparación</span>
+            <h3>Contador</h3>
+            <p>Haz que el cilindro repita el ciclo un número determinado de veces con acciones memorizadas y variables enteras.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap5_jerarquias.html">
+            <span class="tarjeta-cap-num">Capítulo 5 · En preparación</span>
+            <h3>Jerarquías y forzado</h3>
+            <p>Organiza automatismos en grafcets parciales, macroetapas y órdenes de forzado.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap6_encapsulacion.html">
+            <span class="tarjeta-cap-num">Capítulo 6 · En preparación</span>
+            <h3>Encapsulación</h3>
+            <p>Agrupa subsecuencias dentro de etapas encapsulantes y recintos con enlace de activación.</p>
+          </a>
+          <a class="tarjeta-capitulo" href="./cap7_conectar.html">
+            <span class="tarjeta-cap-num">Capítulo 7 · En preparación</span>
+            <h3>Simular y conectar</h3>
+            <p>Enlaza tu GRAFCET con simuladores externos mediante E/S externas (Modbus TCP y Factory I/O).</p>
+          </a>
+        </div>
+      </section>
+
+      <nav class="paginacion" aria-label="Navegación entre capítulos">
+        <a class="boton-nav siguiente" href="./cap1_pantalla.html">Empezar: Capítulo 1. La pantalla →</a>
+      </nav>
+    </main>
+  </div>
+</body>
+</html>

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capítulo 2. Primer GRAFCET: el cilindro | Guía de GRAFCET Connect</title>
+  <meta name="description" content="Crea tu primer GRAFCET paso a paso en GRAFCET Connect: proyecto nuevo, variables, etapas, etapa inicial, receptividades por bloques, acciones y simulación de un cilindro.">
+  <link rel="stylesheet" href="./guia.css">
+</head>
+<body>
+  <a class="salto" href="#contenido">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="contenedor fila-cabecera">
+      <a class="marca" href="./index.html">
+        <span class="marca-insignia" aria-hidden="true">G</span>
+        <span>GRAFCET Connect</span>
+      </a>
+      <span class="cabecera-sub">Guía de uso</span>
+    </div>
+  </header>
+
+  <div class="contenedor disposicion-guia">
+    <aside class="indice-lateral" aria-label="Índice de la guía">
+      <p class="indice-titulo">Capítulos</p>
+      <ul class="indice-lista">
+        <li><a href="./index.html"><span class="indice-num">0</span><span>Portada</span></a></li>
+        <li><a href="./cap1_pantalla.html"><span class="indice-num">1</span><span>La pantalla</span></a></li>
+        <li><a href="./cap2_cilindro.html" aria-current="page"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
+        <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+      </ul>
+    </aside>
+
+    <main id="contenido" class="contenido-guia">
+      <header class="cabecera-capitulo">
+        <p class="capitulo-etiqueta">Capítulo 2 de 7</p>
+        <h1>Primer GRAFCET: el cilindro</h1>
+        <p class="intro">
+          Vas a crear desde cero el control de un cilindro neumático monoestable: al pulsar <code>marcha</code> con el cilindro recogido (<code>a0</code>), se activa la electroválvula <code>A_mas</code> para hacerlo salir; al llegar al final de carrera <code>a1</code>, vuelve al reposo.
+        </p>
+      </header>
+
+      <section class="seccion" aria-labelledby="tit-crear-proyecto">
+        <h2 id="tit-crear-proyecto">1. Crea un proyecto nuevo y declara las variables</h2>
+        <ol class="lista-pasos">
+          <li>En el menú superior, haz clic en <code>Proyecto</code> › <code>Nuevo proyecto</code> (o pulsa <kbd>Ctrl</kbd>+<kbd>N</kbd>).</li>
+          <li>En el panel derecho <code>Variables</code>, pulsa <code>+ Entrada</code> tres veces y crea <code>marcha</code>, <code>a0</code> y <code>a1</code> (tipo <code>Booleana</code>).</li>
+          <li>Pulsa <code>+ Salida</code> y crea <code>A_mas</code> (tipo <code>Booleana</code>).</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap2_variables.png" alt="Panel Variables con marcha, a0, a1 como Entradas y A_mas como Salida, señalando la tabla y los botones + Entrada, + Salida y Eliminar selección.">
+            <figcaption>Las cuatro variables del cilindro declaradas en el panel Variables.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Tabla de variables:</strong> edita el nombre, el papel o el tipo haciendo clic en cada celda.</span></li>
+            <li><span class="punto">2</span><span><strong>+ Entrada:</strong> añade una fila nueva con papel <code>Entrada</code>.</span></li>
+            <li><span class="punto">3</span><span><strong>+ Salida:</strong> añade una fila nueva con papel <code>Salida</code>.</span></li>
+            <li><span class="punto">4</span><span><strong>Eliminar selección:</strong> borra la variable elegida si no se usa en el diagrama.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-etapas-transiciones">
+        <h2 id="tit-etapas-transiciones">2. Coloca las etapas y transiciones</h2>
+        <ol class="lista-pasos">
+          <li>Arrastra una <strong>etapa inicial</strong> (doble recuadro) desde la paleta superior al lienzo; será la etapa <code>0</code>.</li>
+          <li>Con la etapa <code>0</code> seleccionada, pulsa <kbd>Ctrl</kbd>+<kbd>Intro</kbd> (<code>Edición</code> › <code>Añadir debajo</code>) para crear debajo la transición <code>t1</code> y la etapa <code>1</code> ya enlazadas.</li>
+          <li>Arrastra otra <strong>transición</strong> debajo de la etapa <code>1</code> (<code>t2</code>).</li>
+          <li>Conecta la etapa <code>1</code> con <code>t2</code> y la salida de <code>t2</code> con la entrada superior de la etapa <code>0</code> arrastrando desde los puntos de enlace.</li>
+        </ol>
+        <p class="nota">
+          <strong>Cambiar el tipo de etapa:</strong> si colocaste una etapa normal y quieres hacerla inicial, haz doble clic en ella para abrir <code>Propiedades</code> y marca la casilla <code>Inicial</code> (también puedes usar el clic derecho sobre la etapa).
+        </p>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap2_etapa_inicial.png" alt="Ventana de Propiedades de la etapa 0 mostrando el campo Etiqueta, el desplegable Tipo y la casilla Inicial marcada.">
+            <figcaption>Configuración de la etapa 0 como etapa inicial en Propiedades.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Etiqueta:</strong> nombre breve de la etapa (por ejemplo <code>0</code>).</span></li>
+            <li><span class="punto">2</span><span><strong>Tipo:</strong> permite elegir entre <code>Etapa</code>, <code>Encapsulante</code> o <code>Macroetapa</code>.</span></li>
+            <li><span class="punto">3</span><span><strong>Casilla Inicial:</strong> marca la etapa con doble recuadro para que arranque activa al iniciar el GRAFCET.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-receptividades">
+        <h2 id="tit-receptividades">3. Escribe las receptividades con bloques</h2>
+        <ol class="lista-pasos">
+          <li>Haz doble clic en la transición <code>t1</code> para abrir <code>Propiedades</code>.</li>
+          <li>En el catálogo izquierdo, haz clic en <code>marcha</code> y luego en <code>a0</code> para llevarlas al carril central. El programa coloca automáticamente el operador <code>·</code> (<code>AND</code>) entre ellas: <code>marcha · a0</code>.</li>
+          <li>Haz doble clic en <code>t2</code> y añade la variable <code>a1</code>.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap2_receptividad.png" alt="Editor de fórmulas por bloques de la transición t1 con la expresión marcha · a0, señalando el catálogo izquierdo, la cinta de operadores, el carril de bloques y la barra contextual inferior.">
+            <figcaption>Editor por bloques de la receptividad de <code>t1</code>.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Catálogo de variables y etapas:</strong> haz clic o arrastra entradas, salidas, memorias o estados de etapa (<code>X0</code>, <code>X1</code>…).</span></li>
+            <li><span class="punto">2</span><span><strong>Cinta de operadores:</strong> inserta paréntesis <code>( … )</code>, <code>Temporizador</code>, comparaciones o constantes <code>1</code> y <code>0</code>.</span></li>
+            <li><span class="punto">3</span><span><strong>Carril de bloques:</strong> muestra la fórmula armada. Pulsa <kbd>Ctrl</kbd>+clic sobre un bloque para negarlo o agruparlo.</span></li>
+            <li><span class="punto">4</span><span><strong>Barra contextual:</strong> recuerda los atajos rápidos y muestra avisos si falta algún operando.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-acciones">
+        <h2 id="tit-acciones">4. Añade la acción continua y elige la variable</h2>
+        <ol class="lista-pasos">
+          <li>Arrastra una ficha de <strong>Acción continua</strong> desde la paleta superior y suéltala a la derecha de la etapa <code>1</code> (o únela desde su punto de enlace izquierdo hasta la etapa <code>1</code>).</li>
+          <li>Haz doble clic sobre el rectángulo de la acción para desplegar las variables disponibles y elige <code>A_mas</code> (o ábrela en <code>Propiedades</code>).</li>
+          <li>Si necesitas otro tipo de acción (<code>Condicionada</code>, <code>Al activar</code>, <code>Al desactivar</code> o <code>Por evento</code>), haz clic derecho sobre la acción y elige <code>Tipo de acción</code>.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap2_accion.png" alt="Ventana de Propiedades de una acción continua ligada a la etapa 1, marcando la lupa, la etiqueta Acción continua y el selector Variable con A_mas.">
+            <figcaption>Propiedades de la acción continua asociada a la etapa 1.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Lupa de la acción:</strong> muestra el rectángulo de la acción unido a su etapa.</span></li>
+            <li><span class="punto">2</span><span><strong>Tipo de acción:</strong> indica <code>Acción continua</code> (la salida vale <code>1</code> mientras la etapa está activa).</span></li>
+            <li><span class="punto">3</span><span><strong>Selector Variable:</strong> elige la salida o memoria booleana que gobierna la acción.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-simular">
+        <h2 id="tit-simular">5. Simula el cilindro</h2>
+        <ol class="lista-pasos">
+          <li>Pulsa <code>Simular</code> (<kbd>F5</kbd>). Verás la etapa <code>0</code> activa.</li>
+          <li>En <code>Entradas</code>, haz <kbd>Ctrl</kbd>+clic en <code>a0</code> para dejarlo enclavado a <code>1</code> (el cilindro está recogido) y pulsa <code>marcha</code>.</li>
+          <li>La transición <code>t1</code> se franquea: se activa la etapa <code>1</code> en verde y <code>A_mas</code> pasa a <code>1</code> en <code>Salidas y variables</code>.</li>
+          <li>Suelta <code>a0</code> (<kbd>Ctrl</kbd>+clic) y pulsa <code>a1</code>: la transición <code>t2</code> devuelve el GRAFCET a la etapa <code>0</code> y <code>A_mas</code> vuelve a <code>0</code>.</li>
+        </ol>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap2_simulacion.png" alt="Simulación del cilindro con a0 y marcha a 1, la etapa 1 y la acción A_mas activas en verde, y A_mas = 1 en Salidas y variables.">
+            <figcaption>El cilindro en simulación con la etapa 1 activa y <code>A_mas = 1</code>.</figcaption>
+          </figure>
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Entradas activas:</strong> <code>a0</code> y <code>marcha</code> en <code>1</code> habilitan el franqueamiento de <code>t1</code>.</span></li>
+            <li><span class="punto">2</span><span><strong>Etapa 1 activa:</strong> iluminada en verde con su testigo inferior.</span></li>
+            <li><span class="punto">3</span><span><strong>Salida A_mas:</strong> vale <code>1</code> en modo <code>continua</code> por estar activa la etapa <code>X1</code>.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-2">
+        <h2 id="tit-ejercicio-2">Ejercicio del capítulo 2</h2>
+        <p>Modifica la receptividad de <code>t1</code> para que el cilindro solo arranque si además existe una entrada <code>permiso</code> a <code>1</code> (<code>marcha · a0 · permiso</code>) y comprueba en simulación qué ocurre si <code>permiso</code> está a <code>0</code>.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p>En <code>Variables</code>, pulsa <code>+ Entrada</code> y crea <code>permiso</code> (<code>Booleana</code>). Abre <code>Propiedades</code> de <code>t1</code> y haz clic en <code>permiso</code> en el catálogo izquierdo para añadirlo al final: quedará <code>marcha · a0 · permiso</code>. Al simular con <code>marcha = 1</code> y <code>a0 = 1</code>, pero <code>permiso = 0</code>, el diagrama permanece en la etapa <code>0</code> hasta que pongas <code>permiso</code> a <code>1</code>.</p>
+        </details>
+      </section>
+
+      <nav class="paginacion" aria-label="Navegación entre capítulos">
+        <a class="boton-nav" href="./cap1_pantalla.html">← Anterior: La pantalla</a>
+        <a class="boton-nav siguiente" href="./cap3_temporizador.html">Siguiente: Temporizador →</a>
+      </nav>
+    </main>
+  </div>
+</body>
+</html>

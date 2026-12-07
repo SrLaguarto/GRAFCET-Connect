@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Capítulo 1. La pantalla | Guía de GRAFCET Connect</title>
+  <meta name="description" content="Conoce todas las zonas de GRAFCET Connect: menús, barra de herramientas, paleta de elementos, lienzo, zoom, Variables, Propiedades, Consola de simulación, E/S externas y Planos.">
+  <link rel="stylesheet" href="./guia.css">
+</head>
+<body>
+  <a class="salto" href="#contenido">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="contenedor fila-cabecera">
+      <a class="marca" href="./index.html">
+        <span class="marca-insignia" aria-hidden="true">G</span>
+        <span>GRAFCET Connect</span>
+      </a>
+      <span class="cabecera-sub">Guía de uso</span>
+    </div>
+  </header>
+
+  <div class="contenedor disposicion-guia">
+    <aside class="indice-lateral" aria-label="Índice de la guía">
+      <p class="indice-titulo">Capítulos</p>
+      <ul class="indice-lista">
+        <li><a href="./index.html"><span class="indice-num">0</span><span>Portada</span></a></li>
+        <li><a href="./cap1_pantalla.html" aria-current="page"><span class="indice-num">1</span><span>La pantalla</span></a></li>
+        <li><a href="./cap2_cilindro.html"><span class="indice-num">2</span><span>Primer GRAFCET: cilindro</span></a></li>
+        <li><a href="./cap3_temporizador.html"><span class="indice-num">3</span><span>Temporizador</span></a></li>
+        <li><a href="./cap4_contador.html"><span class="indice-num">4</span><span>Contador</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap5_jerarquias.html"><span class="indice-num">5</span><span>Jerarquías y forzado</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap6_encapsulacion.html"><span class="indice-num">6</span><span>Encapsulación</span><span class="indice-estado">Pronto</span></a></li>
+        <li><a href="./cap7_conectar.html"><span class="indice-num">7</span><span>Simular y conectar</span><span class="indice-estado">Pronto</span></a></li>
+      </ul>
+    </aside>
+
+    <main id="contenido" class="contenido-guia">
+      <header class="cabecera-capitulo">
+        <p class="capitulo-etiqueta">Capítulo 1 de 7</p>
+        <h1>La pantalla</h1>
+        <p class="intro">
+          Antes de dibujar tu primer diagrama, ubica cada zona de la ventana. La interfaz cambia según estés editando o simulando, pero siempre mantiene las herramientas a la vista.
+        </p>
+      </header>
+
+      <section class="seccion" aria-labelledby="tit-vista-general">
+        <h2 id="tit-vista-general">Vista general en modo edición</h2>
+        <p>Al abrir un proyecto ves el espacio de trabajo dividido entre la barra superior, el lienzo central y el panel derecho de variables.</p>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap1_pantalla.png" alt="Ventana principal de GRAFCET Connect en modo edición con nueve círculos numerados que señalan menús, barras de herramientas, paleta de elementos, lienzo, zoom, panel Variables y barra de estado.">
+            <figcaption>Las nueve zonas principales de la pantalla al editar un GRAFCET.</figcaption>
+          </figure>
+
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Barra de menús:</strong> agrupa <code>Proyecto</code>, <code>Edición</code>, <code>Ver</code>, <code>Simulación</code>, <code>Ajustes</code> y <code>Ayuda</code>.</span></li>
+            <li><span class="punto">2</span><span><strong>Simulación rápida:</strong> botones <code>Simular</code> (<code>F5</code>) y <code>Reiniciar</code> (<code>Ctrl+R</code>).</span></li>
+            <li><span class="punto">3</span><span><strong>Edición rápida:</strong> <code>Deshacer</code>, <code>Rehacer</code>, <code>Cortar</code>, <code>Copiar</code>, <code>Pegar</code> y <code>Eliminar la selección</code>.</span></li>
+            <li><span class="punto">4</span><span><strong>Vistas y enlaces:</strong> botón <code>Planos</code> (cajetín y láminas) y pestaña de <code>E/S externas</code> (conexión Modbus TCP / Factory I/O).</span></li>
+            <li><span class="punto">5</span><span><strong>Paleta de elementos:</strong> fichas arrastrables de etapas, transiciones, simultaneidad, acciones, forzado, jerarquías, texto e imagen.</span></li>
+            <li><span class="punto">6</span><span><strong>Lienzo de dibujo:</strong> aquí sueltas, conectas y mueves los elementos del GRAFCET.</span></li>
+            <li><span class="punto">7</span><span><strong>Controles de zoom:</strong> botones para alejar, ver el porcentaje, acercar o centrar todo el dibujo (<code>Ctrl+0</code>).</span></li>
+            <li><span class="punto">8</span><span><strong>Panel Variables:</strong> tabla con todas las entradas, salidas y memorias del proyecto. Puedes plegarlo con <code>Ctrl+B</code>.</span></li>
+            <li><span class="punto">9</span><span><strong>Barra de estado:</strong> indica si el diagrama tiene errores (<code>Sin errores</code> en verde o el recuento en rojo; haz clic para verlos).</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-menus">
+        <h2 id="tit-menus">Qué hay en los menús</h2>
+        <ul class="lista-pasos">
+          <li><strong>Proyecto:</strong> crea un proyecto (<code>Nuevo proyecto</code>, <code>Ctrl+N</code>), abre o guarda archivos <code>.grafnet</code>, exporta o imprime láminas y consulta <code>Propiedades del archivo…</code>.</li>
+          <li><strong>Edición:</strong> deshaz, rehace, busca elementos (<code>Ctrl+F</code>), añade elementos desde teclado o usa <code>Añadir debajo</code> (<code>Ctrl+Intro</code>).</li>
+          <li><strong>Ver:</strong> muestra u oculta dependencias entre parciales, abre el panel de errores (<code>Ctrl+Mayús+E</code>), enseña etiquetas de transición (<code>t1</code>, <code>t2</code>…) y ajusta el zoom.</li>
+          <li><strong>Simulación:</strong> arranca o detiene la simulación (<code>F5</code>) y reinicia a la situación inicial (<code>Ctrl+R</code>).</li>
+          <li><strong>Ayuda:</strong> abre <code>Ayuda de esta pantalla</code> (<code>F1</code>) o consulta la <code>Leyenda del dibujo</code>.</li>
+        </ul>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-propiedades">
+        <h2 id="tit-propiedades">La ventana de Propiedades</h2>
+        <p>Para configurar cualquier etapa, transición o acción, haz <strong>doble clic</strong> sobre ella (o selecciónala y pulsa <kbd>Intro</kbd>). Se abre una ventana flotante sobre el lienzo.</p>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap1_propiedades.png" alt="Ventana flotante de Propiedades abierta sobre una transición, señalando la lupa superior, el campo de etiqueta y el editor de fórmulas por bloques.">
+            <figcaption>Ventana flotante de Propiedades con una transición seleccionada.</figcaption>
+          </figure>
+
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Lupa de vista previa:</strong> muestra el elemento y sus vecinos sin perder el contexto.</span></li>
+            <li><span class="punto">2</span><span><strong>Campos del elemento:</strong> etiqueta, visibilidad de etiqueta o comentario según lo que hayas seleccionado.</span></li>
+            <li><span class="punto">3</span><span><strong>Editor por bloques:</strong> permite armar receptividades, condiciones o eventos sin errores de sintaxis.</span></li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="seccion" aria-labelledby="tit-consola">
+        <h2 id="tit-consola">La Consola de simulación</h2>
+        <p>Cuando pulsas <code>Simular</code> (<code>F5</code>), el editor bloquea los cambios de dibujo y el panel derecho se transforma en la <strong>Consola de simulación</strong>.</p>
+
+        <div class="bloque-captura">
+          <figure class="captura-imagen">
+            <img src="./img/cap1_consola.png" alt="GRAFCET Connect en modo simulación, marcando el botón Detener, la etapa activa en verde, los botones de Entradas y la tabla de Salidas y variables.">
+            <figcaption>En simulación ves las etapas activas en el lienzo y controlas las entradas desde la consola derecha.</figcaption>
+          </figure>
+
+          <ol class="leyenda-numerada">
+            <li><span class="punto">1</span><span><strong>Botón Detener:</strong> para la simulación, deja las salidas a 0 y vuelve al modo edición.</span></li>
+            <li><span class="punto">2</span><span><strong>Etapa activa:</strong> se ilumina en verde sobre el lienzo mientras está activa.</span></li>
+            <li><span class="punto">3</span><span><strong>Entradas:</strong> botones para pulsar (clic), enclavar (<kbd>Ctrl</kbd>+clic) o cambiar el tipo (clic derecho).</span></li>
+            <li><span class="punto">4</span><span><strong>Salidas y variables:</strong> muestra el modo (<code>continua</code> o <code>memorizada</code>), el valor actual y qué etapas la activan.</span></li>
+          </ol>
+        </div>
+
+        <p class="nota">
+          <strong>Vistas adicionales:</strong> en la barra superior tienes <code>Planos</code> (para maquetar láminas con cajetín e imprimir) y <code>E/S externas</code> (para conectar señales reales mediante Modbus TCP o Factory I/O). Los verás en detalle en el capítulo 7.
+        </p>
+      </section>
+
+      <section class="ejercicio" aria-labelledby="tit-ejercicio-1">
+        <h2 id="tit-ejercicio-1">Ejercicio del capítulo 1</h2>
+        <p>Abre el programa, localiza en la pantalla los botones <code>Simular</code>, <code>Planos</code> y <code>E/S externas</code>, pliega el panel derecho con <kbd>Ctrl</kbd>+<kbd>B</kbd> y vuelve a desplegarlo.</p>
+        <details>
+          <summary>Ver solución</summary>
+          <p><code>Simular</code> está arriba a la izquierda en la barra de herramientas; <code>Planos</code> y <code>E/S externas</code> están a su derecha en la misma fila. Al pulsar <kbd>Ctrl</kbd>+<kbd>B</kbd> el panel <code>Variables</code> se oculta dejando una pestaña lateral; al pulsar <kbd>Ctrl</kbd>+<kbd>B</kbd> de nuevo vuelve a abrirse.</p>
+        </details>
+      </section>
+
+      <nav class="paginacion" aria-label="Navegación entre capítulos">
+        <a class="boton-nav" href="./index.html">← Anterior: Portada</a>
+        <a class="boton-nav siguiente" href="./cap2_cilindro.html">Siguiente: Primer GRAFCET: cilindro →</a>
+      </nav>
+    </main>
+  </div>
+</body>
+</html>
