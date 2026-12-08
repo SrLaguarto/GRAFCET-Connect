@@ -135,10 +135,6 @@ def motivo_parada(codigo: str, mensaje: str, evoluciones: list[dict[str, Any]],
     return [(principal, detalle), (causa, detalle)]
 
 
-CORRECCION_VENCIMIENTOS = "Usa tiempos distintos o evita que compitan por la misma etapa."
-PREFIJO_VENCIMIENTOS = "vencimientos simultáneos cuyo resultado depende del orden"
-
-
 def _dueno_del_temporizador(modelo: dict[str, Any], clave: str) -> tuple[str, str] | None:
     """(«transicion» | «accion» | «limite», id) del elemento donde está el temporizador de esa clave: la clave de un retardo es el ID
     de su expresión (con sufijo «.i» si está anidado) y la de una acción limitada, «limit:<acción>»."""
@@ -186,53 +182,35 @@ def _describir_duenos(duenos: list[tuple[str, str]], modelo: dict[str, Any], nom
     return partes
 
 
-def vencimientos_en_palabras(d: dict[str, Any], modelo: dict[str, Any], nombres: dict[str, str]) -> tuple[str, str] | None:
-    """(mensaje, corrección) en lenguaje llano para el diagnóstico de vencimientos simultáneos o coincidencias lote–vencimiento
-    (`D-SEM-PENDIENTE`, «temporal.coincidencias»), con los elementos nombrados por su etiqueta. `None` si `d` no es de ese tipo."""
+def vencimientos_en_palabras(
+    d: dict[str, Any], modelo: dict[str, Any], nombres: dict[str, str]
+) -> tuple[str, str] | None:
+    """(mensaje, corrección) en lenguaje llano para el diagnóstico de coincidencias lote–vencimiento
+    (`D-SEM-PENDIENTE`, «temporal.coincidencias»), con los elementos nombrados por su etiqueta.
+    `None` si `d` no es de ese tipo."""
     if d.get("code") != "D-SEM-PENDIENTE":
         return None
     bruto = str(d.get("message", ""))
-    if bruto.startswith(("el lote ", "lote ")):
-        claves = _claves_de_corchetes(bruto)
-        duenos = list(dict.fromkeys(x for x in (_dueno_del_temporizador(modelo, c) for c in claves) if x is not None))
-        partes = _describir_duenos(duenos, modelo, nombres)
-        quien = _lista(partes) if partes else "un temporizador"
-        if "cambia la base" in bruto:
-            return (
-                f"Una entrada cambia al mismo tiempo que vence {quien}, y falta decidir qué ocurre primero.",
-                "Evita que el cambio de entrada coincida justo con ese vencimiento o cambia la duración del temporizador.",
-            )
-        if "depende del orden" in bruto:
-            return (
-                f"Un cambio de entrada y el vencimiento de {quien} ocurren a la vez y el resultado depende del orden.",
-                "Separa en el tiempo el cambio de entrada y ese vencimiento, o revisa cómo interactúan.",
-            )
-        return (
-            f"Un cambio de entrada coincide en el mismo instante con el vencimiento de {quien}, y falta decidir el orden.",
-            "Separa ese cambio de entrada del vencimiento temporal o ajusta la duración del temporizador.",
-        )
-
-    if not bruto.startswith(PREFIJO_VENCIMIENTOS):
+    if not bruto.startswith(("el lote ", "lote ")):
         return None
-    claves = [c.strip() for c in str((d.get("evidence") or {}).get("claves", "")).split(",") if c.strip()]
+    claves = _claves_de_corchetes(bruto)
     duenos = list(dict.fromkeys(x for x in (_dueno_del_temporizador(modelo, c) for c in claves) if x is not None))
-    final = "tienen temporizadores que vencen en el mismo instante y el resultado depende de cuál vaya primero."
-    if not duenos:
-        return "Varios temporizadores vencen en el mismo instante y el resultado depende de cuál vaya primero.", CORRECCION_VENCIMIENTOS
-    if all(tipo == "transicion" for tipo, _ in duenos):
-        duenos_ord = sorted(duenos, key=lambda item: _clave_natural(nombres.get(item[1], item[1])))
-        etiquetas = [nombres.get(i, i) for _, i in duenos_ord]
-        tras = [_tras(modelo, nombres, i) for _, i in duenos_ord]
-        if len(set(tras)) == 1:
-            situadas, lugar = etiquetas, f" ({tras[0]})"
-        else:
-            situadas, lugar = [f"{e} ({t})" for e, t in zip(etiquetas, tras)], ""
-        if len(duenos_ord) == 1:
-            return f"La transición {situadas[0]}{lugar} {final.replace('tienen', 'tiene varios', 1)}", CORRECCION_VENCIMIENTOS
-        return f"Las transiciones {_lista(situadas)}{lugar} {final}", CORRECCION_VENCIMIENTOS
     partes = _describir_duenos(duenos, modelo, nombres)
-    return f"Los temporizadores de {_lista(partes)} vencen en el mismo instante y el resultado depende de cuál vaya primero.", \
-        CORRECCION_VENCIMIENTOS
+    quien = _lista(partes) if partes else "un temporizador"
+    if "cambia la base" in bruto:
+        return (
+            f"Una entrada cambia al mismo tiempo que vence {quien}, y falta decidir qué ocurre primero.",
+            "Evita que el cambio de entrada coincida justo con ese vencimiento o cambia la duración del temporizador.",
+        )
+    if "depende del orden" in bruto:
+        return (
+            f"Un cambio de entrada y el vencimiento de {quien} ocurren a la vez y el resultado depende del orden.",
+            "Separa en el tiempo el cambio de entrada y ese vencimiento, o revisa cómo interactúan.",
+        )
+    return (
+        f"Un cambio de entrada coincide en el mismo instante con el vencimiento de {quien}, y falta decidir el orden.",
+        "Separa ese cambio de entrada del vencimiento temporal o ajusta la duración del temporizador.",
+    )
 
 
 def resumen_orden_incompleta(etapa: str, texto_orden: str, faltan: list[str]) -> str:

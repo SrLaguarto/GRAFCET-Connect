@@ -18,7 +18,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 if Path("C:/Windows/Fonts").is_dir():
     os.environ.setdefault("QT_QPA_FONTDIR", "C:/Windows/Fonts")
 
-from escritorio.mensajes import CORRECCION_VENCIMIENTOS, amable, mezcla_acciones, motivo_parada
+from escritorio.mensajes import amable, mezcla_acciones, motivo_parada
 from grafcet.diagnostics import Diagnostic
 from grafcet.routing import validar_barras
 
@@ -101,7 +101,6 @@ class TextosT0a(unittest.TestCase):
              {"evolutionIndex": 2, "cleared": ["t2"], "situation": ["s2"]}],
             {"t1": "t1", "t2": "t2", "s1": "1", "s2": "2"},
         )[1][0])
-        self.assertEqual(CORRECCION_VENCIMIENTOS, "Usa tiempos distintos o evita que compitan por la misma etapa.")
         barra = {"id": "Y1", "kind": "Y", "arriba": [], "abajo": []}
         aviso, = validar_barras({}, [barra])
         self.assertEqual(amable(aviso.message), "Y1 no tiene nada conectado. Únela o elimínala.")

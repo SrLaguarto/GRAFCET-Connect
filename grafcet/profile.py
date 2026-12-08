@@ -112,7 +112,9 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("temporal.coincidencias", "Lote y vencimiento en el mismo instante: primero el vencimiento si el lote cambia su base, "
        "si no juntos; un rebote durante la desconexión la mantiene verdadera", "provisional",
        "decisión del responsable, comparador 27-10-2026, 4.1 A, 4.2 A y 4.3 A (cierra H-17)", "REQ-TMP-03"),
-    _c("temporal.vencimientos-simultaneos", "Varios vencimientos en el mismo instante (independientes del orden)", "provisional", "I (U-01)", "REQ-TMP-02"),
+    _c("temporal.vencimientos-simultaneos",
+       "Varios vencimientos en el mismo instante: se procesan juntos, como un solo instante",
+       "provisional", "decisión del responsable, 8-dic-2026 (como 4.3 A)", "REQ-TMP-02"),
     _c("temporal.duracion-etapa-inicial", "La duración de una etapa inicial cuenta desde τ=0 (oráculos T-12a/T-12c)", "provisional", "I; decisión del responsable, hoja 08 1.4 A", "REQ-TMP-02"),
     _c("temporal.reentrada-virtual", "Salida y reentrada en el mismo instante: la duración de la etapa no se interrumpe",
        "provisional", "decisión del responsable de producto, 25-10-2026 (P-IMP-18; cierra H-09)", "REQ-TMP-02"),

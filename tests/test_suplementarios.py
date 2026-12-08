@@ -262,15 +262,16 @@ class BloqueosU(unittest.TestCase):
         exprs = {e["text"]: e for e in m.doc["expressions"]}
         self.assertEqual(texto(exprs["delay(0 s, p, 2 s)"]), "p/2s")
 
-    def test_SU06_vencimientos_que_dependen_del_orden(self):
-        """REQ-TMP-03, REQ-SEM-08: vencimientos simultáneos con efecto mutuo (U-06)."""
+    def test_SU06_vencimientos_simultaneos_en_un_solo_instante(self):
+        """REQ-TMP-03, REQ-SEM-08: vencimientos simultáneos se procesan juntos en un solo instante (P-IMP-216)."""
         m = M().step("A", True).step("B").step("C", True).step("D")
         m.trans("t", ["A"], ["B"], "delay(2 s, active(A), 0 s)")
         m.trans("u", ["C"], ["D"], "delay(2 s, active(C), 0 s) AND active(A)")
         s = session(m.compile())
         s.run()
-        self.assertEqual(q(s), ("D-SEM-PENDIENTE", "U-06"))
-        self.assertEqual(s.z.situation, {"A", "C"})
+        self.assertEqual(s.status, "finalizada")
+        self.assertEqual(s.diagnostics, [])
+        self.assertEqual(s.z.situation, {"B", "D"})
 
     def test_SU07_fuente_de_nivel_y_transicion_sin_lados(self):
         """REQ-MOD-04: fuente de nivel y transición sin lados no compilan (comparador 6.2 A y 6.4 A); con «detener», U-07."""

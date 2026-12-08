@@ -962,8 +962,8 @@ class Simulacion:
         return True
 
     def _diag_llano(self, d: dict[str, Any] | None, vista: Vista | None = None) -> dict[str, Any] | None:
-        """El diagnóstico de la sesión con su texto en lenguaje llano cuando hace falta el modelo para nombrar los elementos (hoy, los
-        vencimientos simultáneos cuyo resultado depende del orden: sus transiciones o acciones por su etiqueta y no por sus claves)."""
+        """El diagnóstico de la sesión con su texto en lenguaje llano cuando hace falta el modelo para nombrar los elementos (hoy, las
+        coincidencias de lote y vencimiento: sus transiciones o acciones por su etiqueta y no por sus claves)."""
         vista = vista or self.v
         if d is None or vista is None:
             return d

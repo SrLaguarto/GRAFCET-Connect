@@ -154,7 +154,7 @@ def main() -> int:
           "3. La duración de una etapa inicial cuenta desde τ=0 según T-12a/T-12c (tensión H-02). Si el revisor "
           "normativo extiende U-09 a este caso, la capacidad `temporal.duracion-etapa-inicial` pasa a no soportada.",
           "4. La coincidencia de lote y vencimiento sigue la respuesta del responsable (comparador 4.1 A y 4.3 A, "
-          "P-IMP-22; cierra H-17). Los vencimientos simultáneos que dependen del orden siguen bloqueados (U-06).",
+          "P-IMP-22; cierra H-17). Los vencimientos simultáneos se procesan juntos, como un solo instante (P-IMP-216).",
           "5. La ejecución jerárquica (forzado, macroetapas, encapsulación) sigue el documento 06 (P-IMP-23). Sus "
           "interacciones abiertas (U-08, cuestiones 7.2–7.8) se detienen por defecto.",
           "", "Responsables según el paquete: decisiones P → responsable de producto; I/U → revisor normativo; "

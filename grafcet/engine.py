@@ -13,8 +13,8 @@ Lo que no fija: cuando el resultado dependería de una cuestión abierta, el con
 detiene con D-SEM-PENDIENTE, se conserva el último estado estable y no se elige
 ninguna alternativa (U-03, U-04, U-05, U-06, U-07, U-09; hallazgos H-05, H-09).
 Regla general: si todas las lecturas posibles dan el mismo resultado (lecturas de un
-evento en evoluciones posteriores, orden de vencimientos simultáneos), el resultado no
-depende de la cuestión y se acepta; si difieren, se bloquea.
+evento en evoluciones posteriores), el resultado no depende de la cuestión y se acepta;
+si difieren, se bloquea.
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Generator, Iterable
 
 from . import expressions as ex
-from . import hierarchy, independencia
+from . import hierarchy
 from .diagnostics import Diagnostic, DiagnosticError
 from .model import Action, CompiledModel, TemporalSpec, constant_value
 from .profile import blocked, normalize_options, profile_ref
@@ -701,66 +701,6 @@ def run_full(cm: CompiledModel, z: State, stim: Stimulus, budget: int = DEFAULT_
         return stop.value
 
 
-def check_simultaneous_expiries(cm: CompiledModel, z: State, stim: Stimulus, budget: int,
-                                options: dict[str, str] | None = None) -> Diagnostic | None:
-    """Varios vencimientos en el mismo instante: se aceptan solo si el resultado no depende del orden (U-06, L-04).
-
-    Sin tope de vencimientos. Primero se reparten en grupos que no pueden afectarse entre sí (independencia.py); un
-    grupo de una sola clave no necesita comprobación. Dentro de cada grupo se recorren los subconjuntos de claves
-    nivel a nivel: los estados alcanzables aplicando de uno en uno las claves de cada subconjunto, sin repetir los
-    equivalentes. El conjunto de estados finales de todos los órdenes es el del grupo completo, así que el veredicto es
-    el de probar todas las permutaciones con n·2^(n-1) ejecuciones en vez de n!. Si aplicar el grupo junto no se
-    estabiliza no se opina: la ejecución real da su propio diagnóstico.
-    """
-    if len(stim.expiring) < 2:
-        return None
-    for grupo in independencia.grupos_de_vencimientos(cm, stim.expiring):
-        if len(grupo) < 2:
-            continue
-        ref = run_full(cm, z, Stimulus("vencimiento", stim.time, None, grupo), budget, options)
-        if ref.status != "estable":
-            return None
-        dg = _orden_del_grupo(cm, z, stim.time, grupo, ref.state, budget, options)
-        if dg is not None:
-            return dg
-    return None
-
-
-def _orden_del_grupo(cm: CompiledModel, z: State, t: int, grupo: tuple[str, ...], ref: State, budget: int,
-                     options: dict[str, str] | None) -> Diagnostic | None:
-    """Comprueba un grupo de 2 o más vencimientos: todos los órdenes deben dar el estado de aplicarlos juntos."""
-    def depende(orden: tuple[str, ...], otro: str) -> Diagnostic:
-        dg = blocked("temporal.coincidencias", "vencimientos simultáneos cuyo resultado depende del orden "
-                     f"({', '.join(orden)}{' frente a ' + otro if otro else ''}; grupo {', '.join(grupo)})")
-        dg.evidence["claves"] = ", ".join(grupo)  # las claves del grupo, para que la pantalla nombre los elementos (no cambia el texto)
-        return dg
-
-    n = len(grupo)
-    # nivel anterior: máscara de subconjunto → [(estado, orden con el que se llegó a él)], sin estados equivalentes
-    nivel: dict[int, list[tuple[State, tuple[str, ...]]]] = {0: [(z, ())]}
-    for _ in range(n):
-        siguiente: dict[int, list[tuple[State, tuple[str, ...]]]] = {}
-        for mask in sorted({m | (1 << i) for m in nivel for i in range(n) if not m & (1 << i)}):
-            alcanzados: list[tuple[State, tuple[str, ...]]] = []
-            for i in range(n):
-                if not mask & (1 << i):
-                    continue
-                for estado, orden in nivel[mask & ~(1 << i)]:
-                    out = run_full(cm, estado, Stimulus("vencimiento", t, None, (grupo[i],)), budget, options)
-                    if out.status != "estable":
-                        return depende(orden + (grupo[i],), "")
-                    if not any(out.state.equivalent(e) for e, _ in alcanzados):
-                        alcanzados.append((out.state, orden + (grupo[i],)))
-            siguiente[mask] = alcanzados
-        nivel = siguiente
-    finales = nivel[(1 << n) - 1]
-    if len(finales) > 1:
-        return depende(finales[0][1], ", ".join(finales[1][1]))
-    if not finales[0][0].equivalent(ref):
-        return depende(finales[0][1], "todos a la vez")
-    return None
-
-
 # --- Inicialización ------------------------------------------------------------------
 
 def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str] | None = None
@@ -1035,11 +975,6 @@ class Session:
         if isinstance(nxt, Diagnostic):
             self._fail(nxt)
             return False
-        if nxt.kind == "vencimiento":
-            dg = check_simultaneous_expiries(self.cm, self.z, nxt, self.ctl.budget, self.options)
-            if dg is not None:
-                self._fail(dg)
-                return False
         self._stim = nxt
         self._gen = run_context(self.cm, self.z, nxt, self.ctl)
         self._work = None
