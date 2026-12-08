@@ -1093,13 +1093,14 @@ class Simulacion:
         with self.candado:  # la foto del estado del motor, con el candado; se dibuja sin él (E7)
             M, S = self.v.model, self.v.state()
         simulando = self.modo == "simular"  # al editar, el dibujo, el estado y el título son los de la edición
+        stable, rec = S["status"] == "pausada-estable", S["status"] == "pausada-recorrido"
         if simulando:
             label, color = ESTADOS.get(S["status"], (S["status"], "muted"))
-            # el estado del motor se dice con las mismas palabras de siempre (estable, en recorrido…), en mayúsculas
-            self._poner_chip({"err": "error", "virt": "aviso"}.get(color, "simular"), f"SIMULACIÓN · {label.upper()}",
-                             f"Simulación en curso, {label}. Detener detiene y vuelve a editar")
+            texto = "SIMULACIÓN" if stable else f"SIMULACIÓN · {label.upper()}"
+            detalle = "" if stable else f", {label}"
+            ayuda = f"Simulación en curso{detalle}. Detener detiene y vuelve a editar"
+            self._poner_chip({"err": "error", "virt": "aviso"}.get(color, "simular"), texto, ayuda)
             self.ayuda.setText(M["help"]);self.ayuda.setToolTip(M["help"])
-        stable, rec = S["status"] == "pausada-estable", S["status"] == "pausada-recorrido"
         self._diagnostico(S, rec)
         if simulando:
             estado_dibujo = S if "time" in S else {}

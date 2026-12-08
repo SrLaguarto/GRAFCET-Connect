@@ -60,7 +60,8 @@ class Favoritos(BaseQt):
         w.cambiar_modo("simular")
         QApplication.processEvents()
         self.assertFalse(barra.isVisible())
-        self.assertIn("SIMULACIÓN", w.estado.text())
+        self.assertEqual(w.estado.text(), "SIMULACIÓN")
+        self.assertEqual(w.estado.toolTip(), "Simulación en curso. Detener detiene y vuelve a editar")
         w.cambiar_modo("editar")
         QApplication.processEvents()
         self.assertTrue(barra.isVisible())
@@ -214,7 +215,7 @@ class Favoritos(BaseQt):
             self.assertLessEqual(w.estuche_vistas.geometry().right(), w.fila_pestanas.width() - 9)
         for modo, color in (("editar", estilo.ACENTO), ("simular", "#22c55e"),
                             ("aviso", estilo.AVISO), ("error", estilo.ERROR)):
-            w._poner_chip(modo, "SIMULACIÓN · ESTABLE", "Descripción completa")
+            w._poner_chip(modo, "SIMULACIÓN", "Descripción completa")
             self.assertEqual(w.estado.color_modo, color)
             self.assertEqual(w.estado.toolTip(), "Descripción completa")
 
@@ -230,7 +231,7 @@ class Favoritos(BaseQt):
     def test_SFAV12_modo_va_tras_pestanas_si_el_centro_no_cabe(self):
         w, e, barra = self.preparar(960, 1032)
         w.luz_es.setFixedWidth(250)
-        w._poner_chip("simular", "SIMULACIÓN · ESTABLE", "Estado de la simulación")
+        w._poner_chip("aviso", "SIMULACIÓN · EN RECORRIDO (SITUACIÓN INESTABLE)", "Estado de la simulación")
         for _ in range(5):
             QApplication.processEvents()
         self.assertTrue(w.estado.isVisible())

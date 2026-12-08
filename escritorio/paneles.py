@@ -99,7 +99,7 @@ class EtiquetaElidida(QLabel):
 
 
 class ChipModo(EtiquetaElidida):
-    """El chip del modo (EDICIÓN, SIMULACIÓN · ESTABLE…): texto en mayúsculas y, a la izquierda, un cuadrado que viene de la
+    """El chip del modo (EDICIÓN, SIMULACIÓN…): texto en mayúsculas y, a la izquierda, un cuadrado que viene de la
     notación: la etapa sin marcar al editar, la etapa activa (rellena) al simular. El relleno y el borde los pone la hoja de estilo;
     `marcador` es «vacio» o «lleno».
 
