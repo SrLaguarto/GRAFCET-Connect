@@ -425,6 +425,7 @@ class Simulacion:
         if s is not None:
             self.v.s = Session(s.cm, s.scenario, s.ctl.budget, options=s.options)
             self.v.start_diags = []
+            self._previo_tablas = None
 
     def _preparar_sesion(self) -> bool:
         """Compila lo que se edita y deja en self.v una sesión nueva, estable y en la situación inicial (Play siempre
@@ -471,6 +472,7 @@ class Simulacion:
                 avisar(self, TITULO, texto)
                 return False
         self.v = nueva
+        self._previo_tablas = None
         self.fuente = {"tipo": "editor"}
         self._avisos_ejecucion = []
         self._entradas()
@@ -523,20 +525,27 @@ class Simulacion:
             if del_t.cortas != cortas:
                 del_t.cortas = cortas
 
+    @staticmethod
+    def _ancho_valor(texto: str, es_bool: bool, cifras: QFontMetrics) -> int:
+        return 34 if es_bool else cifras.horizontalAdvance(texto) + 8
+
     def _planes_vars(self) -> list[dict[str, Any]]:
-        """Repartos de «Salidas y variables» conservando todas las cabeceras completas y solo abreviando «Modo» si hace falta."""
+        """Repartos de «Salidas y variables», con el mayor ancho de «Valor» que han pedido estas filas."""
         self._asegurar_cabeceras_tablas()
         fm, cifras, cab = self._medidas_tabla(self.t_vars)
         t = self.t_vars
-        hay_bool = any(
-            (it := t.item(r, 2)) is not None and (bool(it.data(ROL_BOOLEANO_CONSOLA)) or it.text() in ("0", "1", "ON", "OFF"))
+        valor = cab("Valor")
+        if self._previo_tablas is not None:
+            valor = max(valor, self._previo_tablas[4][0][0]["anchos"][2])
+        anchos_valor = (
+            self._ancho_valor(it.text(), it.data(ROL_BOOLEANO_CONSOLA), cifras)
             for r in range(t.rowCount())
+            if (it := t.item(r, 2)) is not None
         )
-        valor = max(cab("Valor"), 34 if hay_bool else 0, self._ancho_celdas(t, 2, cifras, 8))
+        valor = max(valor, max(anchos_valor, default=0))
         cel_et = self._ancho_celdas(t, 3, fm, 8)
         etapas = max(cab("Etapas"), min(cel_et, cab("Etapas") + 16))
         hay_mem = any((it := t.item(r, 1)) is not None and it.text() == "memorizada" for r in range(t.rowCount()))
-        hay_cont = any((it := t.item(r, 1)) is not None and it.text() == "salida continua" for r in range(t.rowCount()))
         txt_modo = "memorizada" if hay_mem else "continua"
         modo = max(cab("Modo"), fm.horizontalAdvance(txt_modo) + 10)
         modo_corto = max(cab("Modo"), fm.horizontalAdvance("cont.") + 8, fm.horizontalAdvance("mem.") + 8)
@@ -547,14 +556,17 @@ class Simulacion:
         self.t_vars.itemDelegateForColumn(1).corto = plan["modo_corto"]
 
     def _planes_temp(self) -> list[dict[str, Any]]:
-        """Repartos de «Temporizadores» con todas las cabeceras completas y anchos ajustados al contenido real (sin TB1 ni R-TAB)."""
+        """Reserva el ancho de los estados y de los tiempos que puede mostrar cada consigna."""
         self._asegurar_cabeceras_tablas()
         fm, cifras, cab = self._medidas_tabla(self.t_temp)
         t = self.t_temp
-        lleva = max(cab("Lleva"), self._ancho_celdas(t, 2, cifras, 8))
+        lleva = cab("Lleva")
+        for texto in self._textos_columna(t, 3):
+            segundos = texto.removesuffix(" s").partition(",")[0]
+            # «Lleva» (t_trunc) puede mostrar dos decimales aunque la consigna sea entera.
+            lleva = max(lleva, cifras.horizontalAdvance(f"{segundos},00 s") + 8)
         consigna = max(cab("Consigna"), self._ancho_celdas(t, 3, cifras, 8))
-        est_celdas = self._ancho_celdas(t, 1, fm, 8)
-        estado = max(cab("Estado"), est_celdas if t.rowCount() else fm.horizontalAdvance("en curso") + 8)
+        estado = max(cab("Estado"), max(fm.horizontalAdvance(txt) for txt, _ in _ESTADOS_TEMP.values()) + 8)
         return [{"anchos": {1: estado, 2: lleva, 3: consigna}, "corto": False}]
 
     def _elegir_plan_temp(self, plan: dict[str, Any]) -> None:
@@ -1423,15 +1435,19 @@ class Simulacion:
             if a != b or (meta is not None and (prev_meta is None or meta[r] != prev_meta[r]))
         ]
         self._filas(t, ahora, col_color, cifras, meta=meta, indices=cambiadas)
+        cambia_col3 = any(a[3] != b[3] for a, b in zip(ahora, antes))
         cambio_ctx = False
-        if t is self.t_vars and any(a[3] != b[3] for a, b in zip(ahora, antes)):
+        if t is self.t_vars and cambia_col3:
             cambio_ctx = self._del_vars[1].contexto.fijar(self._textos_columna(t, 3))
-        cambio_plan = prev_planes is None or (meta is not None and meta != prev_meta)
-        if not cambio_plan:
-            for a, b in zip(ahora, antes):
-                if a != b and (a[1] != b[1] or a[2] != b[2] or a[3] != b[3]):
-                    cambio_plan = True
-                    break
+        cambio_plan = prev_planes is None or cambia_col3
+        if not cambio_plan and meta is not None:
+            _, medidas_cifras, _ = self._medidas_tabla(t)
+            ancho_valor = prev_planes[0]["anchos"][2]
+            cambio_plan = any(
+                self._ancho_valor(ahora[r][2], meta[r][1], medidas_cifras) > ancho_valor
+                for r in cambiadas
+                if ahora[r][2] != antes[r][2] or prev_meta is None or meta[r] != prev_meta[r]
+            )
         reparto = self._reparto[idx]
         planes_ahora = reparto.planes() if cambio_plan else prev_planes
         if planes_ahora != prev_planes:
@@ -1453,14 +1469,21 @@ class Simulacion:
         """Las tablas de Variables y Temporizadores. Si no cambia ninguna fila ni el ancho, no se toca nada; si cambia el texto o el color
         de algunas filas, se miden esas filas y las que puedan elidirse si cambian las contribuciones. Si
         cambian los nombres de la primera columna o el número de filas, la rutina completa (`_variables_completo`, la que vigila ESC-6)."""
-        if not self.refresco_conexion.tablas_cambiadas(M, S):
+        if not self.refresco_conexion.tablas_cambiadas(M, S) and self._previo_tablas is not None:
             return
         rows, filas_t, meta_vars = self._filas_y_meta(M, S, self.nombre, self._mapa_etapas(M))
         clave, previo = self._clave_tablas(), self._previo_tablas
-        mismos_nombres = (previo is not None and previo[2] == clave and len(previo[0]) == len(rows) and len(previo[1]) == len(filas_t)
-                          and all(a[0] == b[0] for a, b in zip(previo[0], rows))
-                          and all(a[0] == b[0] for a, b in zip(previo[1], filas_t)))
-        if not mismos_nombres:
+        mismas_vars = (
+            previo is not None and len(previo[0]) == len(rows)
+            and all(a[:2] == b[:2] for a, b in zip(previo[0], rows))
+        )
+        if not mismas_vars:
+            self._previo_tablas = None
+        mismas_tablas = (
+            mismas_vars and previo[2] == clave and len(previo[1]) == len(filas_t)
+            and all(a[0] == b[0] for a, b in zip(previo[1], filas_t))
+        )
+        if not mismas_tablas:
             planes_v, planes_t = self._variables_completo(M, S)
         else:
             prev_meta = previo[3] if len(previo) > 3 else None

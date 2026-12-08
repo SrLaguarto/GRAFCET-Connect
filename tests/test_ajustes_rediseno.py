@@ -1,6 +1,7 @@
 """Ajustes de la rama de rediseño: columnas de las tablas de estado sin esconder, panel derecho de 270 px, tope del panel inferior y
 paleta de operadores en una fila en ventanas bajas."""
 import unittest
+from unittest.mock import patch
 
 from test_editor_cadenas import BaseQt, QT
 
@@ -50,6 +51,72 @@ class Rediseno(BaseQt):
         self.assertEqual(w.t_vars.itemDelegateForColumn(1).displayText("salida continua", None), "continua")
         w._elegir_plan_vars(w._planes_vars()[1])
         self.assertEqual(w.t_vars.itemDelegateForColumn(1).displayText("salida continua", None), "cont.")
+
+    def test_SRED07_anchos_estables_mientras_cuenta_el_temporizador(self):
+        w = self.w
+        w.cargar_ejemplo("temporizada")
+        w.resize(1366, 768)
+        w.show()
+        self.assertTrue(w.cambiar_modo("simular"))
+        QApplication.processEvents()
+        tabla = w.t_temp
+        self.assertEqual(tabla.item(0, 2).text(), "—")
+        anchos = [tabla.columnWidth(c) for c in range(4)]
+
+        w._cambiar_tipo_entrada("marcha", True)
+        w.botones["marcha"].click()
+        reparto = w._reparto[1]
+        with patch.object(reparto, "planes", wraps=reparto.planes) as planes:
+            for avance, lleva in ((200_000, "0,2 s"), (690_000, "0,89 s"), (110_000, "1 s")):
+                with self.subTest(lleva=lleva):
+                    w._act("avanzar", us=avance)
+                    self.assertEqual(tabla.item(0, 2).text(), lleva)
+                    self.assertEqual([tabla.columnWidth(c) for c in range(4)], anchos)
+            planes.assert_not_called()
+
+    def test_SRED08_anchos_estables_para_valores_numericos(self):
+        w, e = self.vacio()
+        self.cadena(e)
+        self.assertIsNone(e.nueva_variable("cuenta", "internal", {"kind": "decimal", "scale": 1}))
+        cuenta = next(v["id"] for v in e.ed.model["variables"] if v["name"] == "cuenta")
+        w.resize(1366, 768)
+        w.show()
+        self.assertTrue(w.cambiar_modo("simular"))
+        QApplication.processEvents()
+        tabla = w.t_vars
+        self.assertEqual(tabla.item(0, 2).text(), "0")
+        inicial = tabla.columnWidth(2)
+        self.assertLessEqual(sum(tabla.columnWidth(c) for c in range(4)), tabla.viewport().width())
+        anterior = inicial
+        _, cifras, _ = w._medidas_tabla(tabla)
+        reparto = w._reparto[0]
+        valores = (("12.5", "12,5"), ("-9223372036854775808", "-9223372036854775808"), ("0", "0"))
+
+        for valor, texto in valores:
+            with self.subTest(valor=valor):
+                necesario = cifras.horizontalAdvance(texto) + 8
+                with patch.object(reparto, "planes", wraps=reparto.planes) as planes:
+                    w._variables(w.v.model, {"values": {cuenta: valor}})
+                    if necesario <= anterior:
+                        planes.assert_not_called()
+                celda = tabla.item(0, 2)
+                self.assertEqual(celda.text(), texto)
+                self.assertEqual(celda.toolTip(), texto)
+                self.assertEqual(tabla.columnWidth(2), max(anterior, necesario))
+                anterior = tabla.columnWidth(2)
+
+        self.assertGreater(anterior, inicial)
+        w.reiniciar()
+        QApplication.processEvents()
+        self.assertEqual(tabla.item(0, 2).text(), "0")
+        self.assertEqual(tabla.columnWidth(2), inicial)
+
+        w._variables(w.v.model, {"values": {cuenta: valores[1][0]}})
+        self.assertGreater(tabla.columnWidth(2), inicial)
+        self.assertTrue(w.cambiar_modo("editar"))
+        self.assertLessEqual(tabla.columnWidth(2), inicial)
+        self.assertTrue(w.cambiar_modo("simular"))
+        self.assertEqual(tabla.columnWidth(2), inicial)
 
     def test_SRED02_panel_derecho_de_270_px_desde_1280(self):
         """REQ-EDT-09, REQ-EDT-07: el panel derecho mide 270 px desde 1280 px de ancho de ventana (Variables, y la simulación lo conserva
