@@ -43,6 +43,7 @@ class Programador(QWidget):
         self._rehecho: list[Any] = []
         self.en_fila = False
         self._adoptada = False
+        self._recorte_catalogo = 0
 
         raiz = QVBoxLayout(self)
         raiz.setContentsMargins(0, 0, 0, 0)
@@ -238,18 +239,25 @@ class Programador(QWidget):
 
     def ajustar_corte_catalogo(self) -> None:
         """Recorta el margen inferior cuando hay scroll para no partir ninguna fila por la mitad."""
-        if self.en_fila:
-            self._sc_paleta.setViewportMargins(0, 0, 0, 0)
-            return
         sa = self._sc_paleta
+        if self.en_fila:
+            if self._recorte_catalogo != 0:
+                self._recorte_catalogo = 0
+                sa.setViewportMargins(0, 0, 0, 0)
+            return
         vsb = sa.verticalScrollBar()
         if not sa.isVisible() or sa.height() <= 0:
             return
-        sa.setViewportMargins(0, 0, 0, 0)
-        if not vsb.isVisible() or vsb.maximum() <= 0:
-            return
-        vp_h = sa.viewport().height()
+        vp_h = sa.viewport().height() + self._recorte_catalogo
         if vp_h <= 0:
+            return
+        sin_scroll = (not vsb.isVisible() or vsb.maximum() <= 0) or (
+            self._recorte_catalogo > 0 and self.paleta.height() <= vp_h
+        )
+        if sin_scroll:
+            if self._recorte_catalogo != 0:
+                self._recorte_catalogo = 0
+                sa.setViewportMargins(0, 0, 0, 0)
             return
         scroll_y = vsb.value()
         pv = self.paleta
@@ -269,7 +277,8 @@ class Programador(QWidget):
                 candidato = vp_h - arriba
                 if 0 < candidato < vp_h - 24:
                     recorte = max(recorte, candidato)
-        if recorte > 0:
+        if recorte != self._recorte_catalogo:
+            self._recorte_catalogo = recorte
             sa.setViewportMargins(0, 0, 0, recorte)
 
     def hideEvent(self, event: Any) -> None:  # noqa: N802

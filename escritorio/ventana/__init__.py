@@ -10,6 +10,7 @@ from __future__ import annotations
 # Todo lo que importaba el módulo `ventana.py` sigue disponible aquí (las pruebas y otros módulos lo leen desde `escritorio.ventana`).
 # flake8: noqa: F401
 import copy
+import gc
 import html
 import weakref
 import json
@@ -102,6 +103,8 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         instalar_idioma()
         instalar_ayudas()
         estilo_botones.instalar()  # (iconos y textos de los botones de herramientas, centrados; una sola vez)
+        if gc.get_threshold()[2] < 100:
+            gc.set_threshold(2_000, 10, 100)
         super().__init__()
         self._menu_bar = QMenuBar(self)
         self._menu_bar.setNativeMenuBar(False)

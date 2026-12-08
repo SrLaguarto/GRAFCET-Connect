@@ -522,7 +522,7 @@ class Vista:
                  presentation: dict[str, Any] | None = None, link_styles: dict[str, Any] | None = None,
                  draft_actions: list[dict[str, Any]] | None = None,
                  action_layouts: dict[str, str] | None = None, comments: dict[str, str] | None = None,
-                 orientations: dict[str, str] | None = None) -> None:
+                 orientations: dict[str, str] | None = None, *, con_enlaces: bool = True) -> None:
         m, layout = build()
         # comentarios de etapas y transiciones (presentación: nunca entran en el significado ni en la simulación)
         self.comments = {n["elementRef"]: n["text"] for n in (presentation or {}).get("notes", [])
@@ -574,8 +574,9 @@ class Vista:
             self.model["linkStyles"] = styles
             self.model["draftActions"] = self.draft_actions
             self.model["actionLayouts"] = self.action_layouts  # colocación de las acciones de cada etapa o grupo suelto
-            from .routing import enlaces
-            self.model["links"] = enlaces(self.model)
+            if con_enlaces:
+                from .routing import enlaces
+                self.model["links"] = enlaces(self.model)
         except (KeyError, TypeError, ValueError, AttributeError, IndexError):
             # Documento demasiado dañado para dibujarlo: no se dibuja nada y se listan los errores
             self.texts = {}

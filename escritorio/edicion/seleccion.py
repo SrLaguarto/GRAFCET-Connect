@@ -5,9 +5,11 @@ from typing import Any, Callable
 from PySide6.QtCore import QPointF, QRectF, Qt
 from ..anotaciones import rect as rect_anotacion
 from ..diagrama import (
-    EVOLUCION_HORIZONTAL, H, TB, _distancia, barra, caja_barra, cajas_parciales, elemento_en, enlaces,
+    EVOLUCION_HORIZONTAL, H, SX, TB, _Pintor, _distancia, barra, caja_barra, cajas_parciales, elemento_en, enlaces,
     orientaciones, posiciones,
 )
+from ..geometria import textos as geo_textos
+from grafcet.routing import orientacion
 from .constantes import CON_CONDICION
 
 
@@ -77,7 +79,7 @@ class _Seleccion:
     def _elemento_sin_marco(self, p: QPointF, cajas: dict[str, dict[str, float]] | None = None) -> str | None:
         """El elemento bajo el punto, salvo el marco de un parcial (su borde o su nombre, que se selecciona pero no es un
         elemento al que unir nada): para soltar un enlace, soltar ahí es soltar en un hueco."""
-        ident = elemento_en(self.M, p, cajas)
+        ident = elemento_en(self.M, p, {})
         return None if ident is not None and any(q["id"] == ident for q in self.M["partials"]) else ident
 
     def explicito(self, f: Callable[..., Any], *args: Any) -> Any:
@@ -223,34 +225,56 @@ class _Seleccion:
         no hay nada seleccionado que esté dibujado. Es lo que encuadra «Centrar selección» (`VistaDiagrama.centrar_seleccion`).
         Con `ids`, la de esos elementos en vez de la selección."""
         elegidos = self.sel if ids is None else ids
-        M, pos = self.M, posiciones(self.M)
-        trans = orientaciones(M)
+        if not elegidos:
+            return None
+        M = self.M
+        pos = posiciones(M)
+        trans_por_id = {t["id"]: t for t in M["transitions"]}
         acciones = {c["id"]: c for c in getattr(self.diagrama, "cajas_acciones", None) or []}
         ordenes = {c["id"]: c for c in getattr(self.diagrama, "cajas_ordenes", None) or []}
-        marcos, rutas = cajas_parciales(M), {e["id"]: e["pts"] for e in enlaces(M)}
-        uniones = {u["id"]: [q for tramo in u["trazos"] for q in tramo] for u in getattr(self.diagrama, "uniones_acciones", None) or []}
-        textos = self._textos_transiciones() if any(i in trans for i in elegidos) else []
+        marcos: dict[str, dict[str, float]] | None = None
+        rutas: dict[str, list[tuple[float, float]]] | None = None
+        uniones: dict[str, list[tuple[float, float]]] | None = None
         puntos: list[QRectF] = []
         for ident in elegidos:
             if n := self.anotacion(ident):
                 puntos.append(rect_anotacion(n))
             elif ident in pos:
                 x, y = pos[ident]
-                puntos.append(caja_barra(trans[ident], x, y) if ident in trans else QRectF(x - H, y - H, 2 * H, 2 * H))
+                t = trans_por_id.get(ident)
+                if t is not None:
+                    puntos.append(caja_barra(orientacion(t), x, y))
+                    for r in geo_textos.rects_textos_t(t, x, y, _Pintor.ancho):
+                        if r is not None:
+                            puntos.append(QRectF(*r))
+                else:
+                    puntos.append(QRectF(x - H, y - H, 2 * H, 2 * H))
                 puntos += [QRectF(*c["rect"]) for c in (*acciones.values(), *ordenes.values()) if c["etapa"] == ident]
-                puntos += [r for r, tid in textos if tid == ident]
             elif (b := self._barra(ident)) is not None:
                 puntos.append(QRectF(*barra(b)))
             elif ident in acciones or ident in ordenes:
                 puntos.append(QRectF(*(acciones.get(ident) or ordenes[ident])["rect"]))
-            elif ident in marcos:
-                c = marcos[ident]
-                puntos.append(QRectF(c["x0"], c["y0"], c["x1"] - c["x0"], c["y1"] - c["y0"]))
-            elif ident in uniones or ident in rutas:
-                for qx, qy in uniones.get(ident) or rutas[ident]:
-                    puntos.append(QRectF(qx, qy, 0, 0))
-            elif (d := next((d for d in M.get("drafts", []) if d["id"] == ident), None)) is not None and d["from"] in pos and d["to"] in pos:
-                puntos += [QRectF(*pos[d["from"]], 0, 0), QRectF(*pos[d["to"]], 0, 0)]
+            else:
+                if marcos is None:
+                    marcos = cajas_parciales(M)
+                if ident in marcos:
+                    c = marcos[ident]
+                    puntos.append(QRectF(c["x0"], c["y0"], c["x1"] - c["x0"], c["y1"] - c["y0"]))
+                    continue
+                if uniones is None:
+                    uniones = {
+                        u["id"]: [q for tramo in u["trazos"] for q in tramo]
+                        for u in getattr(self.diagrama, "uniones_acciones", None) or []
+                    }
+                    rutas = {e["id"]: e["pts"] for e in enlaces(M)}
+                if ident in uniones or (rutas is not None and ident in rutas):
+                    for qx, qy in uniones.get(ident) or rutas[ident]:
+                        puntos.append(QRectF(qx, qy, 0, 0))
+                elif (
+                    (d := next((d for d in M.get("drafts", []) if d["id"] == ident), None)) is not None
+                    and d["from"] in pos and d["to"] in pos
+                ):
+                    puntos += [QRectF(*pos[d["from"]], 0, 0), QRectF(*pos[d["to"]], 0, 0)]
         if not puntos:
             return None
         x0, y0 = min(r.left() for r in puntos), min(r.top() for r in puntos)
@@ -270,19 +294,21 @@ class _Seleccion:
             return {programable[1]: marca.adjusted(-2, -2, 2, 2), "accion": QRectF(x, y, w, h).adjusted(-3, -3, 3, 3)}
         if not ident:
             return {}
+        t = next((t for t in self.M["transitions"] if t["id"] == ident), None)
+        if t is not None:  # el trazo y los textos de la transición (etiqueta y receptividad)
+            x = t["x"] + SX
+            y = t["y"]
+            giro = orientacion(t)
+            caja = caja_barra(giro, x, y)
+            y_cond = y - TB - 26 if giro in EVOLUCION_HORIZONTAL else y - 12
+            caja = caja.united(QRectF(x - 1, y_cond, 2, 21))
+            for r in geo_textos.rects_textos_t(t, x, y, _Pintor.ancho):
+                if r is not None:
+                    caja = caja.united(QRectF(*r))
+            return {"elemento": caja.adjusted(-3, -3, 3, 3)}
         pos = posiciones(self.M)
         if ident in pos:
             x, y = pos[ident]
-            trans = orientaciones(self.M)
-            if ident in trans:  # el trazo y los textos de la transición (etiqueta y receptividad)
-                giro = trans[ident]
-                caja = caja_barra(giro, x, y)
-                y_cond = y - TB - 26 if giro in EVOLUCION_HORIZONTAL else y - 12
-                caja = caja.united(QRectF(x - 1, y_cond, 2, 21))
-                for r, tid in self._textos_transiciones():
-                    if tid == ident:
-                        caja = caja.united(r)
-                return {"elemento": caja.adjusted(-3, -3, 3, 3)}
             return {"elemento": QRectF(x - H, y - H, 2 * H, 2 * H).adjusted(-3, -3, 3, 3)}
         caja = next((QRectF(*c["rect"]) for c in getattr(self.diagrama, "cajas_acciones", None) or [] if c["id"] == ident), None)
         if caja is None:

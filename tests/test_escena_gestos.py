@@ -159,7 +159,11 @@ class PorGesto(TestCase):
                 f()
                 bombear()
             self.assertEqual((c["mostrar"].call_count, c["refrescar"].call_count, c["vista"].call_count), (1, 1, 1), nombre)
-            self.assertEqual(c["construir"].call_count, 2, f"{nombre}: el lienzo y la lupa, una vez cada uno")
+            self.assertEqual(
+                c["construir"].call_count,
+                1,
+                f"{nombre}: el lienzo construye una vez y la lupa reutiliza su modelo visual",
+            )
             self.assertLessEqual(dimensionar.call_count, 2, nombre)
             ch.comprobar_lupa(w, nombre)
             ch.comprobar(w, momento=f"tras {nombre} con Propiedades abiertas")

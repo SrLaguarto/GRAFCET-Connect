@@ -4,13 +4,16 @@ from math import ceil, floor
 
 from grafcet.routing import TALLO_T, _limpia, enlaces as recorridos, orientacion
 
-from .acciones import acciones_etapa, geometria_acciones
-from .base import EVOLUCION_HORIZONTAL, SX, Punto, Rect, caja_barra, caja_etapa, posiciones
+from .acciones import acciones_etapa, geometria_acciones, grupos_sueltos, rect_marca_accion
+from .base import (
+    ACT_BUS, ACT_LINK, EVOLUCION_HORIZONTAL, H, SX, TB, Punto, Rect, barra, caja_barra, caja_etapa, posiciones,
+)
 from .comentarios import distribuir
 from .enlaces import enlaces, recalcular
 from .indice_filas import IndiceFilas
 from .textos import (
-    MARGEN_COMENTARIO, _obstaculos_etiquetas_comentarios, pos_comentario_t, rects_comentarios, rects_textos_t,
+    MARGEN_COMENTARIO, _obstaculos_etiquetas_comentarios, pos_comentario_e, pos_comentario_t, rects_comentarios,
+    rects_textos_t,
 )
 
 MARGEN = 4
@@ -35,19 +38,193 @@ def segmentos(puntos):
 def _trazos_acciones(M, medir):
     for etapa in M["steps"]:
         acciones = acciones_etapa(M, etapa)
-        if acciones:
-            _, trazos = geometria_acciones(
-                etapa["x"] + SX, etapa["y"], acciones, etapa.get("actionLayout", "fila"), medir=medir,
-            )
-            for puntos in trazos:
-                yield from segmentos(puntos)
+        if not acciones:
+            continue
+        x = etapa["x"] + SX
+        y = etapa["y"]
+        disp = etapa.get("actionLayout", "fila")
+        if disp not in ("columna", "matriz-2", "fila-separada"):
+            yield Rect(x + H - 1, y - 1, ACT_LINK + 2, 2)
+            continue
+        _, trazos = geometria_acciones(x, y, acciones, disp, medir=medir)
+        for puntos in trazos:
+            yield from segmentos(puntos)
 
 
 def _libre(huella, obstaculos, margen=0):
-    return not any(
-        r.adjusted(-margen, -margen, margen, margen).intersects(o)
-        for r in huella if r is not None for o in obstaculos
+    zonas = [
+        r.adjusted(-margen, -margen, margen, margen) if margen else r
+        for r in huella if r is not None
+    ]
+    return not any(z.intersects(o) for z in zonas for o in obstaculos)
+
+
+def _choca_rect(comprobar, rect):
+    return any(r.intersects(rect) for r in comprobar)
+
+
+def _choca_cajas_acciones(cajas, comprobar, medir):
+    for a, ax, cy, w in cajas:
+        if _choca_rect(comprobar, Rect(ax, cy - H, w, 2 * H)):
+            return True
+        marca = rect_marca_accion(ax, cy, a, medir)
+        if marca is not None and _choca_rect(comprobar, marca):
+            return True
+    return False
+
+
+def _choca_nodos(anterior, tid, comprobar, limites, medir):
+    cx0, cy0, cx1, cy1 = limites
+    for otra in anterior.get("transitions", []):
+        if otra["id"] == tid:
+            continue
+        tx = otra["x"] + SX
+        ty = otra["y"]
+        if ty + 31 <= cy0 or ty - 34 >= cy1:
+            continue
+        if _choca_rect(comprobar, caja_barra(orientacion(otra), tx, ty)):
+            return True
+        for rect in rects_textos_t(otra, tx, ty, medir):
+            if rect is not None and _choca_rect(comprobar, rect):
+                return True
+    for s in anterior.get("steps", []):
+        if s["id"] == tid:
+            continue
+        x = s["x"] + SX
+        y = s["y"]
+        if x + H > cx0 and x - H < cx1 and y + H > cy0 and y - H < cy1:
+            if _choca_rect(comprobar, caja_etapa(x, y)):
+                return True
+        acciones = acciones_etapa(anterior, s)
+        if not acciones or x + H + ACT_LINK >= cx1 or y - 42 >= cy1:
+            continue
+        disp = s.get("actionLayout", "fila")
+        if disp not in ("columna", "matriz-2") and y + 42 <= cy0:
+            continue
+        cajas = geometria_acciones(x, y, acciones, disp, medir=medir)[0]
+        if _choca_cajas_acciones(cajas, comprobar, medir):
+            return True
+    return False
+
+
+def _choca_otros_obstaculos(anterior, tid, comprobar, limites, medir):
+    cx0, cy0, cx1, cy1 = limites
+    for m in anterior.get("macros", []):
+        if m["id"] == tid:
+            continue
+        x = m["x"] + SX
+        y = m["y"]
+        if x + H > cx0 and x - H < cx1 and y + H > cy0 and y - H < cy1:
+            if _choca_rect(comprobar, caja_etapa(x, y)):
+                return True
+    for g, miembros in grupos_sueltos(anterior).items():
+        if g == tid:
+            continue
+        disp = (anterior.get("actionLayouts") or {}).get(g, "fila")
+        cajas = geometria_acciones(miembros[0]["x"] + SX, miembros[0]["y"], miembros, disp, True, medir=medir)[0]
+        if _choca_cajas_acciones(cajas, comprobar, medir):
+            return True
+    for b in anterior.get("bars", []):
+        if b["id"] == tid:
+            continue
+        bx, by, bw, bh = barra(b)
+        if _choca_rect(comprobar, Rect(bx, by, bw, max(float(bh), 4.0))):
+            return True
+    for n in anterior.get("annotations", []):
+        if n["id"] == tid:
+            continue
+        if _choca_rect(comprobar, Rect(n["x"] + SX, n["y"], n["width"], n["height"])):
+            return True
+    return False
+
+
+def _choca_obstaculos(anterior, tid, comprobar, limites, medir, medir_comentario):
+    if _choca_nodos(anterior, tid, comprobar, limites, medir):
+        return True
+    if _choca_otros_obstaculos(anterior, tid, comprobar, limites, medir):
+        return True
+    return _choca_comentarios(anterior, tid, comprobar, limites, medir, medir_comentario)
+
+
+def _choca_comentarios(anterior, tid, comprobar, limites, medir, medir_comentario):
+    _, cy0, cx1, cy1 = limites
+    for otra in anterior.get("transitions", []):
+        if otra["id"] == tid or not otra.get("comment"):
+            continue
+        yc = otra["y"] - TB - 14 if orientacion(otra) in EVOLUCION_HORIZONTAL else otra["y"]
+        cw, ch = medir_comentario(otra["comment"])
+        if yc + ch / 2 <= cy0 or yc - ch / 2 >= cy1:
+            continue
+        w = medir(otra["cond"], 14) if otra.get("cond") else 0.0
+        x, yc = pos_comentario_t(otra, otra["x"] + SX, otra["y"], w)
+        if _choca_rect(comprobar, Rect(x, yc - ch / 2, cw, ch)):
+            return True
+    for s in anterior.get("steps", []):
+        if s["id"] == tid or not s.get("comment"):
+            continue
+        x = s["x"] + SX
+        y = s["y"]
+        if x + H + 10 >= cx1:
+            continue
+        cw, ch = medir_comentario(s["comment"])
+        if y + ch / 2 <= cy0 or y - ch / 2 >= cy1:
+            continue
+        cajas = geometria_acciones(x, y, acciones_etapa(anterior, s), s.get("actionLayout", "fila"), medir=medir)[0]
+        xc, yc = pos_comentario_e(x, y, max([ax + w for _, ax, _, w in cajas] + [x + H]))
+        if _choca_rect(comprobar, Rect(xc, yc - ch / 2, cw, ch)):
+            return True
+    return False
+
+
+def _choca_lineas(vista, comprobar, limites, medir):
+    cx0, cy0, cx1, cy1 = limites
+    for e in enlaces(vista):
+        pts = e["pts"]
+        for (x, y), (u, v) in zip(pts, pts[1:]):
+            if (x, y) == (u, v):
+                continue
+            x0, x1 = (x - 1, u + 1) if x <= u else (u - 1, x + 1)
+            y0, y1 = (y - 1, v + 1) if y <= v else (v - 1, y + 1)
+            if x0 < cx1 and cx0 < x1 and y0 < cy1 and cy0 < y1:
+                if _choca_rect(comprobar, Rect(x0, y0, x1 - x0, y1 - y0)):
+                    return True
+    for s in vista["steps"]:
+        acciones = acciones_etapa(vista, s)
+        if not acciones:
+            continue
+        x = s["x"] + SX
+        y = s["y"]
+        if x + H - 1 >= cx1 or y - 1 >= cy1:
+            continue
+        disp = s.get("actionLayout", "fila")
+        if disp not in ("columna", "matriz-2", "fila-separada"):
+            if y + 1 > cy0 and x + H + ACT_LINK + 1 > cx0:
+                if _choca_rect(comprobar, Rect(x + H - 1, y - 1, ACT_LINK + 2, 2)):
+                    return True
+            continue
+        if disp == "fila-separada" and y + H + ACT_BUS + 1 <= cy0:
+            continue
+        _, trazos = geometria_acciones(x, y, acciones, disp, medir=medir)
+        for puntos in trazos:
+            for r in segmentos(puntos):
+                if _choca_rect(comprobar, r):
+                    return True
+    return False
+
+
+def _cabe_en_sitio(anterior, vista, tid, comprobar, medir, medir_comentario):
+    cajas = [r.limites() for r in comprobar if r.w and r.h]
+    if not cajas:
+        return True
+    limites = (
+        min(b[0] for b in cajas),
+        min(b[1] for b in cajas),
+        max(b[2] for b in cajas),
+        max(b[3] for b in cajas),
     )
+    if _choca_obstaculos(anterior, tid, comprobar, limites, medir, medir_comentario):
+        return False
+    return not _choca_lineas(vista, comprobar, limites, medir)
 
 
 def _indice(rectangulos):
@@ -317,9 +494,9 @@ def buscar_colocacion(base, anterior, vista, tid, medir, medir_comentario):
     comprobar = tuple(r for r in (condicion, comentario) if r is not None)
     if not comprobar:
         return None, False
-    busqueda = _Busqueda(base, anterior, t, medir, medir_comentario)
-    if _libre(comprobar, busqueda.obstaculos + _lineas(vista, medir)):
+    if _cabe_en_sitio(anterior, vista, tid, comprobar, medir, medir_comentario):
         return None, False
+    busqueda = _Busqueda(base, anterior, t, medir, medir_comentario)
     centro = (t["x"] + SX, t["y"])
     sentido = orientacion(t)
     propios = [e for e in enlaces(base) if e.get("tid") == tid]

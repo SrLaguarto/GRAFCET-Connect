@@ -372,11 +372,23 @@ class _Gestos:
         """El punto de unión al que llegaría un enlace soltado en p: el más cercano, o el de una acción suelta bajo el
         puntero. El de la derecha de una etapa solo vale para el enlace de una acción."""
         destino = ancla_en(self.M, p, sin_der=origen is not None and origen["lado"] != "izq")
-        if destino is None and self._elemento_sin_marco(p, self._cajas_del_gesto() if origen is not None else None) is None:
+        if destino is None and self._elemento_sin_marco(p) is None:
             caja = self.accion_en(p)
             if caja and caja.get("suelta"):
                 destino = anclas(self.M, caja["cabeza"])[0]  # una acción de un grupo suelto: el grupo entero
         return destino
+
+    def _destino_y_elemento(
+        self, p: QPointF, origen: dict[str, Any] | None = None,
+    ) -> tuple[dict[str, Any] | None, str | None]:
+        """Punto de unión destino y elemento (sin marco) bajo `p` en una sola búsqueda."""
+        destino = ancla_en(self.M, p, sin_der=origen is not None and origen["lado"] != "izq")
+        ident = self._elemento_sin_marco(p)
+        if destino is None and ident is None:
+            caja = self.accion_en(p)
+            if caja and caja.get("suelta"):
+                destino = anclas(self.M, caja["cabeza"])[0]
+        return destino, ident
 
     def _cajas_del_gesto(self) -> dict[str, dict[str, float]]:
         """Las cajas de los parciales del dibujo de ahora, calculadas una vez por gesto: mientras se arrastra un enlace el modelo no
@@ -454,8 +466,7 @@ class _Gestos:
             if self.diagrama is not None:
                 self.diagrama.trazo_provisional(None)
                 self.diagrama.marcar_anclas([])
-            destino = self._destino(p, origen)
-            ident = self._elemento_sin_marco(p)
+            destino, ident = self._destino_y_elemento(p, origen)
             if ident and "|" in ident and destino and (p - destino["pos"]).manhattanLength() > 5:
                 destino = None  # sobre el trazo manda el enlace, no el halo de un tirador vecino
             if origen["lado"] in ("der", "izq") and (p - origen["pos"]).manhattanLength() <= 8 / self._zoom():

@@ -16,7 +16,7 @@ from . import encuadre, estilo
 from .diagrama import ANCLA, COL, EVOLUCION_HORIZONTAL, Z_BAR, Z_EDIT, orientaciones, posiciones
 from .escena.edicion import PinturaEdicion
 from .escena.escena import EscenaIncremental
-from .escena.modelo_visual import construir
+from .escena.modelo_visual import ModeloVisual, construir
 from .paneles import TituloSeccion, pintar_marcador
 from .propiedades import ANCHO_COLUMNA, PanelPropiedades
 from .elementos_lupa import ocultar_vecinos
@@ -108,10 +108,36 @@ class Lupa(QWidget):
         t.translate(-centro.x(), -centro.y())
         return t
 
+    def _modelo_desde_vista(self, modelo: dict[str, Any], dependencias: bool) -> ModeloVisual | None:
+        """Reutiliza el modelo visual ya construido por el lienzo si coincide sin realces de acción ni borradores."""
+        ultimo = self.vista._ultimo
+        if ultimo is None or self.vista.dependencias != dependencias or modelo.get("drafts"):
+            return None
+        dibujado = self.vista.dibujado
+        if dibujado is None or dibujado[0] is not modelo:
+            return None
+        M_v, S_v, sel_v, _, naranja_v = ultimo
+        if M_v is not modelo or S_v or naranja_v:
+            return None
+        escena_v = self.vista.scene()
+        if not isinstance(escena_v, EscenaIncremental) or escena_v.modelo is None:
+            return None
+        if sel_v:
+            if any(i.startswith(("accion:", "parte:", "enlaceacc:")) for i in sel_v):
+                return None
+            if any(n["id"] in sel_v for n in modelo.get("annotations", ())):
+                return None
+        mv_vista = escena_v.modelo
+        orden = tuple(c for c in mv_vista.orden if c[0] != "realce")
+        objetos = {c: mv_vista.objetos[c] for c in orden}
+        return ModeloVisual(objetos, orden, None, mv_vista.cajas, mv_vista.uniones, mv_vista.ordenes)
+
     def preparar_dibujo(self, modelo: dict[str, Any], dependencias: bool) -> None:
         if modelo is self._modelo and dependencias == self._dependencias:
             return
-        mv = construir(modelo, {}, None, None, None, dependencias, pintura_edicion=self._pintura_edicion)
+        mv = self._modelo_desde_vista(modelo, dependencias)
+        if mv is None:
+            mv = construir(modelo, {}, None, None, None, dependencias, pintura_edicion=self._pintura_edicion)
         self._escena.aplicar(mv)  # (si construir falla, la escena queda como estaba)
         self._modelo, self._dependencias = modelo, dependencias
 
@@ -811,7 +837,7 @@ class GestorFlotantes(QObject):
             self.colocar(antes_de_mostrar=True)
             v.show()
             self._vigilar(True)
-        else:
+        elif not self.w.refrescando:
             self.colocar()
         if not self._colocar_pendiente:
             self._colocar_pendiente = True
@@ -1191,11 +1217,10 @@ class GestorFlotantes(QObject):
             self.arrastre.limitar()
             self.geometrias = {"principal": QRect(v.geometry())}
             v.lupa.preparar_dibujo(self.w.edicion.M, self.vista.dependencias)
-            v.lupa.origen = self._origen_lupa(zonas)
+            v.lupa.origen = origen
             v.lupa.elemento = self.panel.ident
             v.lupa.tallo_transicion = self._tallo_transicion(v.lupa.origen)
             v.lupa.recorte = self._recorte(v.lupa.origen)
-            v.lupa.update()
             self._senales_lupa()
         finally:
             self._colocando = False

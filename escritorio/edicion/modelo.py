@@ -97,15 +97,24 @@ class _Modelo:
         """Rehace la estructura que se dibuja (Vista) a partir del modelo y las posiciones actuales."""
         ed = self.ed
         lay = self.layout()
-        self.vista = Vista(ed.model["id"], self.titulo, "", lambda: (ed.model, lay), self.opciones,
-                           hidden=ed.hidden_labels(), bars=self._barras(), link_styles=self.estilos_enlaces(),
-                           draft_actions=self._borradores(), action_layouts=ed.action_layouts(),
-                           comments=ed.comments(), orientations=ed.transition_orientations())
+        comentarios = ed.comments()
+        hay_com_etapa = bool(comentarios) and any(s["id"] in comentarios for s in ed.model["steps"])
+        self.vista = Vista(
+            ed.model["id"], self.titulo, "", lambda: (ed.model, lay), self.opciones,
+            hidden=ed.hidden_labels(), bars=self._barras(), link_styles=self.estilos_enlaces(),
+            draft_actions=self._borradores(), action_layouts=ed.action_layouts(),
+            comments=comentarios, orientations=ed.transition_orientations(),
+            con_enlaces=not hay_com_etapa,
+        )
         self.M = self.vista.model
         self._base_vista = (ed.model, ed.presentation)  # de qué documentos viene M (ver `_fotograma`)
         self._vista_limpia = (not self.arrastre, self.titulo, dict(self.opciones))
         orden_acciones.aplicar_vista(self.M, ed)
-        if quitar_comillas_vista(self.M):  # el ancho de las cajas cambió: los recorridos de `Vista` ya no valen
+        cambio_comillas = quitar_comillas_vista(self.M)
+        if hay_com_etapa and any(s.get("comment") for s in self.M["steps"]):
+            self.M["_recalcular_links"] = True
+        elif cambio_comillas or (hay_com_etapa and "links" not in self.M):
+            # el ancho de las cajas cambió o se aplazó el trazado
             geo_enlaces.recalcular(self.M)
         else:
             geo_enlaces.fijar(self.M)
@@ -255,7 +264,7 @@ class _Modelo:
         emite: quien llama lo hará él, una sola vez, cuando acabe de poner su mensaje."""
         if self.vigencia_aviso.cambio():
             self._mensaje, self.mensaje_info = "", False
-        if reconstruir:
+        if reconstruir and not self._vista_al_dia():
             self.reconstruir()
         if emitir:
             self.cambiado.emit()
@@ -370,9 +379,7 @@ class _Modelo:
         """Una transición sin receptividad (pendiente: D-EXP-PENDIENTE) en el punto dado, en el parcial de su marco. La
         receptividad se escribe después, en el panel de propiedades o con doble clic."""
         visibles = self.etiquetas_visibles()
-        with self.ed.group("crear transición"):
-            tid, _ = self.ed.add_transition(self.parcial_en(p), "", at=self._modelo(p))
-            self.etiqueta_como_las_demas(tid, visibles, self._modelo(p))
+        tid, _ = self.ed.add_transition(self.parcial_en(p), "", at=self._modelo(p), label_visible=visibles)
         self.sel = [tid]
         self.cambia()
         if pedir:

@@ -217,20 +217,24 @@ class _Enlaces:
                 y += paso
         ed, parcial = self.ed, self.parcial_de(base)  # lo que nace de un elemento es de su parcial
         visibles = self.etiquetas_visibles()
+        route_pre = None
+        if es_paso and abajo:
+            altura = self._altura_centrar_rama(base, (x, y))
+            if altura is not None:
+                route_pre = {"middleY": self._num(altura)}
         with ed.group("abrir rama"):
             if es_paso:
-                nuevo, _ = ed.add_transition(parcial, "", [base] if abajo else [], [] if abajo else [base],
-                                             at=(x, y))
-                self.etiqueta_como_las_demas(nuevo, visibles, (x, y))
-                if abajo:
-                    self._centrar_rama(base, nuevo, (x, y))
+                nuevo, _ = ed.add_transition(
+                    parcial, "", [base] if abajo else [], [] if abajo else [base],
+                    at=(x, y), label_visible=visibles, route_pre=route_pre,
+                )
             else:
                 refs = t["preRefs"] if abajo else t["postRefs"]
-                nuevo = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y))
-                if abajo:
-                    ed.connect(base, nuevo)
-                else:
-                    ed.connect(nuevo, base)
+                nuevo = ed.add_step(
+                    parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y),
+                    from_transition=base if abajo else None,
+                    to_transition=None if abajo else base,
+                )
             # y, si su otro punto queda muy cerca de uno libre compatible, también se une (P-IMP-114)
             unido = self._unir_cercanos({nuevo})  # (ya rehízo la vista con el elemento en su sitio: si no unió nada, esa es la de ahora)
         self.sel = [nuevo]
@@ -296,14 +300,16 @@ class _Enlaces:
                 t_orig = next(t for t in ed.model["transitions"] if t["id"] == origen)
                 t_dest = next(t for t in ed.model["transitions"] if t["id"] == destino)
                 refs = t_orig["preRefs"] or t_dest["postRefs"]
-                nuevo = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y))
-                ed.connect(origen, nuevo)
-                ed.connect(nuevo, destino)
-                self._ajustar_orientacion((destino,) if salidas else (origen, destino))
+                nuevo = ed.add_step(
+                    parcial, etiqueta_etapa_nueva(ed.model, refs), at=(x, y),
+                    from_transition=origen, to_transition=destino,
+                )
+                self._ajustar_orientacion((destino,) if salidas else (origen, destino), reconstruir_final=False)
             else:
-                nuevo, _ = ed.add_transition(parcial, "", [origen], [destino], at=(x, y))
-                self.etiqueta_como_las_demas(nuevo, self.etiquetas_visibles(), (x, y))
-                self._ajustar_orientacion((nuevo,), despejar_rama=True)
+                nuevo, _ = ed.add_transition(
+                    parcial, "", [origen], [destino], at=(x, y), label_visible=self.etiquetas_visibles(),
+                )
+                self._ajustar_orientacion((nuevo,), despejar_rama=True, reconstruir_final=False)
                 self._centrar_rama(origen, nuevo, (x, y))
             self.sel = [nuevo]
 
@@ -346,9 +352,10 @@ class _Enlaces:
                 x -= 160
         visibles = self.etiquetas_visibles()
         with self.ed.group("crear transición"):
-            tid, _ = self.ed.add_transition(self.parcial_de(origen), "", [origen], [destino], at=(x, y))
-            self.etiqueta_como_las_demas(tid, visibles, (x, y))
-            self._ajustar_orientacion((tid,), despejar_rama=True)
+            tid, _ = self.ed.add_transition(
+                self.parcial_de(origen), "", [origen], [destino], at=(x, y), label_visible=visibles,
+            )
+            self._ajustar_orientacion((tid,), despejar_rama=True, reconstruir_final=False)
             self._centrar_rama(origen, tid, (x, y))
         self.sel = [tid]
         tipo = "Repetición de secuencia" if pos[destino][1] <= pos[origen][1] else "Salto de secuencia"
@@ -478,12 +485,27 @@ class _Enlaces:
         if not ocupado:
             self.ed.move(tid, x_mod, objetivo)
 
-    def _ajustar_orientacion(self, tids: Any, *, despejar_rama: bool = False) -> bool:
+    def _puede_ajustar_orientacion(self, t: dict[str, Any] | None, despejar_rama: bool) -> bool:
+        """Si `orientacion_automatica` o `_despejar_rama_horizontal` pueden modificar esta transición."""
+        if t is None:
+            return False
+        actual = self.orientacion_transicion(t["id"])
+        if despejar_rama and actual in ("izquierda", "derecha") and len(t["preRefs"]) == 1:
+            return True
+        if actual == "arriba":
+            return False
+        return bool(t["preRefs"]) and bool(t["postRefs"])
+
+    def _ajustar_orientacion(
+        self, tids: Any, *, despejar_rama: bool = False, reconstruir_final: bool = True,
+    ) -> bool:
         """Elige orientación vertical u horizontal según quiebros para las transiciones indicadas."""
-        ids = [tid for tid in tids if any(t["id"] == tid for t in self.ed.model["transitions"])]
+        trans_por_id = {t["id"]: t for t in self.ed.model["transitions"]}
+        ids = [tid for tid in tids if self._puede_ajustar_orientacion(trans_por_id.get(tid), despejar_rama)]
         if not ids:
             return False
-        self.reconstruir()
+        if not self._vista_al_dia():
+            self.reconstruir()
         cambiado = False
         for tid in ids:
             nuevo = orientacion_automatica(self._vista_sin_distribuir, tid)
@@ -497,7 +519,7 @@ class _Enlaces:
             if despejar_rama and nuevo in ("izquierda", "derecha"):
                 self._despejar_rama_horizontal(tid)
                 cambiado = True
-        if cambiado:
+        if cambiado and reconstruir_final:
             self.reconstruir()
         return cambiado
 
@@ -507,12 +529,15 @@ class _Enlaces:
             t["id"] for t in self.ed.model["transitions"]
             if t["id"] in movidos and not (set(t["preRefs"]) | set(t["postRefs"])) <= movidos
         ]
-        return self._ajustar_orientacion(candidatas)
+        return self._ajustar_orientacion(candidatas, reconstruir_final=False)
 
-    def _centrar_rama(self, etapa: str, tid: str, destino: tuple[float, float]) -> None:
+    def _altura_centrar_rama(self, etapa: str, destino: tuple[float, float], tid: str = "") -> float | None:
         pos = posiciones(self.M)
         base = geo_enlaces.transicion_base_rama(self.M, etapa, tid)
-        altura = geo_enlaces.altura_rama(pos[etapa], (destino[0] + SX, destino[1]), base)
+        return geo_enlaces.altura_rama(pos[etapa], (destino[0] + SX, destino[1]), base)
+
+    def _centrar_rama(self, etapa: str, tid: str, destino: tuple[float, float]) -> None:
+        altura = self._altura_centrar_rama(etapa, destino, tid)
         if altura is None or self.orientacion_transicion(tid) != "abajo":
             return
         ident = f"{tid}|{etapa}|pre"
@@ -545,7 +570,7 @@ class _Enlaces:
                 movida = self._separar_ramas(origen, destino)
                 tid_c = destino if destino in ids_t else origen if origen in ids_t else None
                 if tid_c is not None:
-                    self._ajustar_orientacion((tid_c,), despejar_rama=True)
+                    self._ajustar_orientacion((tid_c,), despejar_rama=True, reconstruir_final=False)
                 if destino in ids_t and origen in self._pasos() and not v["simulPre"]:
                     self._centrar_rama(origen, destino, tuple(movida[1:]) if movida else self.layout()[destino])
             self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
@@ -568,21 +593,28 @@ class _Enlaces:
             x = self._columna_rama(ident, salidas, y + DY, x, alto=46 + (DY if es_paso else 0))
         if es_paso:
             visibles = self.etiquetas_visibles()
+            route_pre = None
+            if salidas:
+                altura = self._altura_centrar_rama(ident, (x, y + DY))
+                if altura is not None:
+                    route_pre = {"middleY": self._num(altura)}
             with ed.group("añadir debajo"):
-                tid, _ = ed.add_transition(parcial, "", [ident], at=(x, y + DY))
-                self.etiqueta_como_las_demas(tid, visibles, (x, y + DY))
-                nid = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + 2 * DY))
-                ed.connect(tid, nid)
-                if salidas:
-                    self._centrar_rama(ident, tid, (x, y + DY))
+                tid, _ = ed.add_transition(
+                    parcial, "", [ident], at=(x, y + DY), label_visible=visibles, route_pre=route_pre,
+                )
+                nid = ed.add_step(
+                    parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + 2 * DY), from_transition=tid,
+                )
             self.sel = [nid]
             self.cambia()
             return nid
         t_orig = next((t for t in self.ed.model["transitions"] if t["id"] == ident), None)
         if t_orig is not None:
             with ed.group("añadir debajo"):
-                nid = ed.add_step(parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y + DY))
-                ed.connect(ident, nid)
+                nid = ed.add_step(
+                    parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y + DY),
+                    from_transition=ident,
+                )
             self.sel = [nid]
             self.cambia()
             return nid

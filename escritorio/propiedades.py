@@ -73,6 +73,35 @@ TITULOS_PARCIAL: dict[str, str] = {
 }
 
 
+class _EtiquetaPerezosa(QLabel):
+    """Etiqueta oculta cuyo HTML solo se construye si alguien consulta su texto."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._pendiente: Callable[[], str] | None = None
+
+    def diferir(self, fn: Callable[[], str]) -> None:
+        self._pendiente = fn
+
+    def text(self) -> str:  # noqa: N802
+        if self._pendiente is not None:
+            fn = self._pendiente
+            self._pendiente = None
+            super().setText(fn())
+        return super().text()
+
+
+def _html_vista_formula(texto: str, faltan: tuple[str, ...]) -> str:
+    pintado = html.escape(texto)
+    for n in faltan:
+        pintado = re.sub(
+            rf"(?<![\w.]){re.escape(html.escape(n))}(?![\w.])",
+            f'<span style="color:{NARANJA};font-weight:600">{html.escape(n)}</span>',
+            pintado,
+        )
+    return pintado or "<i>vacía</i>"
+
+
 def _texto_macro_sin_repetir(texto: str, nombre: str) -> str:
     """Elimina la repetición «· expansión M1» cuando la expansión lleva el mismo nombre que la macroetapa (MP-20)."""
     repetido = f" · expansión {nombre}"
@@ -460,6 +489,7 @@ class PanelPropiedades(QWidget):
         self.e: Any = None
         self.ident: str | None = None
         self._llenando = False
+        self._previsualizado = False
         self._anterior: tuple | None = None  # lo que programaron los bloques la última vez (para volver al texto de solo lectura)
         self._objetivo: tuple | None = None  # lo que programan los bloques: ("transicion", ID) o ("accion", ID, campo)
         self.pagina = "vacio"
@@ -618,9 +648,9 @@ class PanelPropiedades(QWidget):
         self.t_texto.setPlaceholderText("la fórmula se arma con bloques")
         self.t_texto.setParent(self.pagina_bloques)
         self.t_texto.hide()
-        self.t_vista = QLabel(self.pagina_bloques)
+        self.t_vista = _EtiquetaPerezosa(self.pagina_bloques)
         self.t_vista.setTextFormat(Qt.TextFormat.RichText)
-        self.t_dibujo = QLabel(self.pagina_bloques)
+        self.t_dibujo = _EtiquetaPerezosa(self.pagina_bloques)
         self.t_dibujo.setTextFormat(Qt.TextFormat.RichText)
         self.t_vista.hide()
         self.t_dibujo.hide()
@@ -808,8 +838,10 @@ class PanelPropiedades(QWidget):
     def _desde_bloques(self, texto: str) -> None:
         """Cada cambio en los bloques escribe el texto y se aplica (una operación de deshacer)."""
         self.t_texto.setText(texto)
-        self._previsualizar()
+        self._previsualizado = False
         self._aplicar()
+        if not self._previsualizado:
+            self._previsualizar()
 
     def _formato_formula(self, texto: str) -> list[dict[str, Any]] | None:
         """La fórmula (receptividad, condición o evento) con la notación del dibujo; None si no se interpreta."""
@@ -1178,7 +1210,14 @@ class PanelPropiedades(QWidget):
             campo.bloquear()
 
     # -- receptividad ------------------------------------------------------------------------------
+    def _poner_estado_formula(self, texto: str, hoja: str) -> None:
+        if self.t_estado.text() != texto:
+            self.t_estado.setText(texto)
+        if self.t_estado.styleSheet() != hoja:
+            self.t_estado.setStyleSheet(hoja)
+
     def _previsualizar(self) -> None:
+        self._previsualizado = True
         self._previsualizar_texto()
         colores_error = (f"color: {COL['err']}", f"color: {NARANJA}", GRIS_HUECOS)
         malo = self.t_estado.styleSheet() in colores_error and bool(self.t_estado.text())
@@ -1196,39 +1235,50 @@ class PanelPropiedades(QWidget):
         cosa = "Receptividad" if tr else "Condición" if o[2] == "condicion" else "Evento"
         huecos = self.prog.faltan_huecos()
         self.prog.marcar_huecos(huecos > 0)  # los huecos vacíos se remarcan en el área
-        faltan = e.sin_declarar(ident, texto) if texto else []
-        pintado = html.escape(texto)
-        for n in faltan:  # las variables que no existen, en naranja
-            pintado = re.sub(rf"(?<![\w.]){re.escape(html.escape(n))}(?![\w.])",
-                             f'<span style="color:{NARANJA};font-weight:600">{html.escape(n)}</span>', pintado)
-        self.t_vista.setText(pintado or "<i>vacía</i>")
+        expr, d, faltan = None, None, []
+        if texto:
+            nucleo = e._n(texto)
+            parcial = e._parcial(ident)
+            expr, d = e.ed._make_expr(e.ed.model, nucleo, parcial)
+            if d is not None:
+                faltan = e.ed.undeclared_variables(nucleo, parcial)
+        self.t_vista.diferir(lambda t=texto, f=tuple(faltan): _html_vista_formula(t, f))
         self.t_crear.setVisible(bool(faltan))
-        self.t_dibujo.setText("")
+        self.t_dibujo.diferir(lambda: "")
         if huecos:  # a medias: no es un error, es lo que falta por rellenar (en gris; el rojo queda para los errores de verdad)
-            self.t_estado.setText("Falta 1 hueco" if huecos == 1 else f"Faltan {huecos} huecos")
-            self.t_estado.setStyleSheet(GRIS_HUECOS)
+            self._poner_estado_formula("Falta 1 hueco" if huecos == 1 else f"Faltan {huecos} huecos", GRIS_HUECOS)
         elif not texto:
-            self.t_estado.setText("Vacía: la transición no compila." if tr else
-                                  f"Vacía: sin {'condición' if o[2] == 'condicion' else 'evento'}, la acción no se simula.")
-            self.t_estado.setStyleSheet(f"color: {COL['err'] if tr else COL['muted']}")
+            aviso_vacio = (
+                "Vacía: la transición no compila."
+                if tr
+                else f"Vacía: sin {'condición' if o[2] == 'condicion' else 'evento'}, la acción no se simula."
+            )
+            self._poner_estado_formula(aviso_vacio, f"color: {COL['err'] if tr else COL['muted']}")
         elif faltan:
-            self.t_estado.setText(f"No existen: {', '.join(faltan)}.")
-            self.t_estado.setStyleSheet(f"color: {NARANJA}")
-        else:
-            d = e.comprobar(ident, texto)
-            if d is None and cosa == "Evento" and not is_event_positive(e.significado(ident, texto)):
-                self.t_estado.setText("Esto es una condición, no un evento válido. Elige un flanco de subida (↑) o de bajada (↓).")
-                self.t_estado.setStyleSheet(f"color: {COL['err']}")
-                self.t_dibujo.setText(_html(norm(e.significado(ident, texto), True, e.nombres)))
+            self._poner_estado_formula(f"No existen: {', '.join(faltan)}.", f"color: {NARANJA}")
+        elif d is None:
+            significado = expr["meaning"]
+            nombres = e.nombres
+            if cosa == "Evento" and not is_event_positive(significado):
+                self._poner_estado_formula(
+                    "Esto es una condición, no un evento válido. Elige un flanco de subida (↑) o de bajada (↓).",
+                    f"color: {COL['err']}",
+                )
+                self.t_dibujo.diferir(lambda s=significado, n=nombres: _html(norm(s, True, n)))
                 return
-            if d is None:
-                aviso = e.aviso_ambiguas(texto)
-                self.t_estado.setText(f"{cosa} {'correcta' if cosa != 'Evento' else 'correcto'}." + (f" {aviso}" if aviso else ""))
-                self.t_estado.setStyleSheet(f"color: {NARANJA if aviso else COL['ok']}")
-                self.t_dibujo.setText(_html(norm(e.significado(ident, texto), True, e.nombres)))
-            else:
-                self.t_estado.setText(f"Error de sintaxis: {e.sust(d.message)}. {e.sust(d.correction)}")
-                self.t_estado.setStyleSheet(f"color: {COL['err']}")
+            aviso = e.aviso_ambiguas(texto)
+            sufijo = f" {aviso}" if aviso else ""
+            etiqueta_ok = "correcta" if cosa != "Evento" else "correcto"
+            self._poner_estado_formula(
+                f"{cosa} {etiqueta_ok}.{sufijo}",
+                f"color: {NARANJA if aviso else COL['ok']}",
+            )
+            self.t_dibujo.diferir(lambda s=significado, n=nombres: _html(norm(s, True, n)))
+        else:
+            self._poner_estado_formula(
+                f"Error de sintaxis: {e.sust(d.message)}. {e.sust(d.correction)}",
+                f"color: {COL['err']}",
+            )
 
     def _aplicar(self) -> None:
         o = self._objetivo

@@ -350,8 +350,11 @@ class Editor:
             p["elementLayouts"].append({"elementRef": ident, "viewRef": p["views"][0]["id"],
                                         "x": _coord(at[0]), "y": _coord(at[1])})
 
-    def add_step(self, partial: str, label: str, initial: bool = False, kind: str = "ordinary",
-                 at: tuple[Any, Any] | None = None) -> str:
+    def add_step(
+        self, partial: str, label: str, initial: bool = False, kind: str = "ordinary",
+        at: tuple[Any, Any] | None = None, *,
+        from_transition: str | None = None, to_transition: str | None = None,
+    ) -> str:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> str:
             part = next(x for x in m["partials"] if x["id"] == partial)
             if any(s["partialRef"] == partial and label_key(s["label"]) == label_key(label) for s in m["steps"]):
@@ -362,11 +365,18 @@ class Editor:
                                "actionRefs": []})
             part["stepRefs"].append(sid)
             self._layout(p, sid, at)
+            if from_transition is not None:
+                self._link_in(m, from_transition, sid)
+            if to_transition is not None:
+                self._link_in(m, sid, to_transition)
             return sid
         return self._txn("crear etapa", fn)
 
-    def add_transition(self, partial: str, condition: str, pre: list[str] = (), post: list[str] = (),
-                       at: tuple[Any, Any] | None = None, label: str | None = None) -> tuple[str, Diagnostic | None]:
+    def add_transition(
+        self, partial: str, condition: str, pre: list[str] = (), post: list[str] = (),
+        at: tuple[Any, Any] | None = None, label: str | None = None, *,
+        label_visible: bool = False, route_pre: dict[str, Any] | None = None,
+    ) -> tuple[str, Diagnostic | None]:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> tuple[str, Diagnostic | None]:
             tid = self.ids.new("t")
             expr, diag = self._make_expr(m, condition, partial)
@@ -380,8 +390,10 @@ class Editor:
             m["transitions"].append(item)
             next(x for x in m["partials"] if x["id"] == partial)["transitionRefs"].append(tid)
             self._layout(p, tid, at)
-            if at is not None:
+            if at is not None and not label_visible:
                 p["elementLayouts"][-1]["labelVisible"] = False
+            if route_pre and len(pre) == 1:
+                p.setdefault("linkStyles", {})[f"{tid}|{pre[0]}|pre"] = {"route": copy.deepcopy(route_pre)}
             return tid, diag
         return self._txn("crear transición", fn)
 
