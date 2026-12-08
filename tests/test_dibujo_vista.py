@@ -687,6 +687,8 @@ class Zoom(unittest.TestCase):
         QTest.mousePress(d.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(300, 250))
         QTest.mouseRelease(d.viewport(), Qt.MouseButton.LeftButton, pos=QPoint(300, 250))
         self.assertEqual([n for n, _ in llamadas], ["prensar", "soltar"], "el botón izquierdo sigue llegando al editor")
+        # el doble clic de QTest deja el botón central pulsado para la aplicación: se suelta para no contagiar a otras pruebas
+        QTest.mouseRelease(d.viewport(), Qt.MouseButton.MiddleButton, pos=QPoint(300, 250))
 
     def test_SEDI323_centrar_seleccion_encuadra_lo_seleccionado_y_sin_seleccion_no_hace_nada(self):
         """REQ-EDT-02, REQ-SIM-03: junto a «Centrar todo» hay «Centrar selección» (con su ayuda): al editar, encuadra con `encuadrar`
