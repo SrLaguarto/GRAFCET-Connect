@@ -2,11 +2,29 @@
 from PySide6.QtCore import QEvent, QLocale, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (QApplication, QComboBox, QDoubleSpinBox, QLineEdit, QSizePolicy, QSpinBox,
-                               QStyle, QStyleOptionComboBox, QTableWidget)
+                               QStyle, QStyleOptionComboBox, QStyleOptionSpinBox, QTableWidget)
 
 MARGEN_SPIN = 28  # flechas de 18 px, E1 a cada lado y dos bordes de 1 px
 MARGEN_CIFRAS = 10  # E1 a cada lado y dos bordes; incluye los 2 px internos de QLineEdit
 TOLERANCIA = 4  # redondeos de fuente/escala; no reserva una cifra ni un hueco de formulario
+
+
+def campo_edicion(spin):
+    """El hueco que el estilo da al texto de un spinbox (según la versión de Qt, con o sin su relleno)."""
+    op = QStyleOptionSpinBox()
+    op.initFrom(spin)
+    op.frame = spin.hasFrame()
+    op.subControls = QStyle.SubControl.SC_SpinBoxEditField | QStyle.SubControl.SC_SpinBoxUp | QStyle.SubControl.SC_SpinBoxDown
+    return spin.style().subControlRect(QStyle.ComplexControl.CC_SpinBox, op, QStyle.SubControl.SC_SpinBoxEditField, spin)
+
+
+def margen_spin(spin):
+    """Lo que el spinbox ocupa además de su texto: lo medido al estilo, nunca menos que MARGEN_SPIN."""
+    hueco = campo_edicion(spin)
+    linea = spin.lineEdit()
+    tm = linea.textMargins() if linea is not None else None
+    extra = 4 + (tm.left() + tm.right() if tm is not None else 0)  # 2 px internos de QLineEdit a cada lado
+    return max(MARGEN_SPIN, spin.width() - hueco.width() + extra) if hueco.width() > 0 else MARGEN_SPIN
 
 
 def texto_maximo(widget):
@@ -34,7 +52,7 @@ def ancho_numero(widget):
     texto = texto_maximo(widget)
     if texto is None:
         return None
-    margen = MARGEN_SPIN if isinstance(widget, (QSpinBox, QDoubleSpinBox)) else MARGEN_CIFRAS
+    margen = margen_spin(widget) if isinstance(widget, (QSpinBox, QDoubleSpinBox)) else MARGEN_CIFRAS
     return widget.fontMetrics().horizontalAdvance(texto) + margen
 
 

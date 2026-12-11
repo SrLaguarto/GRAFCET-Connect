@@ -426,7 +426,12 @@ def _instalar_filtro_estilo() -> None:
                             en_vista = True
                             break
                         padre = padre.parentWidget()
-                    linea.setTextMargins(2 if en_vista else 6, 0, 0 if en_vista else 2, 0)
+                    if en_vista:
+                        linea.setTextMargins(2, 0, 0, 0)
+                    else:  # texto a 9 px (borde + relleno), como en QLineEdit; Qt 6.12 ya aplica el relleno al hueco
+                        from .campos_medidos import campo_edicion
+                        izq = max(0, 9 - campo_edicion(objeto).x())
+                        linea.setTextMargins(izq, 0, 2 if izq else 0, 0)
             return False
 
     filtro = _FiltroEstiloGlobal(app)

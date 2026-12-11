@@ -199,9 +199,13 @@ class TestGeneradorCapturasGuia(unittest.TestCase):
             import PySide6  # noqa: F401
         except ImportError:
             self.skipTest("Falta PySide6")
+        import os
+        from unittest.mock import patch
         from tools.capturas_guia import CAPTURAS, generar
 
-        with tempfile.TemporaryDirectory(prefix="test-guia-png-") as tmp:
+        # generar() cambia USERNAME y QT_QPA_PLATFORM (con un configfile en una carpeta que se borra): sin devolverlos,
+        # los subprocesos Qt de las pruebas siguientes caen (0xC0000409 con PySide6 6.12)
+        with patch.dict(os.environ), tempfile.TemporaryDirectory(prefix="test-guia-png-") as tmp:
             salida = Path(tmp)
             generadas = generar([3], salida=salida)
             esperadas = [salida / nombre for nombre, _ in CAPTURAS[3]]

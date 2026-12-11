@@ -151,6 +151,7 @@ class VentanaDirecta(BaseQt):
             self.assertFalse(panel.directa.catalogo_leido)
             self.assertEqual(panel.directa.dibujo.terminales, {})
             self.assertEqual(panel.indicadores, {})
+            self.esperar(lambda: not QToolTip.isVisible(), w)  # QToolTip.hideText() oculta con 300 ms de retraso (Qt)
             self.assertFalse(QToolTip.isVisible())
             self.assertEqual(w.statusBar().currentMessage(), "")
             w.close()

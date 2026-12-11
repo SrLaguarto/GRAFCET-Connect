@@ -77,6 +77,7 @@ class BarraYTablaES(BaseQt):
         self.assertGreater(t.columnWidth(7), 60, "Escala se ve")
 
     def test_SBAR03_puerto_y_esclavo_estrechos_y_el_marco_no_cambia_de_ancho(self):
+        from escritorio.campos_medidos import margen_spin
         """REQ-SIM-03, IM3: Puerto (5 cifras) y Esclavo ID (4 cifras visuales) estrechos en la cabecera y en Configuración.
         El marco mide lo mismo con
         la cabecera de edición o con la de solo lectura."""
@@ -85,8 +86,8 @@ class BarraYTablaES(BaseQt):
             self.assertLessEqual(puerto.width(), 90)
             self.assertLessEqual(unidad.width(), 70)
             self.assertGreater(puerto.width(), unidad.width())
-            self.assertEqual(puerto.width(), puerto.fontMetrics().horizontalAdvance("88888") + 28)
-            self.assertEqual(unidad.width(), unidad.fontMetrics().horizontalAdvance("8888") + 28)
+            self.assertEqual(puerto.width(), puerto.fontMetrics().horizontalAdvance("88888") + margen_spin(puerto))
+            self.assertEqual(unidad.width(), unidad.fontMetrics().horizontalAdvance("8888") + margen_spin(unidad))
         c = p.lienzo.cabecera_marco
         medidas = []
         for pagina in (p.lienzo.edicion_destino, p.lienzo.destino):

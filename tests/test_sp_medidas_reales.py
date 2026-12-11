@@ -112,6 +112,7 @@ class MedidasRealesP(unittest.TestCase):
                 json.dumps(resultados, ensure_ascii=False, indent=2), encoding="utf-8")
 
     def test_SP121_puerto_largo_conserva_rango_y_crece_sin_recorte(self):
+        from escritorio.campos_medidos import margen_spin
         c = hc.Contexto(683, 768)
         try:
             c.mostrar()
@@ -128,7 +129,7 @@ class MedidasRealesP(unittest.TestCase):
                                         spin.fontMetrics().horizontalAdvance("65535"))
                 spin.setValue(502)
                 hc._bombear(2)
-                self.assertEqual(spin.width(), spin.fontMetrics().horizontalAdvance("88888") + 28)
+                self.assertEqual(spin.width(), spin.fontMetrics().horizontalAdvance("88888") + margen_spin(spin))
         finally:
             c.cerrar()
 

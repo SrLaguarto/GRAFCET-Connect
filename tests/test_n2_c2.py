@@ -61,7 +61,8 @@ class InterfazES(unittest.TestCase):
         self.assertEqual(d.area_scroll.horizontalScrollBar().maximum(), 0)
         for spin in d.controles.values():
             self.assertEqual(spin.suffix(), " ms")
-            self.assertGreaterEqual(spin.lineEdit().textMargins().left(), 6)
+            linea = spin.lineEdit()  # el texto respira a la izquierda (relleno del estilo o margen propio, según Qt)
+            self.assertGreaterEqual(linea.x() + linea.textMargins().left(), 6)
         self.assertIn("última lectura", d.b_ausentes.text())
         d.identidad.showPopup()
         hc._bombear()
