@@ -19,7 +19,7 @@ from fractions import Fraction
 from typing import Any, Callable, Protocol
 
 from .diagnostics import Diagnostic, DiagnosticError
-from .timeutil import parse_duration
+from .timeutil import DURATION_LITERAL, parse_duration
 from .values import INT64_MAX, INT64_MIN, TypeSpec, Value, format_value
 
 KEYWORDS = {"NOT", "AND", "OR", "true", "false"}
@@ -31,9 +31,9 @@ ARITH_TEXT = {"add": "+", "sub": "-", "mul": "*", "div": "/"}
 OPERATORS = ({"lit", "ref", "not", "and", "or", "neg", "delay"} | set(CMP.values()) | set(ARITH_TEXT)
              | set(FUNCS_REF) | FUNCS_EXPR)
 
-_TOKEN = re.compile(r"""
+_TOKEN = re.compile(rf"""
  (?P<ws>\s+)
-|(?P<dur>\d+(?:\.\d+)?\s*(?:us|µs|μs|ms|s)(?![\w.]))
+|(?P<dur>{DURATION_LITERAL})
 |(?P<num>\d+(?:\.\d+)?)
 |(?P<quoted>`[^`]+`)
 |(?P<name>[^\W\d]\w*(?:\.[^\W\d]\w*)*)

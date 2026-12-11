@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from grafcet.expressions import CMP, FUNCS_EXPR, FUNCS_REF, KEYWORDS
+from grafcet.timeutil import DURATION_UNIT
 
 
 # -- modelo: el árbol de bloques --------------------------------------------------------------------------
@@ -24,7 +25,7 @@ OP_ARIT = {"+": "+", "-": "−", "*": "×", "/": "÷"}  # operadores del program
 PAPEL = {"entrada": "input", "salida": "output", "interna": "internal"}  # categoría de la paleta -> papel
 _SIMPLE = re.compile(r"[^\W\d]\w*(?:\.[^\W\d]\w*)*")
 _RESERVADAS = KEYWORDS | set(FUNCS_REF) | set(FUNCS_EXPR) | {"delay"}
-_DURACION = re.compile(r"(\d+(?:[.,]\d+)?)\s*(us|µs|μs|ms|s)?")
+_DURACION = re.compile(rf"(\d+(?:[.,]\d+)?)\s*({DURATION_UNIT})?")
 _TOP_PREC = {"or": 1, "and": 2, "not": 3, **{c: 4 for c in CMP.values()}}
 AVISO_FLANCO_TEMP = (
     "Un flanco (↑a) no puede usarse en una temporización, "

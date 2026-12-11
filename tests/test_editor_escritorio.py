@@ -3765,12 +3765,12 @@ class Interfaz(unittest.TestCase):
             self.assertIn("debe empezar por una letra o _", e.motivo_nombre(n), n)
         for n in ("2", "10", "1.5", "1,5"):  # solo un número: no es un nombre
             self.assertIn("es solo un número", e.motivo_nombre(n), n)
-        for n in ("2s", "10ms", "3us", "0.5s", "1 s"):  # se leería como una duración
+        for n in ("2s", "10ms", "3us", "0.5s", "1 s", "1S", "500MS"):  # se leería como una duración
             self.assertIn("se leería como una duración", e.motivo_nombre(n), n)
         for n in ("X1", "X12"):
             self.assertIn("se confundiría con la actividad de la etapa", e.motivo_nombre(n), n)
         for n in ("marcha", "Q00", "x1", "Xmarcha", "Motor_1", "I0.1", "andar", "Sí", "XX1", "_",
-                  "1M1", "2S3", "1M2", "10M", "1S", "2s3", "1X2", "9_b", "a-b", "1M-1"):  # con cifra delante, si lleva alguna letra (P-IMP-46)
+                  "1M1", "2S3", "1M2", "10M", "2s3", "1X2", "9_b", "a-b", "1M-1"):
             self.assertIsNone(e.motivo_nombre(n), n)
         # la tabla de variables: mensaje, parpadeo y la fila vuelve a quedar en blanco
         pv = w.variables

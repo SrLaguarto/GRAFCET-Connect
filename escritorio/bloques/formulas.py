@@ -31,7 +31,7 @@ def normalizar_duracion(texto: str) -> str | None:
         return None
     if float(m.group(1).replace(",", ".")) == 0:
         return ""
-    unidad = m.group(2) or "s"
+    unidad = (m.group(2) or "s").lower()
     return f"{m.group(1)}{unidad}"
 
 

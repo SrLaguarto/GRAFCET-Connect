@@ -10,9 +10,12 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+from .timeutil import DURATION_LITERAL, DURATION_UNIT
+
 _NOMBRE = r"[^\W\d]\w*(?:\.\w+)?"
-_DUR = r"\d+(?:[.,]\d+)?\s*(?:us|µs|μs|ms|s)\b"
+_DUR = rf"\d+(?:[.,]\d+)?\s*{DURATION_UNIT}\b"
 _DUR_RE = re.compile(_DUR)
+_LITERAL_DURACION = re.compile(rf"`[^`]*`|(?<![\w.])({DURATION_LITERAL})")
 _NOMBRE_RE = re.compile(_NOMBRE)
 _ANTES_RETARDO = re.compile(r"[\w./]")
 
@@ -82,6 +85,12 @@ def _retardo_2(t: str, i: int) -> tuple[str, int] | None:
 def _sustituir(t: str, intento) -> str:
     out, i = [], 0
     while i < len(t):
+        if t[i] == "`":
+            cierre = t.find("`", i + 1)
+            if cierre != -1:
+                out.append(t[i:cierre + 1])
+                i = cierre + 1
+                continue
         r = intento(t, i)
         if r:
             out.append(r[0])
@@ -141,7 +150,11 @@ def _constantes_a_usuario(t: str) -> str:
 def _dur(d: str) -> str:
     """«3s» o «1,5 ms» como el analizador las lee: «3 s», «1.5 ms»."""
     m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(\S+)", d.strip())
-    return f"{m.group(1).replace(',', '.')} {m.group(2)}" if m else d
+    return f"{m.group(1).replace(',', '.')} {m.group(2).lower()}" if m else d
+
+
+def _unidades_minusculas(texto: str) -> str:
+    return _LITERAL_DURACION.sub(lambda m: m[1].lower() if m[1] else m[0], texto)
 
 
 def normalizar_espacios(texto: str) -> str:
@@ -200,7 +213,7 @@ def a_nucleo(texto: str, etapas: Iterable[str] = (), variables: Iterable[str] = 
     t = normalizar_espacios(texto)
     # Retardos como en la norma: 3s/X1, X1/2s, 3s/NOT marcha/2s  ->  delay(3 s, X1, 0 s)...
     t = _sustituir(t, _retardo_1)
-    t = _sustituir(t, _retardo_2)
+    t = _unidades_minusculas(_sustituir(t, _retardo_2))
     if booleana:  # tras los retardos, toda «/» que queda es una división y la coma separa argumentos
         t = _constantes_a_nucleo(t)
     while True:  # las flechas, de dentro afuera: la primera que tiene operando
@@ -237,7 +250,7 @@ def a_usuario(texto: str) -> str:
                 return mo.group(0)
             return ("↑" if mo.group(1) == "rise" else "↓") + (cuerpo if re.fullmatch(_NOMBRE, cuerpo) else f"({cuerpo})")
         t = re.sub(r"\b(rise|fall)\(([^()]*)\)", flecha, t)
-    return _retardos(_constantes_a_usuario(t))
+    return _retardos(_constantes_a_usuario(_unidades_minusculas(t)))
 
 
 def _argumentos(t: str, i: int) -> tuple[list[str], int] | None:
@@ -258,7 +271,9 @@ def _argumentos(t: str, i: int) -> tuple[list[str], int] | None:
 def _retardos(t: str) -> str:
     """`delay(3 s, X1, 0 s)` -> `3s/X1`; los tiempos de 0 s no se escriben (respuesta 4.4 revisada)."""
     while True:
-        for m in re.finditer(r"\bdelay\(", t):
+        for m in re.finditer(r"`[^`]*`|\bdelay\(", t):
+            if m[0].startswith("`"):
+                continue
             r = _argumentos(t, m.end() - 1)
             if r and len(r[0]) == 3 and "delay(" not in "".join(r[0]):
                 d1, base, d2 = (x.strip() for x in r[0])

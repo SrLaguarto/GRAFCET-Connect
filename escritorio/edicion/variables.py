@@ -7,6 +7,7 @@ from typing import Any
 from grafcet.diagnostics import Diagnostic, DiagnosticError
 from grafcet.notation import x_etapa
 from grafcet.ids import MAX_LABEL, label_key, valid_label
+from grafcet.timeutil import DURATION_UNIT
 from .constantes import RESERVADAS
 
 
@@ -24,7 +25,7 @@ class _Variables:
         invertidas, en ficheros antiguos."""
         if nombre.strip().lower() in RESERVADAS:
             return f'"{nombre}" no puede ser nombre de variable: es una palabra de las fórmulas'
-        if re.fullmatch(r"\d+(?:[.,]\d+)?\s*(?:us|µs|μs|ms|s)", nombre):
+        if re.fullmatch(rf"\d+(?:[.,]\d+)?\s*{DURATION_UNIT}", nombre):
             return (f'"{nombre}" no puede ser nombre de variable: se leería como una duración (3s, 500ms…); '
                     "añade alguna letra más, como 1S2")
         if re.fullmatch(r"\d+(?:[.,]\d+)?", nombre):

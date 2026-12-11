@@ -11,6 +11,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont, QFontMetrics, QFontMetricsF
 from PySide6.QtWidgets import QAbstractButton, QLabel, QWidget
 
+from grafcet.timeutil import DURATION_UNIT
+
 from . import estilo
 
 # Vocabulario de la interfaz. Los nombres de señales de los protocolos se muestran tal como llegan.
@@ -56,7 +58,7 @@ TERMINOS: dict[str, Any] = {
 }
 
 _RE_NUMERO = re.compile(r"^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)$")
-_RE_DURACION = re.compile(r"^\s*([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*(s|ms|µs|μs|us)?\s*$")
+_RE_DURACION = re.compile(rf"^\s*([+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+))\s*({DURATION_UNIT})?\s*$")
 
 
 def termino(categoria: str, clave: str, por_defecto: str = "") -> str:
@@ -237,7 +239,7 @@ def duracion(
         if coinc is None:
             return s.strip()
         num_txt, sufijo = coinc.groups()
-        unidad_txt = sufijo or ("s" if unidad == "auto" else unidad)
+        unidad_txt = sufijo.lower() if sufijo else ("s" if unidad == "auto" else unidad)
         if unidad_txt == "us":
             unidad_txt = "µs"
         if unidad_txt == "μs":

@@ -12,9 +12,11 @@ from .diagnostics import Diagnostic, DiagnosticError
 
 MAX_US = 2**63 - 1
 UNITS = {"us": 1, "µs": 1, "μs": 1, "ms": 1_000, "s": 1_000_000}
+DURATION_UNIT = r"(?:[uUµμΜmM]?[sS])"
+DURATION_LITERAL = rf"\d+(?:\.\d+)?\s*{DURATION_UNIT}(?![\w.])"
 _DECIMAL_SEP = {"canonical": ".", "en-US": ".", "es-ES": ","}
 _DUR_RE = {
-    sep: re.compile(r"^\s*(-)?\s*(\d+)(?:" + re.escape(sep) + r"(\d+))?\s*(us|µs|μs|ms|s)\s*$")
+    sep: re.compile(rf"^\s*(-)?\s*(\d+)(?:{re.escape(sep)}(\d+))?\s*({DURATION_UNIT})\s*$")
     for sep in set(_DECIMAL_SEP.values())
 }
 
@@ -34,7 +36,7 @@ def parse_duration(text: str, locale: str = "canonical") -> int:
     if neg:
         raise _err("tiempo negativo no admitido", text)
     value = Fraction(int(ent)) + (Fraction(int(frac), 10 ** len(frac)) if frac else 0)
-    us = value * UNITS[unit]
+    us = value * UNITS[unit.lower()]
     if us.denominator != 1:
         raise _err("precisión inferior a 1 µs: no se redondea", text)
     return check_time(int(us), text)
@@ -57,6 +59,7 @@ def parse_time_field(value: object) -> int:
 
 
 def format_duration(us: int, unit: str = "s", locale: str = "canonical") -> str:
+    unit = unit.lower()
     factor = UNITS[unit]
     value = Fraction(us, factor)
     whole, rest = divmod(value.numerator, value.denominator)
