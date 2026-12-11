@@ -55,6 +55,7 @@ try:
         QScrollBar,
         QSpinBox,
         QStyle,
+        QStyleOptionButton,
         QStyleOptionComboBox,
         QStyleOptionFrame,
         QTableView,
@@ -1390,6 +1391,102 @@ class CentradoBotones(unittest.TestCase):
         for clase, motivo in SIN_CENTRAR.items():
             self.assertTrue(clase and len(motivo) > 15, clase)
 
+    def test_SAUD35_botones_cabecera_es_caben_en_escalas(self):
+        """ESC2: la caja de tinta de «Configuración» y «Desconectar» cabe en su área de contenido al 100–200 %."""
+        script = str(Path(__file__).resolve())
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+            for escala in (1.0, 1.25, 1.5, 2.0):
+                with self.subTest(escala=escala):
+                    salida = Path(tmp) / f"es_btn_{escala}.json"
+                    cfg_dir = Path(tmp) / f"cfg_es_{escala}"
+                    fis = (round(1920 * escala), round(1080 * escala))
+                    env, cwd = HC.entorno_offscreen(escala, fis, cfg_dir)
+                    res = subprocess.run(
+                        [sys.executable, script, "--worker-es-botones", str(salida)],
+                        cwd=cwd,
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=60,
+                    )
+                    self.assertEqual(res.returncode, 0, (res.stdout or "") + (res.stderr or ""))
+                    datos = json.loads(salida.read_text(encoding="utf-8"))
+                    self.assertEqual(len(datos), 4)
+                    for d in datos:
+                        self.assertTrue(d["visible"], d)
+                        self.assertTrue(d["cabe_en_fila"], d)
+                        self.assertLessEqual(d["tbr_h"], d["cont_h"], d)
+                        self.assertLessEqual(d["fm_h"], d["cont_h"], d)
+                        self.assertLessEqual(d["tbr_w"], d["cont_w"], d)
+                        self.assertIsNotNone(d["tinta_y"], d)
+                        self.assertGreater(d["hueco_sup"], 0, d)
+                        self.assertGreater(d["hueco_inf"], 0, d)
+
+
+def _medir_boton_es(boton: QPushButton, fila: QWidget, escala_win: str) -> dict[str, Any]:
+    op = QStyleOptionButton()
+    boton.initStyleOption(op)
+    cont = boton.style().subElementRect(QStyle.SubElement.SE_PushButtonContents, op, boton)
+    fm = QFontMetrics(boton.font())
+    tbr = fm.tightBoundingRect(boton.text())
+    pm = boton.grab()
+    img = pm.toImage()
+    dpr = pm.devicePixelRatio()
+    borde = int(round(dpr))
+    zona_y0 = int(round(2 * dpr)) + 1
+    zona_y1 = img.height() - zona_y0
+    fondo = img.pixelColor(img.width() // 2, zona_y0)
+    x0 = max(borde, int(round(cont.left() * dpr)))
+    x1 = min(img.width() - borde, int(round((cont.right() + 1) * dpr)))
+    ymin: int | None = None
+    ymax: int | None = None
+    for y in range(zona_y0, zona_y1):
+        for x in range(x0, x1):
+            c = img.pixelColor(x, y)
+            diff = abs(c.red() - fondo.red()) + abs(c.green() - fondo.green()) + abs(c.blue() - fondo.blue())
+            if diff > 40:
+                if ymin is None:
+                    ymin = y
+                ymax = y
+    lim_inf = img.height() - borde - 1
+    return {
+        "escala_win": escala_win,
+        "texto": boton.text(),
+        "visible": boton.isVisible(),
+        "cabe_en_fila": fila.rect().contains(boton.geometry()),
+        "cont_w": cont.width(),
+        "cont_h": cont.height(),
+        "fm_h": fm.height(),
+        "tbr_w": tbr.width(),
+        "tbr_h": tbr.height(),
+        "tinta_y": None if ymin is None else [ymin, ymax],
+        "hueco_sup": None if ymin is None else ymin - borde,
+        "hueco_inf": None if ymax is None else lim_inf - ymax,
+    }
+
+
+def _modo_worker_es_botones(salida_str: str) -> int:
+    HC.aplicacion()
+    datos: list[dict[str, Any]] = []
+    for escala_win, tam in (("normal", (1200, 760)), ("grande", (1700, 960))):
+        c = HC.Contexto(*tam)
+        try:
+            c.mostrar()
+            c.w.mostrar_es()
+            HC._bombear(8)
+            p = c.w.panel_es
+            p.ocupado(True)
+            p.mostrar_estado("conectado", "Conectado")
+            HC._bombear(8)
+            for boton in (p.b_configuracion, p.b_desconectar):
+                datos.append(_medir_boton_es(boton, p.fila_alta, escala_win))
+        finally:
+            c.cerrar()
+    Path(salida_str).write_text(json.dumps(datos, ensure_ascii=False), encoding="utf-8")
+    return 0
+
 
 def _modo_worker(argv: list[str]) -> int:
     salida = Path(argv[0])
@@ -1409,4 +1506,6 @@ def _modo_worker(argv: list[str]) -> int:
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "--worker-json":
         raise SystemExit(_modo_worker(sys.argv[2:]))
+    if len(sys.argv) >= 3 and sys.argv[1] == "--worker-es-botones":
+        raise SystemExit(_modo_worker_es_botones(sys.argv[2]))
     unittest.main()

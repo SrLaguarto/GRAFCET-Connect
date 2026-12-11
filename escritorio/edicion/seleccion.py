@@ -54,8 +54,14 @@ class _Seleccion:
     def _mayus(event: Any) -> bool:
         return event is not None and bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
 
+    def _cajas_acciones_y_ordenes(self) -> list[dict[str, Any]]:
+        """Cajas dibujadas de acciones y órdenes de forzado."""
+        acciones = getattr(self.diagrama, "cajas_acciones", None) or []
+        ordenes = getattr(self.diagrama, "cajas_ordenes", None) or []
+        return [*acciones, *ordenes]
+
     def dentro(self, a: QPointF, b: QPointF) -> list[str]:
-        """Lo que queda entero dentro del rectángulo (a, b): etapas, macroetapas, transiciones, barras, acciones y marcos."""
+        """Lo que queda entero dentro del rectángulo (a, b): etapas, macroetapas, transiciones, barras, acciones, órdenes y marcos."""
         r = QRectF(a, b).normalized()
         out = []
         giros = orientaciones(self.M)
@@ -67,7 +73,7 @@ class _Seleccion:
             bx, by, w, h = barra(bar)
             if r.contains(QRectF(bx, by, w, h)):
                 out.append(bar["id"])
-        for c in getattr(self.diagrama, "cajas_acciones", None) or []:
+        for c in self._cajas_acciones_y_ordenes():
             if r.contains(QRectF(*c["rect"])):
                 out.append(c["id"])
         for ident, caja in cajas_parciales(self.M).items():

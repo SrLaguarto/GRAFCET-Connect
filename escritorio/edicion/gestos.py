@@ -6,7 +6,6 @@ from fractions import Fraction
 from typing import Any
 from PySide6.QtCore import QPointF, Qt
 from grafcet.routing import project_on_link
-from ..geometria import enlaces as geo_enlaces
 from ..geometria.base import ajustar, punto_modelo
 from ..anotaciones import rect as rect_anotacion
 from ..diagrama import ACT_MIN, H, SX, ancla_en, anclas, barra, cajas_parciales, elemento_en, enlaces, posiciones
@@ -43,7 +42,7 @@ class _Gestos:
                     nuevo = self.poner_transicion(p)
                 else:
                     nuevo = self.poner_etapa(p, inicial=tipo == "etapa_inicial", tipo="enclosing" if tipo == "encapsulante" else "ordinary")
-                unido = self._unir_cercanos({nuevo}, vista_actual=True)
+                unido = self._unir_cercanos({nuevo}, vista_actual=True, alinear=True)
             if unido:
                 self.cambia()
         elif tipo == "macroetapa":
@@ -72,7 +71,7 @@ class _Gestos:
             return
         ident = self._elemento_clicable(p)
         cerca = self._punto(p, ident)
-        caja = (self.accion_en(p) or self._accion_por_borde(p)) if ident is None else None
+        caja = (self.accion_en(p) or self.orden_en(p) or self._accion_por_borde(p)) if ident is None else None
         if caja and caja.get("suelta"):  # sobre una acción suelta: se ve el punto de unión de su grupo
             ident = caja["cabeza"]
         self.diagrama.marcar_anclas(anclas(self.M, ident or (cerca["id"] if cerca else "")), cerca)
@@ -132,10 +131,16 @@ class _Gestos:
             if ident in self.sel and len(self.sel)>1:
                 self.arrastre=self._arrastre_grupo(ident,p,([ident],None,False))
             else:
-                r=rect_anotacion(n);tamano=ident in self.sel and (p-r.bottomRight()).manhattanLength()<=12
-                self.sel,self.accion=[ident],None
-                self.arrastre={"tipo":"tamano_anotacion" if tamano else "anotacion","id":ident,"original":dict(n),
-                               "dx":p.x()-r.left(),"dy":p.y()-r.top(),"x":n["x"],"y":n["y"],"movido":False}
+                r = rect_anotacion(n)
+                tamano = ident in self.sel and (p - r.bottomRight()).manhattanLength() <= 12
+                self.sel = [ident]
+                self.accion = None
+                despl_x = self._dx_parcial(n.get("partialRef") or "")
+                self.arrastre = {
+                    "tipo": "tamano_anotacion" if tamano else "anotacion", "id": ident, "original": dict(n),
+                    "dx": p.x() - r.left(), "dy": p.y() - r.top(),
+                    "x": n["x"] - despl_x, "y": n["y"], "despl_x": despl_x, "movido": False,
+                }
             self.cambiado.emit();return True
         punto = self._punto(p, ident)
         amplia = self._mayus(event)
@@ -146,42 +151,10 @@ class _Gestos:
             self.enlace = punto
             return True
         caja = (self.accion_en(p) or self.marca_en(p) or self._accion_por_borde(p)) if ident is None else None
+        if caja is None and ident is None and not punto:
+            caja = self.orden_en(p)
         if caja:
-            if caja.get("suelta") and not amplia and caja["id"] in self.sel and set(self.sel) - set(self._ids_grupo(caja["id"])):
-                # una de las seleccionadas junto a otras cosas: no se deshace la selección, se mueven todas juntas
-                self.accion = None
-                ids = self._ids_grupo(caja["id"])
-                self.arrastre = self._arrastre_grupo(ids[0], p, ([caja["id"]], caja["id"], True))
-            elif caja.get("suelta"):  # se selecciona la caja pulsada y se mueve su grupo
-                ids = self._ids_grupo(caja["id"])
-                self.sel, self.accion = [caja["id"]], caja["id"]
-                cab = self._borrador(ids[0])
-                hx, hy = float(Fraction(str(cab["x"]))), float(Fraction(str(cab["y"])))
-                self.arrastre = {"id": ids[0], "ids": ids, "tipo": "borrador", "dx": p.x() - (hx + SX), "dy": p.y() - hy,
-                                 "x": hx, "y": hy, "movido": False}
-            elif not amplia and len(self.sel) > 1 and caja["etapa"] in self.sel:
-                # la acción de una etapa de una selección múltiple: se mueven todas juntas, con la etapa
-                self.accion = None
-                self.arrastre = self._arrastre_grupo(caja["etapa"], p, ([caja["etapa"]], caja["id"], True))
-            elif caja.get("forzado"):  # una orden sin completar unida a una etapa: se selecciona ella, como una orden del modelo
-                self.sel, self.accion = [caja["id"]], None
-            elif amplia:  # Mayús incluye la etapa con sus acciones; copiar conserva el conjunto.
-                self.sel = list(dict.fromkeys(self.sel + [caja["etapa"]]))
-                self.accion, self.ver_accion = None, False
-            else:  # La etapa es el contexto de propiedades; solo se resalta la acción.
-                self.sel, self.accion, self.ver_accion = [caja["etapa"]], caja["id"], True
-                borde = self._borde_accion(caja, p)
-                if borde:  # del borde derecho o inferior, arrastrar saca una acción nueva a continuación de esta
-                    self.enlace = {"id": caja["id"], "lado": "nueva_" + borde, "pos": p, "nueva": borde}
-            enlace = self.enlace
-            self.cambiado.emit()
-            self.enlace = enlace  # (los que atienden el cambio pueden rehacer el estado del gesto)
-            return True
-        orden = self.orden_en(p) if ident is None and not punto else None
-        if orden:  # una orden de forzado se selecciona (no se mueve ni se ordena: no es una acción)
-            self.sel, self.accion = [orden["id"]], None
-            self.cambiado.emit()
-            return True
+            return self._prensar_caja(p, caja, amplia)
         union = self.union_en(p) if ident is None and not punto else None
         if union:  # el enlace de una etapa con sus acciones
             self.sel, self.accion = [union], None
@@ -204,9 +177,7 @@ class _Gestos:
                 continue
             for handle in r["handles"]:
                 if (p-QPointF(*handle["pos"])).manhattanLength() <= 12:
-                    self.arrastre = {"id": r["id"], "tipo": "tramo", "pts": r.get("routePts", r["pts"]), "handle": handle,
-                                     "movido": False, "start": p,
-                                     "style": copy.deepcopy(self.ed.link_styles().get(r["id"], {}))}
+                    self.arrastre = self._iniciar_arrastre_tramo(r["id"], r.get("routePts", r["pts"]), handle, p)
                     return True
         for b in (self._barra(i) for i in self.sel):  # tiradores de los extremos de una barra seleccionada: se estira
             if b:
@@ -242,8 +213,13 @@ class _Gestos:
         if ident and "|" in ident:  # un enlace: agarrarlo y arrastrar mueve el tramo agarrado (no abre ninguna rama)
             self.arrastre = self._arrastre_tramo(ident, p)
         elif pos:
-            self.arrastre = {"id": ident, "dx": p.x() - pos[0], "dy": p.y() - pos[1], "x": pos[0] - SX, "y": pos[1],
-                             "x0": pos[0] - SX, "y0": pos[1], "movido": False}
+            x_mod, y_mod = self._pos_modelo_de(ident)
+            despl_x = pos[0] - SX - x_mod
+            self.arrastre = {
+                "id": ident, "dx": p.x() - pos[0], "dy": p.y() - pos[1],
+                "x": x_mod, "y": y_mod, "x0": x_mod, "y0": y_mod,
+                "despl_x": despl_x, "movido": False,
+            }
         elif b:
             self.arrastre = {"id": ident, "tipo": "barra", "dx": p.x() - (b["x"] + SX), "dy": p.y() - b["y"],
                              "x": b["x"], "y": b["y"], "movido": False}
@@ -258,20 +234,85 @@ class _Gestos:
         self.cambiado.emit()
         return True
 
+    def _es_orden_caja(self, caja: dict[str, Any]) -> bool:
+        return bool(caja.get("forzado")) or any(f["id"] == caja["id"] for f in self.ed.model["forces"])
+
+    def _prensar_caja(self, p: QPointF, caja: dict[str, Any], amplia: bool) -> bool:
+        """Pulsación sobre una caja de acción o de orden de forzado."""
+        es_orden = self._es_orden_caja(caja)
+        borde = None if amplia else self._borde_accion(caja, p)
+        if (
+            caja.get("suelta")
+            and not amplia
+            and caja["id"] in self.sel
+            and set(self.sel) - set(self._ids_grupo(caja["id"]))
+        ):
+            # una de las seleccionadas junto a otras cosas: no se deshace la selección, se mueven todas juntas
+            self.accion = None
+            ids = self._ids_grupo(caja["id"])
+            self.arrastre = self._arrastre_grupo(ids[0], p, ([caja["id"]], caja["id"], True))
+        elif caja.get("suelta"):  # se selecciona la caja pulsada y se mueve su grupo
+            ids = self._ids_grupo(caja["id"])
+            self.sel, self.accion = [caja["id"]], caja["id"]
+            cab = self._borrador(ids[0])
+            hx, hy = float(Fraction(str(cab["x"]))), float(Fraction(str(cab["y"])))
+            self.arrastre = {
+                "id": ids[0],
+                "ids": ids,
+                "tipo": "borrador",
+                "dx": p.x() - (hx + SX),
+                "dy": p.y() - hy,
+                "x": hx,
+                "y": hy,
+                "movido": False,
+            }
+        elif borde:  # del borde derecho o inferior, arrastrar saca una acción nueva a continuación de esta
+            if es_orden:
+                self.sel, self.accion = [caja["id"]], None
+            else:
+                self.sel, self.accion, self.ver_accion = [caja["etapa"]], caja["id"], True
+            self.enlace = {"id": caja["id"], "lado": "nueva_" + borde, "pos": p, "nueva": borde}
+        elif not amplia and len(self.sel) > 1 and caja["etapa"] in self.sel:
+            # elemento de una etapa de una selección múltiple: se mueven todas juntas, con la etapa
+            pendiente = ([caja["id"]], None, False) if es_orden else ([caja["etapa"]], caja["id"], True)
+            self.accion = None
+            self.arrastre = self._arrastre_grupo(caja["etapa"], p, pendiente)
+        elif es_orden:  # una orden de forzado se selecciona (no se mueve ni se ordena: no es una acción)
+            self.sel, self.accion = [caja["id"]], None
+        elif amplia:  # Mayús incluye la etapa con sus acciones; copiar conserva el conjunto.
+            self.sel = list(dict.fromkeys(self.sel + [caja["etapa"]]))
+            self.accion, self.ver_accion = None, False
+        else:  # La etapa es el contexto de propiedades; solo se resalta la acción.
+            self.sel, self.accion, self.ver_accion = [caja["etapa"]], caja["id"], True
+        enlace = self.enlace
+        self.cambiado.emit()
+        self.enlace = enlace  # (los que atienden el cambio pueden rehacer el estado del gesto)
+        return True
+
     def _elemento_clicable(self, p: QPointF) -> str | None:
-        return elemento_en(self.M, p, accion_debajo=lambda: bool(self.accion_en(p) or self.marca_en(p)))
+        return elemento_en(
+            self.M,
+            p,
+            accion_debajo=lambda: bool(self.accion_en(p) or self.marca_en(p) or self.orden_en(p)),
+        )
 
     def mover(self, p: QPointF, event: Any = None) -> bool:
         a = self.arrastre
-        if a and a.get("tipo") in ("anotacion","tamano_anotacion"):
+        if a and a.get("tipo") in ("anotacion", "tamano_anotacion"):
             if a["tipo"] == "anotacion":
-                a["x"],a["y"]=self._modelo(QPointF(p.x()-a["dx"],p.y()-a["dy"]))
+                a["x"], a["y"] = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
             else:
-                n=a["original"];w=max(20,p.x()-SX-n["x"]);h=max(20,p.y()-n["y"])
+                n = a["original"]
+                w = max(20, p.x() - SX - n["x"])
+                h = max(20, p.y() - n["y"])
                 if n["kind"] == "image":
-                    k=max(w/n["width"],h/n["height"]);w,h=n["width"]*k,n["height"]*k
-                a.update(width=w,height=h)
-            a["movido"]=True;self.reconstruir();self.redibujar.emit();return True
+                    k = max(w / n["width"], h / n["height"])
+                    w, h = n["width"] * k, n["height"] * k
+                a.update(width=w, height=h)
+            a["movido"] = True
+            self.reconstruir()
+            self.redibujar.emit()
+            return True
         if a and a.get("tipo") in ("flecha", "tramo"):
             if (p-a["start"]).manhattanLength() < 3 and not a["movido"]:
                 return True
@@ -279,20 +320,7 @@ class _Gestos:
                 segment, ratio = project_on_link(a["pts"], p.toTuple())
                 a["style"].setdefault("arrows", {}).setdefault(self.flecha, {}).update(segment=segment, ratio=str(ratio))
             else:
-                marca = a["handle"]
-                ruta = a["style"].get("route")
-                anterior = a.setdefault("tramos0", (ruta or {}).get("tramos", {})) if marca.get("orient") else None
-
-                def alinear(valor, vertical, rango):
-                    return self._pegar_a_paralelo(valor, vertical, a["id"], rango)
-
-                if a["id"].endswith("|pre") and not marca.get("orient"):
-                    tid, etapa, _ = a["id"].split("|")
-                    base = geo_enlaces.transicion_base_rama(self.M, etapa, tid)
-                    marca = {**marca, "rama": True, "base_rama": base}
-                ajustada = geo_enlaces.ajustar_tramo(a["pts"], marca, ruta, anterior, p.toTuple(), alinear)
-                if ajustada is not None:
-                    a["style"]["route"] = ajustada
+                self._mover_tramo(a, p)
             a["movido"] = True
             self.reconstruir()
             self.redibujar.emit()
@@ -324,7 +352,7 @@ class _Gestos:
         if a and a.get("tipo") == "grupo":  # varios seleccionados que se mueven juntos
             if not a["movido"] and (p - a["start"]).manhattanLength() < 4:
                 return True  # (sin mover todavía: aún puede ser un clic)
-            x, y = self._modelo(QPointF(p.x() - a["dx"], p.y() - a["dy"]))
+            x, y = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
             x = self._iman(a["id"], x, set(a["ids"]))
             if (x, y) != (a["x"], a["y"]):
                 a.update(x=x, y=y, movido=True)
@@ -334,7 +362,7 @@ class _Gestos:
                 self._marcar_solape(None if self._marcar_marco_destino(a, p) else a)
             return True
         if a:
-            x, y = self._modelo(QPointF(p.x() - a["dx"], p.y() - a["dy"]))
+            x, y = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
             x = self._iman(a["id"], x)
             if (x, y) != (a["x"], a["y"]):
                 a.update(x=x, y=y, movido=True)
@@ -438,7 +466,9 @@ class _Gestos:
                 return self._devolver()  # encima de otro elemento: vuelve a su sitio
             self._marcar_solape(None)
             if a["movido"]:  # un arrastre entero es una sola operación de deshacer
-                if a.get("tipo") in ("flecha", "tramo"):
+                if a.get("tipo") == "tramo" and a["movimientos"]:
+                    self.ed.move_many(a["movimientos"], {a["id"]: a["style"]})
+                elif a.get("tipo") in ("flecha", "tramo"):
                     self.ed.set_link_style(a["id"], a["style"])
                 elif a.get("tipo") == "estirar":
                     self.ed.resize_bar(a["id"], a["x"], a["ancho"])

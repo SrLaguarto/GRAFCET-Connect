@@ -1901,7 +1901,7 @@ class VistaDiagrama(QGraphicsView):
         self.anclaje = None
         self._filtro_gesto = _FiltroGesto(self)  # el pellizco del panel táctil, sin sobrecargar `viewportEvent` (ver _FiltroGesto)
         self.viewport().installEventFilter(self._filtro_gesto)
-        self.setScene(EscenaIncremental(self))
+        self.setScene(EscenaIncremental(self, al_limpiar=self._vaciar_provisionales))
         self.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
         # Repintado completo (P-IMP-171, AA2/AA3): con escala fraccionaria el repintado parcial dejaba cajas y textos
         # sin pintar. Medido en artifacts/aa_117/MEDICION_REPINTADO.md: nunca pasa de 10 ms por fotograma.
@@ -2044,23 +2044,48 @@ class VistaDiagrama(QGraphicsView):
         self.cuadro = None
         self._actualizar_seleccion()
 
+    def _vaciar_provisionales(self) -> None:
+        """Olvida las referencias a marcas provisionales cuando la escena se vacía por completo."""
+        self.goma = None
+        self.cuadro = None
+        self._marcas = []
+        self.iman = None
+        self.destino = None
+        self.prohibidos = []
+
+    def _en_escena(self, it: Any) -> bool:
+        """True si el ítem sigue vivo en C++ y pertenece a la escena actual."""
+        try:
+            return it is not None and it.scene() is self.scene()
+        except RuntimeError:
+            return False
+
+    def _retirar_provisional(self, it: Any) -> None:
+        """Quita un ítem provisional de la escena sin fallar si Qt ya lo destruyó."""
+        sc = self.scene()
+        try:
+            if it is not None and it.scene() is sc:
+                sc.removeItem(it)
+        except RuntimeError:
+            pass  # ya destruido con la escena
+
     def marcar_anclas(self, anclas_: list[dict[str, Any]], destacada: dict[str, Any] | None = None) -> None:
         """Puntos de unión del elemento bajo el puntero; el más cercano, resaltado (como el ajuste a puntos del CAD)."""
-        for it in getattr(self, "_marcas", []):
-            if it.scene() is self.scene():
-                self.scene().removeItem(it)
+        for it in self._marcas:
+            self._retirar_provisional(it)
         self._marcas = []
         for a in anclas_:
             r = 6 if destacada and a["id"] == destacada["id"] and a["lado"] == destacada["lado"] else 4
-            it = self.scene().addEllipse(a["pos"].x() - r, a["pos"].y() - r, 2 * r, 2 * r, _Pintor.pen("accent", 1.6),
-                                         QBrush(QColor(COL["accent"] if r == 6 else COL["panel"])))
+            it = self.scene().addEllipse(
+                a["pos"].x() - r, a["pos"].y() - r, 2 * r, 2 * r, _Pintor.pen("accent", 1.6),
+                QBrush(QColor(COL["accent"] if r == 6 else COL["panel"])),
+            )
             it.setZValue(Z_EDIT + 2)
             self._marcas.append(it)
 
     def marcar_iman(self, lado: tuple[QPointF, QPointF] | None) -> None:
         """Resalta el lado de una acción donde se pegaría la que se arrastra (None lo quita)."""
-        if self.iman is not None and self.iman.scene() is self.scene():
-            self.scene().removeItem(self.iman)
+        self._retirar_provisional(self.iman)
         self.iman = None
         if lado is not None:
             a, b = lado
@@ -2070,24 +2095,26 @@ class VistaDiagrama(QGraphicsView):
     def marcar_destino(self, caja: dict[str, float] | None) -> None:
         """Recuadra el parcial (su marco, o la zona de una expansión, que no tiene) donde caería una etapa, una transición o
         una macroetapa soltada ahora desde la paleta; None lo quita. Fuera de todo marco cae en el parcial raíz: no se marca."""
-        if self.destino is not None and self.destino.scene() is self.scene():
-            self.scene().removeItem(self.destino)
+        self._retirar_provisional(self.destino)
         self.destino = None
         if caja is not None:
-            self.destino = self.scene().addRect(QRectF(caja["x0"] - 4, caja["y0"] - 4, caja["x1"] - caja["x0"] + 8,
-                                                       caja["y1"] - caja["y0"] + 8), _Pintor.pen("accent", 2, (6, 4)),
-                                                QBrush(QColor(31, 111, 235, 18)))
+            self.destino = self.scene().addRect(
+                QRectF(caja["x0"] - 4, caja["y0"] - 4, caja["x1"] - caja["x0"] + 8, caja["y1"] - caja["y0"] + 8),
+                _Pintor.pen("accent", 2, (6, 4)),
+                QBrush(QColor(31, 111, 235, 18)),
+            )
             self.destino.setZValue(Z_EDIT + 2)
 
     def marcar_prohibido(self, cajas: list[QRectF] | None) -> None:
         """Pone en rojo las cajas de lo que se arrastra y no se puede colocar donde está (encima de otro elemento), con el
         cursor de prohibido; None lo quita."""
         for it in self.prohibidos:
-            if it.scene() is self.scene():
-                self.scene().removeItem(it)
+            self._retirar_provisional(it)
         self.prohibidos = []
         for r in cajas or []:
-            it = self.scene().addRect(r.adjusted(-3, -3, 3, 3), _Pintor.pen("err", 2.2), QBrush(QColor(192, 57, 43, 70)))
+            it = self.scene().addRect(
+                r.adjusted(-3, -3, 3, 3), _Pintor.pen("err", 2.2), QBrush(QColor(192, 57, 43, 70)),
+            )
             it.setZValue(Z_EDIT + 3)
             self.prohibidos.append(it)
         if self.controlador is not None:
@@ -2096,24 +2123,23 @@ class VistaDiagrama(QGraphicsView):
     def trazo_provisional(self, a: QPointF | None, b: QPointF | None = None) -> None:
         """Línea de ayuda mientras se traza un enlace (None la quita)."""
         if a is not None and b is not None:
-            if self.goma is not None and self.goma.scene() is self.scene():
+            if self._en_escena(self.goma):
                 self.goma.setLine(a.x(), a.y(), b.x(), b.y())
                 return
             self.goma = self.scene().addLine(a.x(), a.y(), b.x(), b.y(), _Pintor.pen("accent", 2, (6, 4)))
             self.goma.setZValue(Z_EDIT + 1)
             return
-        if self.goma is not None and self.goma.scene() is self.scene():
-            self.scene().removeItem(self.goma)
+        self._retirar_provisional(self.goma)
         self.goma = None
 
     def lazo(self, a: QPointF | None, b: QPointF | None = None) -> None:
         """Rectángulo de selección mientras se arrastra desde un hueco (None lo quita)."""
-        if self.cuadro is not None and self.cuadro.scene() is self.scene():
-            self.scene().removeItem(self.cuadro)
+        self._retirar_provisional(self.cuadro)
         self.cuadro = None
         if a is not None and b is not None:
-            self.cuadro = self.scene().addRect(QRectF(a, b).normalized(), _Pintor.pen("accent", 1.2, (5, 3)),
-                                               QBrush(QColor(31, 111, 235, 28)))
+            self.cuadro = self.scene().addRect(
+                QRectF(a, b).normalized(), _Pintor.pen("accent", 1.2, (5, 3)), QBrush(QColor(31, 111, 235, 28)),
+            )
             self.cuadro.setZValue(Z_EDIT + 3)
 
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:  # noqa: N802
@@ -2756,14 +2782,9 @@ class VistaDiagrama(QGraphicsView):
                 self._contenido = r if not r.isEmpty() else None
                 return
             self._quitar_provisionales()
-        self.goma = None
-        self.cuadro = None
-        self._marcas = []
+        self._vaciar_provisionales()
         self.uniones_acciones = []
         self.cajas_ordenes = []
-        self.iman = None
-        self.destino = None
-        self.prohibidos = []
         if incremental:
             escena.aplicar(mv)
             self.cajas_acciones, self.uniones_acciones, self.cajas_ordenes = mv.cajas, mv.uniones, mv.ordenes
@@ -2856,13 +2877,9 @@ class VistaDiagrama(QGraphicsView):
     def _quitar_provisionales(self) -> None:
         """Las marcas provisionales (lazo, imán, destino, cajas rojas, anclas) viven en la escena fuera del modelo visual: el dibujo
         completo las destruía con `clear`; aquí se retiran a mano."""
-        sc = self.scene()
         for it in [*self._marcas, self.goma, self.cuadro, self.iman, self.destino, *self.prohibidos]:
-            try:
-                if it is not None and it.scene() is sc:
-                    sc.removeItem(it)
-            except RuntimeError:
-                pass  # ya destruido con la escena
+            self._retirar_provisional(it)
+        self._vaciar_provisionales()
 
     def guardar_encuadre(self) -> tuple:
         """Fija el zoom y un punto en coordenadas de pantalla durante un cambio de paneles/modo."""

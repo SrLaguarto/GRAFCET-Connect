@@ -463,18 +463,18 @@ class _Acciones:
         return did
 
     def _accion_por_borde(self, p: QPointF) -> dict[str, Any] | None:
-        """La caja de acción de una etapa cuyo borde de tirar (`_borde_accion`) queda justo por fuera del punto, que no está
+        """La caja de acción o de orden cuyo borde de tirar (`_borde_accion`) queda justo por fuera del punto, que no está
         sobre ninguna otra acción: el borde se agarra a los dos lados, como un punto de unión."""
-        return next((c for c in getattr(self.diagrama, "cajas_acciones", None) or [] if self._borde_accion(c, p)), None)
+        return next((c for c in self._cajas_acciones_y_ordenes() if self._borde_accion(c, p)), None)
 
     def _borde_accion(self, caja: dict[str, Any], p: QPointF) -> str | None:
         return geo_acciones.borde_accion(caja, p.toTuple(), self.colocacion)
 
     def anadir_accion_tras(self, aid: str, borde: str) -> str:
-        """Tirar del borde de una acción de una etapa (el derecho en fila, el inferior en columna; `_borde_accion`): una acción
+        """Tirar del borde de una acción o de una orden de una etapa (el derecho en fila, el inferior en columna; `_borde_accion`): una acción
         nueva, vacía («?», como «Añadir acción…»), de la misma etapa y a continuación de aquella. La colocación de las acciones
         no cambia nunca. Un solo paso de deshacer (P-IMP-115)."""
-        caja = next((c for c in getattr(self.diagrama, "cajas_acciones", None) or [] if c["id"] == aid), None)
+        caja = next((c for c in self._cajas_acciones_y_ordenes() if c["id"] == aid), None)
         sid = caja["etapa"] if caja else None
         if not sid:
             return ""

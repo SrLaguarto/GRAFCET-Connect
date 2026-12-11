@@ -41,7 +41,7 @@ class _Portapapeles:
             frag.selected = ids
         chosen = {x["id"] for items in frag.entities.values() for x in items}
         layouts = {x["elementRef"] for x in frag.layouts}
-        pos = posiciones(self.M)
+        pos = posiciones(self._vista_sin_distribuir)
         for ident in chosen - layouts:
             if ident in pos:
                 x, y = pos[ident]
@@ -68,8 +68,9 @@ class _Portapapeles:
         def pegar() -> None:
             nonlocal ids, etapa, promovidas
             destino = self._parcial(objetivo) if objetivo else parcial
-            origen = (ajustar(punto.x() - SX), ajustar(punto.y()))
-            nuevos = self.ed.paste(frag, destino or self.parcial_en(punto), at=origen)
+            parcial_dest = destino or self.parcial_en(punto)
+            origen = self._modelo_en(punto, parcial_dest)
+            nuevos = self.ed.paste(frag, parcial_dest, at=origen)
             if objetivo:
                 ids = pegado_acciones.acciones_copiadas(self.ed, frag, nuevos)
                 etapa, promovidas = self._pegar(ids, objetivo)

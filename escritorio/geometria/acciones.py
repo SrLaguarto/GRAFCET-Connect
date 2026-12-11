@@ -267,7 +267,7 @@ def borde_accion(caja: dict[str, Any], p: tuple[float, float], colocacion_de) ->
     seleccionar y mover. Depende de la colocación de las acciones de la etapa, que nunca cambia por esto: en «fila»
     y «fila
     separada», solo el borde derecho; en «columna», solo el inferior (la nueva va debajo); en «matriz 2», ninguno."""
-    if not caja.get("etapa") or caja.get("forzado") or caja.get("suelta"):
+    if not caja.get("etapa") or caja.get("suelta"):
         return None
     x, y, w, h = caja["rect"]
     colocacion = colocacion_de(caja["etapa"])

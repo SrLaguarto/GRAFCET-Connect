@@ -204,16 +204,21 @@ def limitar_tramo_rama(pts: list[Punto], y: float, base: float | None = None) ->
     return min(max(y, debajo), encima) if debajo <= encima else y
 
 
+def _tramos_validos(pts, tramos):
+    if isinstance(tramos, dict) and str(tramos.get("n")) == str(len(pts)):
+        return tramos
+    return {}
+
+
 def ajustar_tramo(pts, marca, ruta, anterior, p, alinear):
     """Recalcula una vía manual a partir del punto arrastrado y de los tramos paralelos."""
     i = marca.get("routeSegment", marca["segment"])
     if marca.get("orient"):
         vertical = pts[i][0] == pts[i + 1][0]
         eje = 0 if vertical else 1
-        valido = isinstance(anterior, dict) and str(anterior.get("n")) == str(len(pts))
-        d0 = float(anterior.get(str(i), 0)) if valido else 0.0
+        tramos = dict(_tramos_validos(pts, anterior))
+        d0 = float(tramos.get(str(i), 0))
         destino = alinear(ajustar(p[eje]), vertical, rango_tramo(pts, i, vertical))
-        tramos = dict(anterior) if valido else {}
         tramos.update({"n": str(len(pts)), str(i): _numero(d0 + destino - pts[i][eje])})
         return {**(ruta or {}), "tramos": tramos}
     if len(pts) == 6:
@@ -239,6 +244,37 @@ def ajustar_tramo(pts, marca, ruta, anterior, p, alinear):
             v = limitar_tramo_rama(pts, v, marca.get("base_rama"))
         return {"middleY": _numero(v)}
     return None
+
+
+def seguir_transicion(M, ident, pts, marca, anterior, ruta):
+    """Devuelve el desplazamiento de la transición y la ruta para conservar el codo arrastrado."""
+    if not marca.get("orient") or marca["axis"] != "x":
+        return 0.0, ruta
+    tid, _, rol = ident.split("|")
+    origen = rol == "post"
+    i = marca.get("routeSegment", marca["segment"])
+    if i != (1 if origen else len(pts) - 3):
+        return 0.0, ruta
+    t = next(t for t in M["transitions"] if t["id"] == tid)
+    sentido = routing.SENTIDO[orientacion(t)][0] * (1 if origen else -1)
+    x, y = pts[0 if origen else -1]
+    if not sentido or (x, y) != (t["x"] + SX, t["y"]) or (pts[i][0] - x) * sentido <= 0:
+        return 0.0, ruta
+    tramos = ruta["tramos"]
+    d0 = float(_tramos_validos(pts, anterior).get(str(i), 0))
+    codo = pts[i][0] + float(tramos[str(i)]) - d0
+    if (codo - x) * sentido > 0:
+        return 0.0, ruta
+
+    # El ajuste manual se mide desde el recorrido automático de la transición ya movida.
+    dx = codo - x - sentido * routing.TALLO_T
+    ts = [{**t, "x": t["x"] + dx} if otra is t else otra for otra in M["transitions"]]
+    estilos = {**M.get("linkStyles", {}), ident: {}}
+    vista = {**M, "transitions": ts, "linkStyles": estilos}
+    base = next(e["pts"] for e in routing.enlaces(vista) if e["id"] == ident)
+    if len(base) != len(pts) or base[i][0] != base[i + 1][0]:
+        return None
+    return dx, {**ruta, "tramos": {**tramos, str(i): _numero(codo - base[i][0])}}
 
 
 def pegar_a_paralelo(recorridos, valor: float, vertical: bool, propio: str, rango: tuple[float, float]) -> float:

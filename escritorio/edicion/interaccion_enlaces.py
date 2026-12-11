@@ -76,7 +76,26 @@ class _Enlaces:
                 return x, y
         return None
 
-    def _unir_cercanos(self, ids: set[str], *, vista_actual: bool = False) -> bool:
+    def _alinear_union_en_columna(self, nuevo: str, otro: str) -> None:
+        """Alinea un elemento recién colocado con el eje del elemento al que se auto-enlaza si este lleva `dxs`."""
+        parcial = self.parcial_de(nuevo)
+        if parcial != self.parcial_de(otro):
+            return
+        pos_dib = posiciones(self.M)
+        pos_sin = posiciones(self._vista_sin_distribuir)
+        if nuevo not in pos_dib or otro not in pos_dib or otro not in pos_sin:
+            return
+        dx_otro = pos_dib[otro][0] - pos_sin[otro][0]
+        extra_dx = dx_otro - self._dx_parcial(parcial)
+        if abs(extra_dx) <= 1e-6:
+            return
+        x_n, y_n = self._pos_modelo_de(nuevo)
+        x_o, _ = self._pos_modelo_de(otro)
+        x_dest = x_o if abs(pos_dib[nuevo][0] - pos_dib[otro][0]) <= RADIO_UNION else ajustar(x_n - extra_dx)
+        if x_dest != x_n:
+            self.ed.move(nuevo, x_dest, y_n)
+
+    def _unir_cercanos(self, ids: set[str], *, vista_actual: bool = False, alinear: bool = False) -> bool:
         """Une el par de puntos libres compatibles más cercano, dentro del mismo paso de deshacer."""
         if not vista_actual and not self._vista_al_dia():
             self.reconstruir()
@@ -116,6 +135,12 @@ class _Enlaces:
                     menor, mejor = distancia, par
         if mejor is None:
             return False
+        if alinear and {mejor[0]["lado"], mejor[1]["lado"]} == {"abajo", "arriba"}:
+            a, b = mejor
+            if a["id"] in ids and b["id"] not in ids:
+                self._alinear_union_en_columna(a["id"], b["id"])
+            elif b["id"] in ids and a["id"] not in ids:
+                self._alinear_union_en_columna(b["id"], a["id"])
         self.unir(*mejor)
         return True
 
@@ -134,8 +159,37 @@ class _Enlaces:
         if tramo is None:
             return None
         pts, marca = tramo
-        return {"id": enlace, "tipo": "tramo", "pts": pts, "handle": marca, "movido": False,
-                "start": p, "style": copy.deepcopy(self.ed.link_styles().get(enlace, {}))}
+        return self._iniciar_arrastre_tramo(enlace, pts, marca, p)
+
+    def _iniciar_arrastre_tramo(self, enlace, pts, marca, p):
+        return {"id": enlace, "tipo": "tramo", "pts": pts, "handle": marca, "movido": False, "start": p,
+                "style": copy.deepcopy(self.ed.link_styles().get(enlace, {})), "vista0": self.M, "movimientos": {}}
+
+    def _mover_tramo(self, a, p):
+        marca = a["handle"]
+        ruta = a["style"].get("route")
+        anterior = a.setdefault("tramos0", (ruta or {}).get("tramos", {})) if marca.get("orient") else None
+        tid, etapa, rol = a["id"].split("|")
+        if rol == "pre" and not marca.get("orient"):
+            base = geo_enlaces.transicion_base_rama(self.M, etapa, tid)
+            marca = {**marca, "rama": True, "base_rama": base}
+
+        def alinear(valor, vertical, rango):
+            return self._pegar_a_paralelo(valor, vertical, a["id"], rango)
+
+        ajustada = geo_enlaces.ajustar_tramo(a["pts"], marca, ruta, anterior, p.toTuple(), alinear)
+        if ajustada is None:
+            return
+        resultado = geo_enlaces.seguir_transicion(a["vista0"], a["id"], a["pts"], marca, anterior, ajustada)
+        if resultado is None:
+            return
+        dx, a["style"]["route"] = resultado
+        a["movimientos"] = {}
+        if dx:
+            if "pos0" not in a:
+                a["pos0"] = self._pos_modelo_de(tid)
+            x, y = a["pos0"]
+            a["movimientos"][tid] = (x + dx, y)
 
     def _barra(self, ident: str | None) -> dict[str, Any] | None:
         return next((b for b in self.M.get("bars", []) if b["id"] == ident), None)
@@ -217,7 +271,13 @@ class _Enlaces:
         else:
             while self._ocupado(x_dib, y):
                 y += paso
-            x = self._pos_modelo_de(base)[0] if en_eje else self._x_en_parcial(x_dib, parcial)
+            if en_eje:
+                x = self._pos_modelo_de(base)[0]
+            elif es_paso:
+                dx = bx - posiciones(self._vista_sin_distribuir)[base][0]
+                x = ajustar(x_dib - dx) if dx else x_dib
+            else:
+                x = self._x_en_parcial(x_dib, parcial)
         visibles = self.etiquetas_visibles()
         route_pre = None
         if es_paso and abajo:
@@ -623,7 +683,7 @@ class _Enlaces:
         if salidas:
             x = self._columna_rama(ident, salidas, y + DY, x_dib, alto=46 + (DY if es_paso else 0))
         else:
-            x, _ = self._pos_modelo_de(ident)
+            x, y = self._pos_modelo_de(ident)
         if es_paso:
             visibles = self.etiquetas_visibles()
             route_pre = None

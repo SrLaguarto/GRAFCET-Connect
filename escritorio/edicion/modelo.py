@@ -75,6 +75,8 @@ class _Modelo:
         elif a and a.get("tipo") == "grupo":  # varios seleccionados que se mueven juntos: cada uno, con el mismo desplazamiento
             dx, dy = a["x"] - a["x0"], a["y"] - a["y0"]
             lay.update({i: (x + dx, y + dy) for i, (x, y) in a["inicio"].items() if a["tipos"][i] in ("nodo", "marco")})
+        elif a and a.get("tipo") == "tramo":
+            lay.update(a["movimientos"])
         return lay
 
     def _barras(self) -> list[dict[str, Any]]:
@@ -273,13 +275,23 @@ class _Modelo:
         return next((n for n in self.M.get("annotations",[]) if n["id"] == ident),None)
 
     def poner_anotacion(self, tipo, p):
-        datos={"text":"Texto","font":"Arial","size":18,"color":"#172e4d"}
+        datos = {"text": "Texto", "font": "Arial", "size": 18, "color": "#172e4d"}
         if tipo == "imagen":
-            try:datos=importar_imagen(self.diagrama.window() if self.diagrama else None)
-            except (OSError,ValueError) as exc:self.informar(str(exc));return None
-            if datos is None:return None
-        ident=self.ed.add_annotation("text" if tipo == "texto" else "image",self._modelo(p),partialRef=self.parcial_en(p),**datos)
-        self.sel,self.accion=[ident],None;self.cambia();return ident
+            try:
+                datos = importar_imagen(self.diagrama.window() if self.diagrama else None)
+            except (OSError, ValueError) as exc:
+                self.informar(str(exc))
+                return None
+            if datos is None:
+                return None
+        parcial = self.parcial_en(p)
+        ident = self.ed.add_annotation(
+            "text" if tipo == "texto" else "image", self._modelo_en(p, parcial), partialRef=parcial, **datos,
+        )
+        self.sel = [ident]
+        self.accion = None
+        self.cambia()
+        return ident
 
     def editar_anotacion(self, ident):
         n=self.anotacion(ident)

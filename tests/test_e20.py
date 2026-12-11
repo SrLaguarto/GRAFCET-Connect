@@ -314,3 +314,146 @@ class Ramas(BaseQt):
         pos = dg.posiciones(e.M)
         self.assertEqual(pos[s61][0], x61)
         self.assertAlmostEqual(pos[tid][0] - x61, 160.0)
+
+    def _diagrama_encapsulado(self, *, comentario_raiz: bool = False, g1_desplazado: bool = False):
+        _, e = self.vacio()
+        s0 = e.ed.add_step("g", "0", True, "enclosing", at=(100, 100))
+        if comentario_raiz:
+            e.ed.set_comment(s0, "Comentario largo en etapa 0 que empuja G1 hacia la derecha")
+        if g1_desplazado:
+            g2 = e.ed.new_enclosure(s0, "G2").partial
+            g1 = e.ed.new_enclosure(s0, "G1").partial
+            g3 = e.ed.new_enclosure(s0, "G3").partial
+            e.ed.add_step(g2, "8", True, at=(300, 100))
+            x1 = 340
+            e.ed.add_step(g3, "20", True, at=(700, 100))
+        else:
+            g1 = e.ed.new_enclosure(s0, "G1").partial
+            g2 = e.ed.new_enclosure(s0, "G2").partial
+            g3 = e.ed.new_enclosure(s0, "G3").partial
+            x1 = 260 if comentario_raiz else 340
+            e.ed.add_step(g2, "8", True, at=(700, 100))
+            e.ed.move(g3, 920, 60)
+        s1 = e.ed.add_step(g1, "1", True, at=(x1, 100))
+        e.ed.set_activation(s1, True)
+        t1, _ = e.ed.add_transition(g1, "", [s1], at=(x1, 160))
+        s2 = e.ed.add_step(g1, "2", at=(x1, 220), from_transition=t1)
+        e.cambia()
+        return e, s0, g1, s1, t1, s2
+
+    def test_encapsulado_colocar_paleta_y_crear_desde_bajo_comentario_sin_escalera(self):
+        e, s0, g1, _, _, s2 = self._diagrama_encapsulado(comentario_raiz=True)
+        x2_antes, y2_antes = dg.posiciones(e.M)[s2]
+        self.assertGreater(x2_antes, dg.posiciones(e._vista_sin_distribuir)[s2][0])
+
+        cur, y_prev = s2, y2_antes
+        for _ in range(3):
+            px, py = dg.posiciones(e.M)[cur]
+            e.colocar("transicion", QPointF(px, py + 40))
+            tn = e.sel[0]
+            ptx, pty = dg.posiciones(e.M)[tn]
+            e.colocar("etapa", QPointF(ptx, pty + 40))
+            cur = e.sel[0]
+            cx, cy = dg.posiciones(e.M)[cur]
+            self.assertEqual(e.parcial_de(cur), g1)
+            self.assertAlmostEqual(cx, x2_antes)
+            self.assertGreater(cy, y_prev)
+            y_prev = cy
+
+        # crear_desde fuera del eje (transición desde etapa) tampoco acumula dxs
+        e2, _, g1_2, _, _, s2_2 = self._diagrama_encapsulado(comentario_raiz=True)
+        px, py = dg.posiciones(e2.M)[s2_2]
+        orig = next(a for a in dg.anclas(e2.M, s2_2) if a["lado"] == "abajo")
+        tn = e2.crear_desde(orig, QPointF(px + 80, py + 60))
+        self.assertEqual(e2.parcial_de(tn), g1_2)
+        self.assertAlmostEqual(dg.posiciones(e2.M)[tn][0], px + 80, delta=10.0)
+
+        # El parcial principal sigue recto hacia abajo con añadir debajo
+        x0 = dg.posiciones(e.M)[s0][0]
+        e.seleccionar([s0])
+        m1 = e.anadir_debajo()
+        m2 = e.anadir_debajo()
+        m3 = e.anadir_debajo()
+        pos = dg.posiciones(e.M)
+        self.assertEqual([pos[i][0] for i in (m1, m2, m3)], [x0, x0, x0])
+        self.assertLess(pos[s0][1], pos[m1][1])
+        self.assertLess(pos[m1][1], pos[m2][1])
+        self.assertLess(pos[m2][1], pos[m3][1])
+
+    def test_encapsulado_desplazado_caminos_encadenados_y_edicion_sin_escalera(self):
+        # 1) Añadir debajo, crear_desde y colocar encadenados en G1 desplazado por _dx_parcial
+        for modo in ("anadir_debajo", "crear_desde", "colocar"):
+            with self.subTest(modo=modo):
+                e, _, g1, _, _, s2 = self._diagrama_encapsulado(g1_desplazado=True)
+                self.assertGreater(e._dx_parcial(g1), 0.0)
+                x_base, y_prev = dg.posiciones(e.M)[s2]
+                cur = s2
+                for _ in range(3):
+                    if modo == "anadir_debajo":
+                        e.seleccionar([cur])
+                        cur = e.anadir_debajo()
+                    elif modo == "crear_desde":
+                        orig = next(a for a in dg.anclas(e.M, cur) if a["lado"] == "abajo")
+                        px, py = dg.posiciones(e.M)[cur]
+                        tn = e.crear_desde(orig, QPointF(px, py + 60))
+                        orig2 = next(a for a in dg.anclas(e.M, tn) if a["lado"] == "abajo")
+                        ptx, pty = dg.posiciones(e.M)[tn]
+                        cur = e.crear_desde(orig2, QPointF(ptx, pty + 60))
+                    else:
+                        px, py = dg.posiciones(e.M)[cur]
+                        e.colocar("transicion", QPointF(px, py + 40))
+                        tn = e.sel[0]
+                        ptx, pty = dg.posiciones(e.M)[tn]
+                        e.colocar("etapa", QPointF(ptx, pty + 40))
+                        cur = e.sel[0]
+                    cx, cy = dg.posiciones(e.M)[cur]
+                    self.assertEqual(e.parcial_de(cur), g1)
+                    self.assertAlmostEqual(cx, x_base)
+                    self.assertGreater(cy, y_prev)
+                    y_prev = cy
+
+        # 2) Pegar encadenado 3 veces debajo de la última etapa en G1 desplazado
+        e_peg, _, g1, _, _, s2 = self._diagrama_encapsulado(g1_desplazado=True)
+        x_base, y_prev = dg.posiciones(e_peg.M)[s2]
+        cur = s2
+        for _ in range(3):
+            e_peg.seleccionar([cur])
+            frag = e_peg.copiar_fragmento()
+            px, py = dg.posiciones(e_peg.M)[cur]
+            self.assertTrue(e_peg.pegar_fragmento(frag, QPointF(px, py + 60)))
+            cur = e_peg.sel[0]
+            cx, cy = dg.posiciones(e_peg.M)[cur]
+            self.assertEqual(e_peg.parcial_de(cur), g1)
+            self.assertAlmostEqual(cx, x_base)
+            self.assertGreater(cy, y_prev)
+            y_prev = cy
+
+        # 3) Arrastrar hacia abajo (ratón y teclado) en G1 desplazado no suma dx_parcial
+        e_arr, _, g1, _, _, s2 = self._diagrama_encapsulado(g1_desplazado=True)
+        x_base, y_prev = dg.posiciones(e_arr.M)[s2]
+        for _ in range(3):
+            px, py = dg.posiciones(e_arr.M)[s2]
+            e_arr.prensar(QPointF(px, py))
+            e_arr.mover(QPointF(px, py + 40))
+            e_arr.soltar(QPointF(px, py + 40))
+            cx, cy = dg.posiciones(e_arr.M)[s2]
+            self.assertAlmostEqual(cx, x_base)
+            self.assertGreater(cy, y_prev)
+            y_prev = cy
+        e_arr.seleccionar([s2])
+        self.assertTrue(e_arr.mover_teclado(0, 20))
+        self.assertAlmostEqual(dg.posiciones(e_arr.M)[s2][0], x_base)
+        self.assertGreater(dg.posiciones(e_arr.M)[s2][1], y_prev)
+
+        # 4) Arrastrar una etapa del raíz al interior de G1 desplazado la deja en la x soltada
+        e_sol, _, g1, _, _, s2 = self._diagrama_encapsulado(g1_desplazado=True)
+        sx = e_sol.ed.add_step("g", "99", at=(100, 240))
+        e_sol.cambia()
+        x_dest, y_dest = dg.posiciones(e_sol.M)[s2][0], dg.posiciones(e_sol.M)[s2][1] + 20
+        px, py = dg.posiciones(e_sol.M)[sx]
+        e_sol.prensar(QPointF(px, py))
+        e_sol.mover(QPointF(x_dest, y_dest))
+        e_sol.soltar(QPointF(x_dest, y_dest))
+        movida = e_sol.sel[0]
+        self.assertEqual(e_sol.parcial_de(movida), g1)
+        self.assertAlmostEqual(dg.posiciones(e_sol.M)[movida][0], x_dest)

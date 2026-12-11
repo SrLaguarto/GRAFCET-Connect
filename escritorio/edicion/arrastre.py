@@ -10,7 +10,7 @@ from ..diagrama import RADIO_ANCLA, SX, cajas_parciales, posiciones
 
 class _Arrastre:
     def _iman(self, ident: str, x: float, moviendo: set[str] | frozenset[str] = frozenset()) -> float:
-        return geo_enlaces.iman_etapa(self.M, ident, x, moviendo)
+        return geo_enlaces.iman_etapa(self._vista_sin_distribuir, ident, x, moviendo)
 
     def _arrastre_grupo(self, ident: str, p: QPointF, pendiente: tuple[list[str], str | None, bool]) -> dict[str, Any] | None:
         """El arrastre de lo seleccionado que se puede mover, agarrado por `ident` (uno de ellos): etapas, macroetapas,
@@ -50,11 +50,18 @@ class _Arrastre:
                 if any(z.contains(r) for z in zonas):
                     if self._barra(bid) or (self._es_borrador(bid) and not self._borrador(bid).get("etapa")):
                         ids.add(bid)
+        marcos_movidos = ids & {q["id"] for q in self.M["partials"]}
         for i in sorted(ids):
             if n := self.anotacion(i):
-                inicio[i],tipos[i]=(n["x"],n["y"]),"anotacion"
+                despl_an = 0.0 if (n.get("partialRef") or "") in marcos_movidos else self._dx_parcial(
+                    n.get("partialRef") or ""
+                )
+                inicio[i], tipos[i] = (n["x"] - despl_an, n["y"]), "anotacion"
             elif i in pos:
-                inicio[i], tipos[i] = (pos[i][0] - SX, pos[i][1]), "nodo"
+                if self.parcial_de(i) in marcos_movidos:
+                    inicio[i], tipos[i] = (pos[i][0] - SX, pos[i][1]), "nodo"
+                else:
+                    inicio[i], tipos[i] = self._pos_modelo_de(i), "nodo"
             elif (b := self._barra(i)) is not None:
                 inicio[i], tipos[i] = (b["x"], b["y"]), "barra"
             elif (q := next((q for q in self.M["partials"] if q["id"] == i and q.get("vacio")), None)) is not None:
@@ -65,15 +72,19 @@ class _Arrastre:
                     inicio[j], tipos[j] = self._pos_borrador(self._borrador(grupo[0])), "suelta"
         if ident in inicio:
             x0, y0 = inicio[ident]
+            despl_x = (pos[ident][0] - SX - x0) if ident in pos else 0.0
         elif inicio and (caja := cajas_parciales(self.M).get(ident)) is not None:
             # El lazo selecciona también el marco con contenido. Agarrarlo mueve sus elementos una sola vez;
             # el marco deriva de ellos y no lleva una segunda posición independiente.
             x0, y0 = next(iter(inicio.values()))
+            despl_x = 0.0
         else:
             return None
-        return {"id": ident, "tipo": "grupo", "ids": list(inicio), "inicio": inicio, "tipos": tipos, "start": p,
-                "dx": p.x() - (x0 + SX), "dy": p.y() - y0, "x": x0, "y": y0, "x0": x0, "y0": y0, "movido": False,
-                "pendiente": pendiente, "marcos": list(ids & {q["id"] for q in self.M["partials"]})}
+        return {
+            "id": ident, "tipo": "grupo", "ids": list(inicio), "inicio": inicio, "tipos": tipos, "start": p,
+            "dx": p.x() - (x0 + despl_x + SX), "dy": p.y() - y0, "x": x0, "y": y0, "x0": x0, "y0": y0,
+            "despl_x": despl_x, "movido": False, "pendiente": pendiente, "marcos": list(marcos_movidos),
+        }
 
     def _semanticos_arrastre(self, a: dict[str, Any]) -> list[str]:
         """Las etapas, transiciones y macroetapas que lleva un arrastre simple o de grupo (las barras, las acciones sueltas y los
@@ -137,7 +148,8 @@ class _Arrastre:
             frag = self.copiar_fragmento(ids)
             x0, y0 = self._esquina_fragmento(frag)
             self.sel, self.accion = list(ids), None
-            hecho = self.borrar() and self.pegar_fragmento(frag, QPointF(x0 + dx + SX, y0 + dy), destino)
+            despl_x = a.get("despl_x", 0.0)
+            hecho = self.borrar() and self.pegar_fragmento(frag, QPointF(x0 + despl_x + dx + SX, y0 + dy), destino)
         if not hecho:
             while len(self.ed.undo_stack) > n:
                 self.ed.undo()
@@ -152,10 +164,13 @@ class _Arrastre:
         return [QRectF(*r) for r in geo_choques.marcos_grupo(a)]
 
     def mover_teclado(self, dx, dy):
-        if not self.sel: return False
-        a = self._arrastre_grupo(self.sel[0], QPointF(), (list(self.sel), self.accion, self.ver_accion))
-        if a is None: return False
-        a.update(x=a['x0']+dx, y=a['y0']+dy, movido=True)
+        if not self.sel:
+            return False
+        pendiente = (list(self.sel), self.accion, self.ver_accion)
+        a = next((g for i in self.sel if (g := self._arrastre_grupo(i, QPointF(), pendiente)) is not None), None)
+        if a is None:
+            return False
+        a.update(x=a["x0"] + dx, y=a["y0"] + dy, movido=True)
         return self._soltar_grupo(a, unir=False)  # con las flechas no se une solo: es un ajuste fino
 
     def _soltar_grupo(self, a: dict[str, Any], unir: bool = True) -> bool:

@@ -1,4 +1,5 @@
 """Escena incremental del editor: aplica solo lo que cambia entre dos modelos visuales (V2-E3, paso 4)."""
+from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtWidgets import QGraphicsScene
@@ -18,8 +19,9 @@ class EscenaIncremental(QGraphicsScene):
     rehace la escena entera. Nunca se deja la escena a medias: el modelo visual nuevo se construye antes de llamar a `aplicar`,
     y si aplicarlo falla se rehace por completo."""
 
-    def __init__(self, padre: Any) -> None:
+    def __init__(self, padre: Any, al_limpiar: Callable[[], None] | None = None) -> None:
         super().__init__(padre)
+        self._al_limpiar = al_limpiar
         self.error: Exception | None = None   # el último fallo al aplicar (la escena se rehízo entera)
         self.reiniciar()
 
@@ -30,6 +32,8 @@ class EscenaIncremental(QGraphicsScene):
 
     def clear(self) -> None:
         self.reiniciar()  # (antes que `clear`: ningún envoltorio de un ítem que Qt va a destruir debe seguir en el registro)
+        if self._al_limpiar is not None:
+            self._al_limpiar()
         super().clear()
 
     # --- aplicar
