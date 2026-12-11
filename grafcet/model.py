@@ -461,6 +461,20 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
 
     # Etapas
     labels_in_partial: dict[tuple[str, str], str] = {}
+    labels_in_project: dict[str, list[dict[str, Any]]] = {}
+    for step in [*raw_steps.values(), *macros]:
+        if valid_label(step["label"]):
+            labels_in_project.setdefault(label_key(step["label"]), []).append(step)
+    for group in labels_in_project.values():
+        scopes = {step["partialRef"] for step in group}
+        if len(scopes) > 1 or len(group) > 1 and any("expansionRef" in step for step in group):
+            names = ", ".join(sorted(partials.get(pid, {}).get("label", pid) for pid in scopes))
+            v.d.append(Diagnostic(
+                "D-NOMBRE-COLISION", f"El nombre de etapa «{group[0]['label']}» se repite en {names}. "
+                "Renombra las etapas para que cada una tenga un nombre único.",
+                element=group[0]["id"], severity="advertencia",
+            ))
+
     for sid, s in raw_steps.items():
         if not valid_label(s["label"]):
             v.add("D-FORMATO", "etiqueta de etapa inválida (Unicode 1..256)", sid, "label")

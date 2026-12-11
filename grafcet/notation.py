@@ -8,7 +8,7 @@ al escribir y se normalizan siempre al guardar (un espacio entre palabras, ningu
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from typing import Iterable, Callable
 
 from .timeutil import DURATION_LITERAL, DURATION_UNIT
 
@@ -237,9 +237,15 @@ def a_nucleo(texto: str, etapas: Iterable[str] = (), variables: Iterable[str] = 
     return normalizar_espacios(re.sub(r"(?<![\w.])X(\w+)(?![\w(])", x, t))
 
 
-def a_usuario(texto: str) -> str:
-    """De la notación del analizador a la del usuario: `rise(a)` → `↑a`, `active(E1)` y `active(`1`)` → `X1`."""
-    t = re.sub(r"\bactive\((?:E(\d+)|`(\d+)`)\)", lambda mo: "X" + (mo.group(1) or mo.group(2)), texto)
+def a_usuario(texto: str, a_nucleo_visible: Callable[[str], str] | None = None) -> str:
+    """Traduce la fórmula al usuario. Conserva active(…) si X… se leería como otra etapa."""
+    def actividad(match: re.Match[str]) -> str:
+        corto = "X" + (match.group(1) or match.group(2))
+        if a_nucleo_visible is not None and (leido := a_nucleo_visible(corto)) != match.group(0) and leido != corto:
+            return match.group(0)
+        return corto
+
+    t = re.sub(r"\bactive\((?:E(\d+)|`(\d+)`)\)", actividad, texto)
     previo = None
     while previo != t:  # las funciones más internas primero
         previo = t

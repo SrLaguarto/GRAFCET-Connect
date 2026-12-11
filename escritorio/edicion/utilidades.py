@@ -72,7 +72,8 @@ def etiqueta_etapa_nueva(modelo: dict[str, Any], referencia: str | Iterable[str]
     """Etiqueta libre para una etapa nueva: si alguna etapa de referencia tiene etiqueta numérica, el primer entero
     libre mayor que la más alta de ellas; si no, el primer entero libre desde 0 (como `Editor.next_label`)."""
     etapas = modelo.get("steps", [])
-    usadas = {label_key(s["label"]) for s in etapas if s.get("label")} | {s["id"] for s in etapas}
+    nombres = etapas + modelo.get("hierarchy", {}).get("macros", [])  # los nombres de etapa son únicos en el proyecto
+    usadas = {label_key(s["label"]) for s in nombres if s.get("label")} | {s["id"] for s in nombres}
     if isinstance(referencia, str):
         refs = (referencia,)
     elif referencia is None:

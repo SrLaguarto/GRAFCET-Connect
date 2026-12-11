@@ -265,7 +265,11 @@ def _secuencia_ediciones(ed: Editor) -> list[str]:
     anotar()
     ed.rename(s1, "10")
     anotar()
-    ed.rename(s2, "10", repetida=True)
+    def cargar_etiqueta_repetida(modelo: dict[str, Any], _presentacion: dict[str, Any]) -> None:
+        etapa = next(s for s in modelo["steps"] if s["id"] == s2)
+        etapa["label"] = "10"
+
+    ed._txn("editar un documento antiguo", cargar_etiqueta_repetida)
     anotar()
     ed.rename(s2, "2")
     anotar()

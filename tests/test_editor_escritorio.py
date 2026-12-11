@@ -553,8 +553,8 @@ class Interfaz(unittest.TestCase):
         guardar, abrir otro modelo o cerrar pregunta."""
         w = self.w
         e, ids, ts = self.secuencial()
-        self.assertIsNone(e.renombrar(ids["1"], "0"))  # P-IMP-118: un número repetido se admite, y se marca como error
-        self.assertTrue(any(d["code"] == "D-NOMBRE-COLISION" and d["blocks"] for d in e.diagnosticos()))
+        self.assertIn("Ya hay una etapa «0»", e.renombrar(ids["1"], "0"))
+        self.assertEqual(e.ed.get(ids["1"])["label"], "1")
         self.assertIsNone(e.renombrar(ids["1"], "Marc"))  # (una etapa admite 4 caracteres como máximo: más no cabe en su cuadro)
         self.assertIsNotNone(e.renombrar(ids["1"], "Marcha"))
         self.assertEqual({s["id"]: s["label"] for s in e.M["steps"]}[ids["1"]], "Marc")
@@ -677,10 +677,10 @@ class Interfaz(unittest.TestCase):
         p.s_etiqueta.setText("Marc")
         p.s_etiqueta.editingFinished.emit()
         self.assertEqual(e.nombres[ids["1"]], "Marc")
-        p.s_etiqueta.setText("0")  # ya lo tiene otra etapa: se admite y se marca como error (P-IMP-118)
+        p.s_etiqueta.setText("0")
         p.s_etiqueta.editingFinished.emit()
-        self.assertEqual((p.msg.text(), p.s_etiqueta.text(), e.ed.get(ids["1"])["label"]), ("", "0", "0"))
-        self.assertTrue(any(d["code"] == "D-NOMBRE-COLISION" and d["blocks"] for d in e.diagnosticos()))
+        self.assertIn("Ya hay una etapa «0»", p.msg.text())
+        self.assertEqual(e.ed.get(ids["1"])["label"], "Marc")
         p.s_etiqueta.setText("Marc")
         p.s_etiqueta.editingFinished.emit()
         self.assertEqual(p.s_etiqueta.text(), "Marc")
@@ -6998,9 +6998,15 @@ class Interfaz(unittest.TestCase):
             r = e.anadir_recinto(e.sel[0])
             c = cajas_parciales(e.M)[r]
             e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2))
-            self.assertIsNone(e.renombrar(e.sel[0], "Z"))
             zs.append((e.sel[0], r))
         (z1, r1), (z2, r2) = zs
+        # Un proyecto antiguo podía tener una etapa Z en cada recinto.
+        modelo = copy.deepcopy(e.ed.model)
+        for etapa in modelo["steps"]:
+            if etapa["id"] in (z1, z2):
+                etapa["label"] = "Z"
+        e.ed = Editor(modelo, e.ed.presentation)
+        e.cambia()
         self.assertEqual((e.nombres[z1], e.nombres[z2]), ("G1.Z", "G2.Z"))
         self.assertEqual((e._texto_valido("XZ"), e._texto_valido("XZ", r1), e._texto_valido("XZ", r2)), (False, True, True))
         e.nueva_variable("Q", "output")

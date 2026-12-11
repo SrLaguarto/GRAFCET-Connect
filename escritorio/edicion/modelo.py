@@ -467,10 +467,11 @@ class _Modelo:
             self.cambia()
             return None
         try:
-            self.ed.rename(ident, nuevo, repetida=True)  # un número repetido se admite como borrador (P-IMP-118)
+            self.ed.rename(ident, nuevo, repetida=True)  # solo las transiciones admiten repetidas como borrador (P-IMP-118)
         except DiagnosticError as exc:
             self.parpadear([ident])
-            return "; ".join(f"{self.sust(d.message).rstrip('.')}. {self.sust(d.correction)}" for d in exc.diagnostics)
+            return "; ".join(" ".join(filter(None, (self.sust(d.message), self.sust(d.correction))))
+                             for d in exc.diagnostics)
         self.cambia()
         return None
 

@@ -93,6 +93,24 @@ class _Portapapeles:
             self.cambiado.emit()
         return True
 
+    def _mover_fragmento(self, frag: Fragment, punto: QPointF, parcial: str) -> None:
+        """Conserva las posiciones relativas al mover el fragmento a un marco."""
+        x, y = self._modelo_en(punto, parcial)
+        x0, y0 = self._esquina_fragmento(frag)
+        dx, dy = x - x0, y - y0
+        base = {l["elementRef"]: l for l in frag.layouts}
+        for key in ("barras", "draftActions", "notes"):
+            for item in frag.presentation.get(key, []):
+                if "x" in item and "y" in item and not item.get("etapa"):
+                    base[item["id"]] = item
+        moves = {i: (float(l["x"]) + dx, float(l["y"]) + dy) for i, l in base.items()}
+        propios = set(moves) | {x["id"] for items in frag.entities.values() for x in items}
+        seleccion = set(frag.selected) | {
+            x["id"] for k in ("barras", "draftActions") for x in frag.presentation.get(k, []) if not x.get("etapa")
+        }
+        self.ed.move_to_partial(seleccion, parcial, moves=moves, routes=self._rutas_con_grupo(propios, dx, dy))
+        self._buscar_hueco_fragmento(punto, propios)
+
     def _colocar_fragmento_libre(self, frag: Fragment, punto: QPointF, nuevos: dict[str, str]) -> None:
         """Busca el hueco más cercano al puntero y conserva la geometría relativa."""
         propios = set(nuevos.values())
@@ -102,6 +120,9 @@ class _Portapapeles:
         ]
         if len(borradores) > 1 and len(borradores) == len(seleccionados):
             orden_acciones.agrupar_pegadas(self.ed, borradores)
+        self._buscar_hueco_fragmento(punto, propios)
+
+    def _buscar_hueco_fragmento(self, punto: QPointF, propios: set[str]) -> None:
         self.reconstruir()
         base = {i: xy for i, xy in layout_from_presentation(self.ed.presentation).items() if i in propios}
         base.update({b["id"]: (float(b["x"]), float(b["y"])) for b in self.ed.bars() if b["id"] in propios})

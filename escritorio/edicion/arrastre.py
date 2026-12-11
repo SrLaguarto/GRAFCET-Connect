@@ -137,27 +137,22 @@ class _Arrastre:
         return destino
 
     def _soltar_en_marco(self, a: dict[str, Any], destino: str) -> bool:
-        """Termina el arrastre de elementos a otro marco: los mismos pasos que cortar y pegar dentro de él (`copiar_fragmento`,
-        `borrar`, `pegar_fragmento`: enlaces que cruzan el borde, nombres repetidos, etapa inicial… como allí), pegados donde se
-        sueltan (con el desplazamiento del arrastre), en una sola operación de deshacer. Si algo falla, todo vuelve como estaba."""
+        """Termina el arrastre conservando el desplazamiento y la identidad de los elementos."""
         ids = list(a["ids"]) if a.get("tipo") == "grupo" else [a["id"]]
         dx, dy = a["x"] - a["x0"], a["y"] - a["y0"]
-        n, rehacer, sucio = len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
-        previo = (list(self.sel), self.accion, self.ver_accion)
-        with self.ed.group("mover a otro marco"):
-            frag = self.copiar_fragmento(ids)
-            x0, y0 = self._esquina_fragmento(frag)
-            self.sel, self.accion = list(ids), None
-            despl_x = a.get("despl_x", 0.0)
-            hecho = self.borrar() and self.pegar_fragmento(frag, QPointF(x0 + despl_x + dx + SX, y0 + dy), destino)
-        if not hecho:
-            while len(self.ed.undo_stack) > n:
-                self.ed.undo()
-            self.ed.redo_stack[:] = rehacer
-            self.ed.dirty = sucio
-            self.sel, self.accion, self.ver_accion = previo
-            self.reconstruir()
-            self.cambiado.emit()
+        nodos = set(ids)
+        barras = [b["id"] for b in self.ed.bars()
+                  if (extremos := set(b["arriba"] + b["abajo"])) and extremos <= nodos and b["id"] not in nodos]
+        frag = self.copiar_fragmento(ids + barras)
+        x0, y0 = self._esquina_fragmento(frag)
+        punto = QPointF(x0 + a.get("despl_x", 0.0) + dx + SX, y0 + dy)
+        motivo = self._atomico("mover a otro marco", lambda: self._mover_fragmento(frag, punto, destino),
+                               hueco=False, emitir=False)
+        if motivo:
+            self.rechazar(motivo, a["id"])
+        else:
+            self.sel, self.accion, self.ver_accion = ids, None, False
+        self.cambiado.emit()
         return True
 
     def _marcos_grupo(self, a: dict[str, Any]) -> list[QRectF]:

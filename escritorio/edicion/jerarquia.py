@@ -33,8 +33,7 @@ class _Jerarquia:
             self.cambiado.emit()
             return None
         x = self._x_en_parcial(x_dib, parcial)
-        m = self.ed.model
-        etiqueta = self._etiqueta_libre("M", {label_key(a["label"]) for a in m["hierarchy"]["macros"] + m["partials"]})
+        etiqueta = self.ed.next_label("macro")
         hecho: list[Any] = []
 
         def hacer() -> None:
@@ -60,29 +59,22 @@ class _Jerarquia:
     ) -> str | None:
         """Crea el parcial `nombre` y mueve a él `grupo_nodos` y `grupo_barras` en una sola operación de deshacer."""
         ids = sorted(grupo_nodos) + sorted(grupo_barras)
-        n, rehacer, sucio = len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
-        previo = (list(self.sel), self.accion, self.ver_accion)
-        pid = None
-        hecho = False
-        try:
-            with self.ed.group("colocar grafcet parcial"):
-                pid = self.ed.add_partial(nombre)
-                frag = self.copiar_fragmento(ids)
-                x0, y0 = self._esquina_fragmento(frag)
-                self.sel, self.accion = list(ids), None
-                hecho = self.borrar() and self.pegar_fragmento(frag, QPointF(x0 + SX, y0), pid)
-        except DiagnosticError:
-            hecho = False
-        if not hecho or pid is None:
-            while len(self.ed.undo_stack) > n:
-                self.ed.undo()
-            self.ed.redo_stack[:] = rehacer
-            self.ed.dirty = sucio
-            self.sel, self.accion, self.ver_accion = previo
-            self.reconstruir()
+        frag = self.copiar_fragmento(ids)
+        x0, y0 = self._esquina_fragmento(frag)
+        hecho: list[str] = []
+
+        def hacer() -> None:
+            pid = self.ed.add_partial(nombre)
+            self._mover_fragmento(frag, QPointF(x0 + SX, y0), pid)
+            hecho.append(pid)
+
+        motivo = self._atomico("colocar grafcet parcial", hacer, hueco=False, emitir=False)
+        if motivo:
+            self.rechazar(motivo)
             self.cambiado.emit()
             return None
-        self.sel, self.accion = [pid], None
+        pid = hecho[0]
+        self.sel, self.accion, self.ver_accion = [pid], None, False
         self.informar(f"Grafcet parcial {nombre} creado con el grafcet cubierto; una orden de "
                       "forzado de otra etapa puede forzarlo («Forzado» en la paleta).")
         self.cambiado.emit()

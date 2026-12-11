@@ -255,9 +255,11 @@ class _Diagnosticos:
                         "targets": list(grupo), "completo": True})
         enrepetidas = {i for g in (*repetidas, *rep_t) for i in g}
         for d in self.ed.validate().diagnostics:  # (la memoria de la validación es la del núcleo: `grafcet.model.sellar`)
-            if d.code == "D-NOMBRE-COLISION" and d.element in enrepetidas:
+            colision = d.code == "D-NOMBRE-COLISION"
+            if colision and d.blocks_start and d.element in enrepetidas:
                 continue
-            mensaje, correccion = self.sust(d.message), d.correction
+            mensaje = d.message if colision and not d.blocks_start else self.sust(d.message)
+            correccion = d.correction
             evento = next((a for a in self.ed.model["actions"] if a.get("trigger", {}).get("kind") == "event" and d.element in (a["id"],a["trigger"].get("expressionRef"))), None)
             if d.code == "D-TIPO-EVENTO" and evento:
                 texto = sin_comillas(self.texto_accion(evento["id"], "evento"))

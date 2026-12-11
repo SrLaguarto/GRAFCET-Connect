@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections import Counter
 from contextlib import contextmanager
 from fractions import Fraction
 from dataclasses import dataclass, field
@@ -185,11 +186,20 @@ class Editor:
             self.undo_stack.append((label, entries[0][1], entries[-1][2]))
 
     def next_label(self, kind: str) -> str:
-        """Etiqueta libre para un elemento nuevo: 0, 1, 2… para etapas (solo el número, como en la norma) y t1, t2… para
-        transiciones."""
-        coll = self.model["steps"] if kind == "step" else self.model["transitions"]
-        used = {label_key(x["label"]) for x in coll if x.get("label")} | {x["id"] for x in coll}  # el ID también cuenta (ejemplos)
-        prefix, n = ("", 0) if kind == "step" else ("t", 1)
+        """Primera etiqueta libre: 0, 1… para etapas, M1, M2… para macroetapas y t1, t2… para transiciones."""
+        coll = self._step_names(self.model) if kind in ("step", "macro") else self.model["transitions"]
+        used = self._label_keys(coll)
+        prefix, start = {"step": ("", 0), "macro": ("M", 1)}.get(kind, ("t", 1))
+        if kind == "macro":
+            used.update(label_key(p["label"]) for p in self.model["partials"])
+        return self._next_label(used, prefix, start)
+
+    @staticmethod
+    def _label_keys(items: list[dict[str, Any]]) -> set[str]:
+        return {label_key(x["label"]) for x in items if x.get("label")} | {x["id"] for x in items}
+
+    @staticmethod
+    def _next_label(used: set[str], prefix: str, n: int = 1) -> str:
         while f"{prefix}{n}" in used:
             n += 1
         return f"{prefix}{n}"
@@ -326,11 +336,46 @@ class Editor:
         resolve, found = ex.recording_resolver(self._lookup(m, scope))
         try:
             meaning = ex.parse(text, resolve)
-            return {"id": eid, "mode": "executable", "text": text, "meaning": meaning, "bindings": dict(found)}, None
+            text, bindings = self._shorten_step_aliases(m, text, found)
+            return {"id": eid, "mode": "executable", "text": text, "meaning": meaning, "bindings": bindings}, None
         except (ex.ParseError, ex.Unresolved) as exc:
             # Se conserva como texto descriptivo: guardable, no ejecutable (REQ-MOD-05)
             return ({"id": eid, "mode": "descriptive", "text": text, "bindings": {}},
                     Diagnostic("D-EXP-PENDIENTE", f"No se puede interpretar la expresión. {exc}", element=eid))
+
+    @staticmethod
+    def _shorten_step_aliases(
+        m: dict[str, Any], text: str, bindings: dict[str, str],
+    ) -> tuple[str, dict[str, str]]:
+        """Acorta las referencias calificadas inequívocas y conserva los paréntesis y espacios escritos."""
+        if not isinstance(bindings, dict):
+            return text, {}
+        qualified = {key: ident for key, ident in bindings.items() if "." in key}
+        if not qualified:
+            return text, bindings
+        steps = {step["id"]: step["label"] for step in m["steps"]}
+        counts = Counter(label_key(label) for label in steps.values())
+        aliases = {
+            key: short for key, ident in qualified.items()
+            if (short := steps.get(ident)) and key.endswith("." + short)
+            and counts[label_key(short)] == 1 and bindings.get(short, ident) == ident
+        }
+        if not aliases:
+            return text, bindings
+        try:
+            tokens = ex.tokenize(text)
+        except ex.ParseError:
+            return text, bindings
+        for kind, name, start in reversed(tokens):
+            if kind == "name" and name in aliases:
+                end = start + len(name) + (2 if text[start] == "`" else 0)
+                text = text[:start] + ex._name(aliases[name]) + text[end:]
+        return text, {aliases.get(key, key): ident for key, ident in bindings.items()}
+
+    def expression_text(self, ident: str) -> str:
+        """Texto visible, con nombres cortos para las etapas inequívocas de un archivo guardado."""
+        expr = next(e for e in self.model["expressions"] if e["id"] == ident)
+        return self._shorten_step_aliases(self.model, expr["text"], expr.get("bindings", {}))[0]
 
     # -- creación
     def add_partial(self, label: str, owner: str | None = None) -> str:
@@ -356,10 +401,8 @@ class Editor:
         from_transition: str | None = None, to_transition: str | None = None,
     ) -> str:
         def fn(m: dict[str, Any], p: dict[str, Any]) -> str:
-            part = next(x for x in m["partials"] if x["id"] == partial)
-            if any(s["partialRef"] == partial and label_key(s["label"]) == label_key(label) for s in m["steps"]):
-                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION",
-                                                 f"Ya hay una etapa llamada «{label}» en este grafcet parcial."))
+            part = self._find(m["partials"], partial, "el parcial")
+            self._check_step_name(m, label)
             sid = self.ids.new("s")
             m["steps"].append({"id": sid, "label": label, "partialRef": partial, "kind": kind, "initial": initial,
                                "actionRefs": []})
@@ -1332,11 +1375,7 @@ class Editor:
     def rename(self, ident: str, new_name: str, repetida: bool = False) -> list[str]:
         """Cambia etiqueta o nombre; conserva el ID y actualiza el texto de los usos.
 
-        Con `repetida` (etapas y transiciones, P-IMP-118) una etiqueta puede coincidir con otra del mismo parcial:
-        es un estado de edición, no un modelo válido (`validate` da D-NOMBRE-COLISION y no se puede simular). Mientras
-        hay etiquetas de etapa repetidas, el texto de las expresiones que las usan no se reescribe: siguen ligadas por
-        ID (`bindings`/`meaning`), nada se liga a la otra etapa. Al dejar de estar repetida, el texto se vuelve a escribir
-        con los nombres actuales."""
+        El parámetro repetida permite conservar los borradores con etiquetas de transición repetidas."""
         def fn(m: dict[str, Any], p: dict[str, Any]) -> list[str]:
             if not valid_label(new_name):
                 raise DiagnosticError(Diagnostic("D-FORMATO", "nombre inválido"))
@@ -1344,8 +1383,10 @@ class Editor:
             if coll not in ("variables", "steps", "transitions", "partials", "macros"):
                 raise DiagnosticError(Diagnostic("D-FORMATO", "este elemento no tiene nombre", element=ident))
             fld = "name" if coll == "variables" else "label"
-            scope_fld = {"variables": "scopeRef", "steps": "partialRef", "transitions": "partialRef"}.get(coll)
-            if scope_fld and not (repetida and coll in ("steps", "transitions")):
+            if coll in ("steps", "macros") and new_name != it[fld]:
+                self._check_step_name(m, new_name, ident)
+            scope_fld = {"variables": "scopeRef", "transitions": "partialRef"}.get(coll)
+            if scope_fld and not (repetida and coll == "transitions"):
                 k_nuevo = label_key(new_name)
                 if any(o is not it and o.get(scope_fld) == it[scope_fld]
                        and (lbl := transition_effective_label(o) if coll == "transitions" else o.get(fld))
@@ -1354,9 +1395,8 @@ class Editor:
                     raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION",
                                                      f"El nombre «{new_name}» ya está en uso. Elige otro nombre.",
                                                      element=ident))
-            if coll in ("partials", "macros"):  # el nombre de un parcial o de una macroetapa es único en el modelo
-                same = m["partials"] if coll == "partials" else m["hierarchy"]["macros"]
-                if any(o is not it and label_key(o["label"]) == label_key(new_name) for o in same):
+            if coll == "partials":
+                if any(o is not it and label_key(o["label"]) == label_key(new_name) for o in m["partials"]):
                     raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"«{new_name}» ya existe. Elige otro nombre.",
                                                      element=ident))
             it[fld] = new_name
@@ -1386,11 +1426,16 @@ class Editor:
         repetidas = self.etapas_repetidas(m)
         etapas = {s["id"]: s for s in m["steps"]}
 
-        def nombra(clave: str, label: str) -> bool:
-            return clave == label or clave.endswith("." + label)
+        parciales = {p["id"]: p["label"] for p in m["partials"]}
 
         def desfasada(e: dict[str, Any]) -> bool:
-            return any(i in etapas and not nombra(clave, etapas[i]["label"]) for clave, i in e["bindings"].items())
+            for clave, i in e["bindings"].items():
+                if i in etapas:
+                    etapa = etapas[i]
+                    parcial = parciales.get(etapa["partialRef"], etapa["partialRef"])
+                    if clave not in (etapa["label"], f"{parcial}.{etapa['label']}"):
+                        return True
+            return False
         touched: list[str] = []
         name_of = None
         for e in m["expressions"]:
@@ -1479,6 +1524,20 @@ class Editor:
         return it
 
     @staticmethod
+    def _step_names(m: dict[str, Any]) -> list[dict[str, Any]]:
+        return m["steps"] + m["hierarchy"]["macros"]
+
+    def _check_step_name(self, m: dict[str, Any], label: str, ident: str | None = None) -> None:
+        key = label_key(label)
+        for item in self._step_names(m):
+            if item["id"] != ident and label_key(item["label"]) == key:
+                part = self._find(m["partials"], item["partialRef"], "el parcial")
+                kind = "macroetapa" if "expansionRef" in item else "etapa"
+                raise DiagnosticError(Diagnostic(
+                    "D-NOMBRE-COLISION", f"Ya hay una {kind} «{label}» en {part['label']}.", element=ident,
+                ))
+
+    @staticmethod
     def _free_label(items: list[dict[str, Any]], label: str, what: str) -> None:
         if not valid_label(label):
             raise DiagnosticError(Diagnostic("D-FORMATO", "etiqueta inválida"))
@@ -1489,8 +1548,8 @@ class Editor:
                   exit_label: str | None = None, expansion_label: str | None = None) -> MacroIds:
         """Una macroetapa en `partial`, con su expansión: un parcial nuevo dentro de `partial` (regla 8.1 C) con su etapa
         de entrada y su etapa de salida (kind entry y exit); una expansión por macroetapa (T-18c). Si no se dan, las
-        etiquetas de la entrada y la salida son E<n> y S<n> con el primer n libre, y la del parcial es la de la
-        macroetapa. `at` coloca la macroetapa en el dibujo; la entrada y la salida se colocan con `move`."""
+        etiquetas de la entrada y la salida son E<n> y S<n> con el primer n libre de cada prefijo. La del parcial
+        es la de la macroetapa. `at` coloca la macroetapa en el dibujo; la entrada y la salida se colocan con `move`."""
         def fn(m: dict[str, Any], p: dict[str, Any]) -> MacroIds:
             antes = self._estructurales(m)
             ids = self._nueva_macro(m, p, partial, label, at, entry_label, exit_label, expansion_label)
@@ -1504,21 +1563,24 @@ class Editor:
         """El cuerpo de `add_macro` sobre las copias de trabajo: la macroetapa, su expansión (un parcial) y su entrada y
         su salida. `macro_id` da el ID de la macroetapa (al convertir una etapa, conserva el suyo)."""
         self._find(m["partials"], partial, "el parcial")
-        self._free_label(m["hierarchy"]["macros"], label, "macroetapa")
+        if not valid_label(label):
+            raise DiagnosticError(Diagnostic("D-FORMATO", "etiqueta inválida"))
+        self._check_step_name(m, label, macro_id)
         exp_label = label if expansion_label is None else expansion_label
         self._free_label(m["partials"], exp_label, "parcial")
-        usadas = {label_key(s["label"]) for s in m["steps"]} | {s["id"] for s in m["steps"]}
-        n = 1
-        while f"E{n}" in usadas or f"S{n}" in usadas:
-            n += 1
-        ent = f"E{n}" if entry_label is None else entry_label
-        sal = f"S{n}" if exit_label is None else exit_label
-        for lab in (ent, sal):
-            if not valid_label(lab):
-                raise DiagnosticError(Diagnostic("D-FORMATO", "etiqueta inválida"))
-        if label_key(ent) == label_key(sal):
-            raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"la entrada y la salida de la expansión no pueden "
-                                             f"llamarse igual («{ent}»)"))
+        used = self._label_keys(self._step_names(m)) | {label_key(label)}
+        for explicit in (entry_label, exit_label):
+            if explicit is not None:
+                if not valid_label(explicit):
+                    raise DiagnosticError(Diagnostic("D-FORMATO", "etiqueta inválida"))
+                self._check_step_name(m, explicit)
+                used.add(label_key(explicit))
+        ent = self._next_label(used, "E") if entry_label is None else entry_label
+        sal = self._next_label(used, "S") if exit_label is None else exit_label
+        if len({label_key(lab) for lab in (label, ent, sal)}) != 3:
+            raise DiagnosticError(Diagnostic(
+                "D-NOMBRE-COLISION", "Elige nombres distintos para la macroetapa, la entrada y la salida.",
+            ))
         xp = self.ids.new("g")
         mid = macro_id or self.ids.new("m")
         xid = self.ids.new("x")
@@ -1645,9 +1707,7 @@ class Editor:
             raise DiagnosticError(Diagnostic("D-FORMATO", f"La expansión de «{label}» contiene {', '.join(hay)}. "
                                              "Vacía la expansión antes de cambiar el tipo de etapa.", element=mid))
         padre = mac["partialRef"]
-        if any(s["partialRef"] == padre and label_key(s["label"]) == label_key(label) for s in m0["steps"]):
-            raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION", f"ya hay una etapa «{label}» en el parcial",
-                                             element=mid))
+        self._check_step_name(m0, label, mid)
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
             antes = self._estructurales(m)
@@ -1942,6 +2002,132 @@ class Editor:
             return plan
         return self._txn("borrar", fn)
 
+    def move_to_partial(
+        self, ids: Iterable[str], partial: str, *,
+        moves: dict[str, tuple[Any, Any]] | None = None,
+        routes: dict[str, dict[str, Any] | None] | None = None,
+    ) -> None:
+        """Cambia la pertenencia de los elementos seleccionados conservando sus IDs y los de su contenido.
+        Los enlaces que quedan separados se sueltan como al cortar. Las posiciones y rutas son opcionales."""
+        selected = set(ids)
+
+        def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
+            before = self._estructurales(m)
+            parts = {q["id"]: q for q in m["partials"]}
+            dest = self._find(m["partials"], partial, "el parcial de destino")
+            steps = {s["id"]: s for s in m["steps"]}
+            nodes = {x["id"]: x for x in self._step_names(m) + m["transitions"]}
+            notes = {n["id"]: n for n in p.get("notes", []) if n.get("kind") in ("text", "image")}
+            known = nodes.keys() | notes.keys() | {b["id"] for b in p.get("barras", [])}
+            known.update(d["id"] for d in p.get("draftActions", []))
+            if missing := selected - known:
+                raise DiagnosticError(Diagnostic("D-REF", "El elemento que quieres mover no existe.",
+                                                 element=min(missing)))
+            hierarchy = m["hierarchy"]
+            macros = {x["expansionRef"]: x for x in hierarchy["macros"]}
+            owners = {x["partialRef"]: macros[x["id"]] for x in hierarchy["expansions"] if x["id"] in macros}
+            owners.update({x["partialRef"]: steps[x["ownerStepRef"]] for x in hierarchy["enclosures"]
+                           if x["ownerStepRef"] in steps})
+            children = {pid for pid, owner in owners.items() if owner["id"] in selected}
+            parents = {pid: q.get("ownerRef") for pid, q in parts.items()}
+            parents.update({pid: owner["partialRef"] for pid, owner in owners.items()})
+            while descendants := {pid for pid, parent in parents.items() if parent in children} - children:
+                children.update(descendants)
+            moved = set()
+            for ident, item in nodes.items():
+                source = item["partialRef"]
+                if ident not in selected or source == partial or source in children:
+                    continue
+                field = "stepRefs" if ident in steps else "transitionRefs" if "preRefs" in item else None
+                if field:
+                    parts[source][field].remove(ident)
+                    dest[field].append(ident)
+                item["partialRef"] = partial
+                moved.add(ident)
+            self._check_labels_in_destination(steps, moved, dest)
+            for pid, owner in owners.items():
+                if owner["id"] in moved:
+                    parts[pid]["ownerRef"] = partial
+            for ident, note in notes.items():
+                if ident in selected and note.get("partialRef") not in children:
+                    note["partialRef"] = partial
+            for enclosure in hierarchy["enclosures"]:
+                enclosure["activationRefs"] = [i for i in enclosure["activationRefs"]
+                                                if i not in moved or steps[i]["partialRef"] == enclosure["partialRef"]]
+            self._retarget_moved_steps(m, p, steps, moved)
+            self._place(m, p, moves or {})
+            self._set_styles(p, routes or {})
+            self._trim_move_boundary(m, p, nodes, selected, moved)
+            self._sin_nuevos(m, before)
+        self._txn("mover a otro parcial", fn)
+
+    @staticmethod
+    def _check_labels_in_destination(steps: dict[str, dict[str, Any]], moved: set[str], dest: dict[str, Any]) -> None:
+        """Evita convertir un aviso de un proyecto antiguo en un error dentro del parcial de destino."""
+        seen = {}
+        for ident in dest["stepRefs"]:
+            if ident not in steps:
+                continue
+            label = steps[ident]["label"]
+            key = label_key(label)
+            if key in seen and (ident in moved or seen[key] in moved):
+                raise DiagnosticError(Diagnostic("D-NOMBRE-COLISION",
+                    f"Ya hay una etapa «{label}» en {dest['label']}.", element=ident))
+            seen[key] = ident
+
+    @staticmethod
+    def _retarget_moved_steps(
+        m: dict[str, Any], p: dict[str, Any], steps: dict[str, dict[str, Any]], moved: set[str],
+    ) -> None:
+        """Una orden explícita sigue al conjunto de etapas que nombra, si sigue en un único parcial."""
+        def update(order: dict[str, Any], target: str, refs: list[str]) -> None:
+            if moved.isdisjoint(refs):
+                return
+            scopes = {steps[i]["partialRef"] for i in refs if i in steps}
+            if len(scopes) == 1 and all(i in steps for i in refs):
+                order[target] = next(iter(scopes))
+            elif len(scopes) > 1:
+                raise DiagnosticError(Diagnostic(
+                    "D-REF", "Mueve juntas las etapas de destino de la orden de forzado.", element=order["id"],
+                ))
+
+        for order in m["forces"]:
+            update(order, "targetPartialRef", order.get("targetSteps", []))
+        for draft in p.get("draftActions", []):
+            if draft.get("tipo") == "forzado" and draft.get("forma") == "explicit":
+                update(draft, "destino", draft.get("etapas", []))
+
+    @staticmethod
+    def _trim_move_boundary(
+        m: dict[str, Any], p: dict[str, Any], nodes: dict[str, dict[str, Any]], selected: set[str], moved: set[str],
+    ) -> None:
+        def separated(a: str, b: str) -> bool:
+            return ((a in moved or b in moved) and a in nodes and b in nodes
+                    and nodes[a]["partialRef"] != nodes[b]["partialRef"])
+
+        for t in m["transitions"]:
+            for field in ("preRefs", "postRefs"):
+                t[field] = [ref for ref in t[field] if not separated(t["id"], ref)]
+        m["draftLinks"] = [d for d in m.get("draftLinks", []) if not separated(d["fromRef"], d["toRef"])]
+        styles = p.get("linkStyles", {})
+        for bar in p.get("barras", []):
+            ends = bar["arriba"] + bar["abajo"]
+            moved_ends = [i for i in ends if i in moved]
+            if not moved_ends:
+                continue
+            anchor = moved_ends[0] if bar["id"] in selected or len(moved_ends) == len(ends) else next(
+                i for i in ends if i not in moved
+            )
+            for field in ("arriba", "abajo"):
+                for ref in bar[field]:
+                    if separated(anchor, ref):
+                        styles.pop(f"{bar['id']}|{ref}|barra", None)
+                bar[field] = [ref for ref in bar[field] if not separated(anchor, ref)]
+        for link in list(styles):
+            ends = link.split("|")
+            if len(ends) >= 2 and separated(*ends[:2]):
+                del styles[link]
+
     # -- copiar y pegar sin referencias accidentales (REQ-EDT-04)
     def copy(self, ids: list[str]) -> Fragment:
         """Instantánea de la selección y su contenido propio; los enlaces de frontera se descartan."""
@@ -2165,6 +2351,8 @@ class Editor:
                 }
                 for coll in ("steps", "transitions", "partials", "macros")
             }
+            used["steps"].update(used["macros"])
+            used["macros"] = used["steps"]
             added: dict[str, list[dict[str, Any]]] = {}
             def remap(item: dict[str, Any]) -> dict[str, Any]:
                 new = copy.deepcopy(item)

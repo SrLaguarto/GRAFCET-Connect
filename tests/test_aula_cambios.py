@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from grafcet.builder import M
+from grafcet.editor import Editor
 from test_editor_cadenas import BaseQt, QT
 
 if QT:
@@ -281,6 +282,15 @@ class PanelInferiorFijarYEsconder(BaseQt):
 
 
 
+def _cargar_etiqueta_duplicada(e, ident, etiqueta):
+    """Recrea un documento guardado con una etiqueta duplicada del editor anterior."""
+    modelo = copy.deepcopy(e.ed.model)
+    etapa = next(s for s in modelo["steps"] if s["id"] == ident)
+    etapa["label"] = etiqueta
+    e.ed = Editor(modelo, e.ed.presentation)
+    e.cambia()
+
+
 @unittest.skipUnless(QT, "requiere PySide6")
 class EtapasConElMismoNumero(BaseQt):
     def tearDown(self):
@@ -303,10 +313,10 @@ class EtapasConElMismoNumero(BaseQt):
     def expresiones(self, e):
         return {x["id"]: (x["text"], dict(x["bindings"])) for x in e.ed.model["expressions"]}
 
-    def test_SAUC05_un_numero_repetido_se_admite_y_se_marca_como_error(self):
-        """REQ-EDT-09, REQ-MOD-06: el número de una etapa puede coincidir con otro; se avisa en palabras y Play no arranca."""
+    def test_SAUC05_un_numero_repetido_en_el_archivo_se_marca_como_error(self):
+        """REQ-EDT-09, REQ-MOD-06: un duplicado dentro del mismo parcial se avisa y bloquea Play al abrirlo."""
         w, e, (s1, s2, s3), (t1, t2) = self.tres_etapas()
-        self.assertIsNone(e.renombrar(s2, "3"))
+        _cargar_etiqueta_duplicada(e, s2, "3")
         self.assertEqual({e.ed.get(s2)["label"], e.ed.get(s3)["label"]}, {"3"})
         self.assertEqual({x["label"] for x in e.M["steps"] if x["id"] in (s2, s3)}, {"3"}, "el dibujo enseña «3» en las dos")
         diags = [d for d in e.diagnosticos() if d["code"] == "D-NOMBRE-COLISION"]
@@ -327,7 +337,7 @@ class EtapasConElMismoNumero(BaseQt):
         """REQ-MOD-06: mientras el número está repetido, X2 y X3 siguen ligadas a sus etapas; al corregirlo, el texto se reescribe."""
         w, e, (s1, s2, s3), (t1, t2) = self.tres_etapas()
         antes = self.expresiones(e)
-        e.renombrar(s2, "3")
+        _cargar_etiqueta_duplicada(e, s2, "3")
         despues = self.expresiones(e)
         self.assertEqual(despues, antes, "nada se reescribe ni se vuelve a ligar mientras hay dos «3»")
         ligadas = {i for _, b in despues.values() for i in b.values()}
@@ -351,7 +361,7 @@ class EtapasConElMismoNumero(BaseQt):
     def test_SAUC07_una_referencia_nueva_a_un_numero_repetido_no_se_liga_a_ninguna_etapa(self):
         """REQ-MOD-06: escribir X3 con dos etapas «3» no se liga a la equivocada: queda como texto pendiente y se avisa."""
         w, e, (s1, s2, s3), (t1, t2) = self.tres_etapas()
-        e.renombrar(s2, "3")
+        _cargar_etiqueta_duplicada(e, s2, "3")
         e.poner_condicion(t1, "a AND X3")
         exp = e.ed.get(e.ed.get(t1)["conditionRef"])
         self.assertEqual(exp["mode"], "descriptive")
@@ -363,7 +373,7 @@ class EtapasConElMismoNumero(BaseQt):
         from grafcet.persistence import open_model
         from grafcet.view import layout_from_presentation
         w, e, (s1, s2, s3), (t1, t2) = self.tres_etapas()
-        e.renombrar(s2, "3")
+        _cargar_etiqueta_duplicada(e, s2, "3")
         with tempfile.TemporaryDirectory() as tmp:
             e.guardar(Path(tmp) / "proyecto")
             op = open_model(Path(tmp) / "proyecto")
@@ -378,7 +388,7 @@ class EtapasConElMismoNumero(BaseQt):
     def test_SAUC09_el_dibujo_marca_las_dos_etapas_y_el_resto_de_nombres_sigue_siendo_unico(self):
         """REQ-EDT-09: las dos etapas salen marcadas en rojo; una variable o un parcial repetidos siguen rechazándose."""
         w, e, (s1, s2, s3), (t1, t2) = self.tres_etapas()
-        e.renombrar(s2, "3")
+        _cargar_etiqueta_duplicada(e, s2, "3")
         w.refrescar_edicion()
         self.assertEqual(set(e.marcados()) & {s2, s3}, {s2, s3})
         e.ed.add_variable("b", "input", {"kind": "bool"})
@@ -387,7 +397,7 @@ class EtapasConElMismoNumero(BaseQt):
         with self.assertRaises(DiagnosticError):
             e.ed.rename(vid, "a")
         with self.assertRaises(DiagnosticError):
-            e.ed.rename(s2, "1")  # sin permiso explícito, el núcleo sigue rechazándolo
+            e.ed.rename(s2, "1")
 
 
 @unittest.skipUnless(QT, "requiere PySide6")
@@ -817,7 +827,7 @@ class RevisionIndependiente(BaseQt):
         """REQ-MOD-06: etapa «3» renombrada a «4» (repetida) y la otra «4» borrada: la receptividad deja de decir X3 y dice X4."""
         w, e, (s1, s3, s4), (t1, t2) = self.tres()
         self.assertEqual(self.texto(e, t2), "X3")
-        self.assertIsNone(e.renombrar(s3, "4"))
+        _cargar_etiqueta_duplicada(e, s3, "4")
         self.assertEqual(self.texto(e, t2), "X3", "mientras sigue repetida, el texto no se reescribe")
         antes = copy.deepcopy(e.ed.model)
         e.ed.delete([s4], keep_dangling=True)
@@ -834,7 +844,7 @@ class RevisionIndependiente(BaseQt):
         """REQ-MOD-06: 3→4 (repetido) y luego 4→3 en la otra: se cruzan los números y cada texto sigue ligado a su etapa."""
         w, e, (s1, s3, s4), (t1, t2) = self.tres()
         e.poner_condicion(t1, "X4")
-        self.assertIsNone(e.renombrar(s3, "4"))
+        _cargar_etiqueta_duplicada(e, s3, "4")
         self.assertIsNone(e.renombrar(s4, "3"))
         self.assertEqual([d for d in e.diagnosticos() if d["code"] == "D-NOMBRE-COLISION"], [])
         self.assertEqual((self.texto(e, t1), self.texto(e, t2)), ("X3", "X4"), "t1 usaba la etapa que se llamaba 4; t2, la que se llamaba 3")

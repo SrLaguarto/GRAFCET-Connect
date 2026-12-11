@@ -14,7 +14,7 @@ class _Historial:
         """Varias operaciones como una sola de deshacer; si una falla, no queda ninguna y se devuelve el motivo. Con `hueco`
         (lo normal), lo que ensanchó o añadió acciones aparta lo que estorba; sin él, la operación ya cuida de dónde pone
         las cosas."""
-        n, rehacer = len(self.ed.undo_stack), list(self.ed.redo_stack)
+        n, rehacer, sucio = len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
         self._encima = []
         try:
             with self.ed.group(etiqueta):
@@ -28,6 +28,7 @@ class _Historial:
             while len(self.ed.undo_stack) > n:
                 self.ed.undo()
             self.ed.redo_stack[:] = rehacer  # (como estaba, aunque fn haya hecho varias operaciones)
+            self.ed.dirty = sucio
             self.reconstruir()  # (una operación pudo haber rehecho la vista a medias)
             return "; ".join(self.sust(d.message) for d in exc.diagnostics)
         if antes_de_notificar is not None:

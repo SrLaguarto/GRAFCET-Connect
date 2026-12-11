@@ -31,7 +31,7 @@ class _Formulas:
         return [{"t": sin_comillas(texto)}] if diag is not None else norm(meaning["meaning"], top, nombres)
 
     def _texto(self, eid: str | None) -> str:
-        return a_usuario(next(e["text"] for e in self.ed.model["expressions"] if e["id"] == eid)) if eid else ""
+        return a_usuario(self.ed.expression_text(eid), self._n) if eid else ""
 
     def _parcial(self, ident: str) -> str:
         """El parcial al que pertenece una transición, o el de la etapa de una acción (del modelo o borrador); de lo demás, el
@@ -111,7 +111,7 @@ class _Formulas:
 
     def texto_usuario(self, tid: str) -> str:
         """El mismo texto en la notación del usuario: ↑a, ↓a, X1."""
-        return a_usuario(self.texto_condicion(tid))
+        return self._texto(self.ed.get(tid)["conditionRef"])
 
     def _n(self, texto: str, booleana: bool = True) -> str:
         """Del texto escrito por el usuario (↑a, X1, 1/0, espacios sueltos) al del núcleo, con los espacios normalizados.
