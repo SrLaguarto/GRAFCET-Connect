@@ -123,8 +123,8 @@ class Hallazgos(unittest.TestCase):
         s.advance_to(2 * S)
         self.assertEqual((s.z.situation, s.z.outputs["S"]), ({"X2", "Y1"}, True), "Y1 activa")
 
-    def test_SH09_reentrada_en_el_mismo_instante_conserva_la_duracion(self):
-        """REQ-TMP-02, REQ-SEM-06: P-IMP-18 (cierra H-09); la salida y reentrada sin tiempo no reinicia el retardo."""
+    def test_SH09_reentrada_en_el_mismo_instante_reinicia_la_duracion(self):
+        """REQ-TMP-02, REQ-SEM-06: salir y reentrar en el mismo instante reinicia el retardo (N-95)."""
         m = M().var("q").var("y", "output").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "rise(q)").trans("u", ["B"], ["A"], "true").cont("A", "y", "delay(5 s, active(A), 0 s)")
         cm = m.compile()
@@ -132,12 +132,12 @@ class Hallazgos(unittest.TestCase):
         s.start()
         s.step_external()
         self.assertEqual(s.z.situation, {"A"})
-        self.assertEqual(records(s, "evolucion")[1]["durationKept"], ["A"])
+        self.assertEqual(records(s, "evolucion")[1]["durationRestarted"], ["A"])
         self.assertEqual(records(s, "estable")[-1]["virtualSteps"], ["B"])
-        s.advance_to(4_999_999)
-        self.assertFalse(s.z.outputs["y"], "sigue contando desde 0, no desde 2 s")
-        s.advance_to(5 * S)
-        self.assertTrue(s.z.outputs["y"], "vence a 5 s: la duración no se interrumpió")
+        s.advance_to(7 * S - 1)
+        self.assertFalse(s.z.outputs["y"], "el retardo aún cuenta desde la reentrada a 2 s")
+        s.advance_to(7 * S)
+        self.assertTrue(s.z.outputs["y"], "el retardo vence a 7 s")
         m2 = M().var("p").var("y", "output").step("A", True).cont("A", "y", "delay(1 s, active(A) AND p, 0 s)")
         s2 = Session(m2.compile(), scenario(m2.compile(), None, [(1 * S, 0, {"p": True})]))
         s2.start()
@@ -146,17 +146,20 @@ class Hallazgos(unittest.TestCase):
         s2.advance_to(2 * S)
         self.assertTrue(s2.z.outputs["y"], "base compuesta active(A) AND p vence tras 1 s con ambos ciertos")
 
-    def test_SH09b_etapa_que_sale_por_su_temporizador_y_reentra_no_se_estabiliza(self):
-        """REQ-SEM-07, REQ-TMP-02: consecuencia de P-IMP-18; ciclo instantáneo sin fin, cortado con D-LIM-EVOL (doc. 04)."""
+    def test_SH09b_etapa_que_sale_por_su_temporizador_y_reentra_repite_periodicamente(self):
+        """REQ-SEM-07, REQ-TMP-02: la etapa vuelve a esperar 3 s en cada vuelta (N-95)."""
         m = M().var("marcha").var("fin").step("E0", True).step("E1").step("E2")
         m.trans("t1", ["E0"], ["E1"], "marcha").trans("t2", ["E1"], ["E2"], "delay(3 s, active(E1), 0 s)")
         m.trans("t3", ["E2"], ["E0"], "fin")
         cm = m.compile()
         s = Session(cm, scenario(cm, None, [(0, 0, {"marcha": True}), (1, 0, {"fin": True})]), budget=30)
         s.start()
-        s.run()
-        self.assertEqual((s.status, last_diag(s).code), ("pausada-recorrido", "D-LIM-EVOL"))
-        self.assertEqual([e["cleared"] for e in records(s, "evolucion")][1:7], [["t2"], ["t3"], ["t1"], ["t2"], ["t3"], ["t1"]])
+        s.advance_to(7 * S)
+        self.assertEqual(s.status, "pausada-estable")
+        evoluciones = [(int(e["timeUs"]), e["cleared"]) for e in records(s, "evolucion")]
+        self.assertEqual(evoluciones, [(0, ["t1"])] + [
+            (instante, [tid]) for instante in (3 * S, 6 * S) for tid in ("t2", "t3", "t1")
+        ])
 
     def test_SH10_leer_salida_continua(self):
         """REQ-ACT-01: hallazgo H-10, cerrado por el comparador (8.2 C): se lee según la situación del momento, también la inestable."""
@@ -197,13 +200,16 @@ class BloqueosU(unittest.TestCase):
         self.assertTrue(any(d.question == "U-03" for d in m2.validate().diagnostics))
 
     def test_SU03_accion_por_evento_en_etapa_que_sale(self):
-        """REQ-EVT-03, REQ-ACT-02: acción por evento en una etapa que sale con ese evento: no se ejecuta (comparador, 5.2 B)."""
+        """REQ-EVT-03, REQ-ACT-02: la acción se ejecuta aunque la etapa salga con ese evento (N-99, 5.2 A)."""
         m = M().var("p").var("n", "internal", "int").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "rise(p)").stored("A", "n", "event", "n + 1", event="rise(p)")
         s = session(m.compile(), batches=[(1 * S, 0, {"p": True})])
         s.run()
+        self.assertEqual((s.z.situation, s.z.values["n"]), ({"B"}, 1))
+        s = session(m.compile(), batches=[(S, 0, {"p": True})], options={"5.2": "B"})
+        s.run()
         self.assertEqual((s.z.situation, s.z.values["n"]), ({"B"}, 0))
-        s = session(m.compile(), batches=[(1 * S, 0, {"p": True})], options={"5.2": "detener"})
+        s = session(m.compile(), batches=[(S, 0, {"p": True})], options={"5.2": "detener"})
         s.run()
         self.assertEqual(q(s), ("D-SEM-PENDIENTE", "U-03"))
         self.assertEqual((s.z.situation, s.z.values["n"]), ({"A"}, 0))

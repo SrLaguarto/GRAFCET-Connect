@@ -1,4 +1,4 @@
-"""Bases temporales compuestas (P-IMP-176), P-IMP-18 extendida, rechazo de flancos y doble negación (IM10)."""
+"""Bases temporales compuestas (P-IMP-176, N-95), rechazo de flancos y doble negación (IM10)."""
 import json
 import unittest
 
@@ -69,8 +69,8 @@ class BasesTemporalesCompuestas(unittest.TestCase):
         self.assertTrue(s.z.outputs["yt"])
         self.assertFalse(s.z.outputs["yoff"], "desconexión termina a los 2 + 3 = 5 s")
 
-    def test_mezcla_dos_etapas_y_p_imp_18_transitorio_no_reinicia(self):
-        """P-IMP-18 extendida: salida y reentrada en el mismo instante de una base compuesta conserva la cuenta."""
+    def test_mezcla_dos_etapas_reinicia_al_reentrar(self):
+        """REQ-TMP-02: la reentrada virtual de una etapa de la base reinicia el retardo (N-95)."""
         m = M().var("q").var("y", "output").step("A", True).step("B").step("C", True)
         m.trans("t1", ["A"], ["B"], "rise(q)").trans("t2", ["B"], ["A"], "true")
         m.cont("C", "y", "delay(5 s, active(A) AND active(C), 0 s)")
@@ -79,10 +79,10 @@ class BasesTemporalesCompuestas(unittest.TestCase):
         s.start()
         s.step_external()
         self.assertEqual(s.z.situation, {"A", "C"})
-        s.advance_to(4_999_999)
-        self.assertFalse(s.z.outputs["y"], "la salida y reentrada transitoria en t=2s no reinició desde 2s")
-        s.advance_to(5 * S)
-        self.assertTrue(s.z.outputs["y"], "vence a t=5s desde t=0s")
+        s.advance_to(7 * S - 1)
+        self.assertFalse(s.z.outputs["y"], "el retardo aún cuenta desde la reentrada a 2 s")
+        s.advance_to(7 * S)
+        self.assertTrue(s.z.outputs["y"], "el retardo vence a 7 s")
 
     def test_flanco_solo_o_en_base_compuesta_rechazado_con_texto_exacto(self):
         """Un flanco solo o dentro de una base compuesta falla con D-TIPO-EVENTO y el aviso exacto."""

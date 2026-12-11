@@ -163,12 +163,12 @@
       "comentario": "El programa debe permitir elegir si los flancos se evalúan de uno en uno o por ciclo (afecta a etapas inestables con varios flancos seguidos). (Dicho en el chat el 27-10-2026; el comentario escrito en el comparador se perdió por un fallo de guardado, ya corregido.)"
     },
     "5.2": {
-      "eleccion": "B",
-      "texto": "No",
+      "eleccion": "A",
+      "texto": "Se ejecuta",
       "pregunta": "Acción por evento en una etapa que se desactiva con ese evento",
-      "origen": "comparador",
-      "fecha": "2026-10-27",
-      "comentario": "Esta es buena,"
+      "origen": "revisión de la norma (N-99)",
+      "fecha": "2026-12-11",
+      "comentario": "Contarlo. Antes (comparador, 27-10-2026): B, no se ejecuta."
     },
     "5.3": {
       "eleccion": "A",

@@ -167,7 +167,7 @@ class EjemploDelResponsable(unittest.TestCase):
         plan = [({"I00": True}, ["1"], 0), ({"I02": True}, ["1"], 1), ({"I00": False}, ["1"], 1), ({"I02": False}, ["1"], 1),
                 ({"I02": True}, ["1"], 2), ({"I02": False}, ["1"], 2), ({"I02": True}, ["1"], 3), ({"I01": True}, ["0"], 3),
                 ({"I02": False}, ["0"], 3), ({"I02": True}, ["0"], 3), ({"I01": False, "I00": True}, ["1"], 3),
-                ({"I02": False, "I00": False}, ["1"], 3), ({"I02": True, "I01": True}, ["0"], 3)]
+                ({"I02": False, "I00": False}, ["1"], 3), ({"I02": True, "I01": True}, ["0"], 4)]
         s = session(m.compile(), batches=[((i + 1) * S, 0, ch) for i, (ch, _, _) in enumerate(plan)])
         for i, (ch, situation, ct) in enumerate(plan):
             s.advance_to((i + 1) * S)

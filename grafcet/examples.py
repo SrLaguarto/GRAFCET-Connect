@@ -184,8 +184,8 @@ EJEMPLOS: dict[str, tuple[str, str, Callable[[], tuple[M, dict]]]] = {
     "temporizada": ("Secuencia con temporización", "Pulsa «marcha»: E1 activa el motor; a los 3 s pasa a E2 (luz, "
                     "ciclos+1). «fin» vuelve a E0. Prueba a soltar «marcha» y poner «fin»=1 antes de los 3 s: E2 es "
                     "una etapa inestable (sin luz, pero ciclos+1 se ejecuta). Con «marcha»=1 y «fin»=1, E1 sale y vuelve "
-                    "a entrar en el mismo instante sin interrumpir su duración (P-IMP-18): el temporizador sigue vencido, "
-                    "el ciclo se repite sin fin en tiempo cero y el motor lo corta con D-LIM-EVOL.", ej_temporizada),
+                    "a entrar en el mismo instante: su temporizador vuelve a contar y el ciclo se repite cada 3 s.",
+                    ej_temporizada),
     "arranque": ("Arranque con acción inicial", "Al arrancar se ejecuta n := 5 en la etapa inicial E0 (hoja 08, "
                  "1.1) y t1 ve ese valor en el mismo instante (2.3), así que el grafcet evoluciona en τ = 0 (1.2): "
                  "E0 queda inestable y se arranca en E1 con el motor en marcha.", ej_arranque),
@@ -205,7 +205,7 @@ EJEMPLOS: dict[str, tuple[str, str, Callable[[], tuple[M, dict]]]] = {
     "contador-flanco": ("Contador por flanco en una etapa", "Ejemplo del responsable. I00 lleva a 1 e I01 vuelve a 0. "
                         "Mientras 1 está activa, cada subida de I02 suma 1 a CT (acción por evento ↑I02); mantener I02 "
                         "pulsada no vuelve a contar, y en 0 no cuenta. Si I02 sube en el mismo instante en que se sale de 1, "
-                        "no cuenta (respuesta 5.2 B).", ej_contador_flanco),
+                        "también cuenta (respuesta 5.2 A).", ej_contador_flanco),
     "macroetapa": ("Macroetapa (jerarquía)", "p lleva a la macroetapa M: se activa su etapa de entrada E1. q y r recorren la "
                    "expansión. Aunque s valga 1, solo se sale de M cuando su salida S1 está activa; la macroetapa cuenta como "
                    "activa mientras haya alguna etapa de su expansión activa.", ej_macroetapa),

@@ -304,8 +304,9 @@ def _restart_duration(cm: CompiledModel, w: State, sid: str) -> None:
             w.temporal[key] = st
 
 
-def _sync_general_temporals(cm: CompiledModel, w: State, o: dict[str, str]) -> bool:
-    """Evalúa las bases temporales compuestas al cierre del instante (P-IMP-18 extendida, P-IMP-176)."""
+def _sync_general_temporals(cm: CompiledModel, w: State, o: dict[str, str],
+                            before_restart: dict[str, TState] | None = None) -> bool:
+    """Evalúa el valor de las bases temporales compuestas al cierre del instante (P-IMP-176)."""
     generales = sorted(
         ((k, s) for k, s in cm.temporals.items() if s.base_kind == "general"),
         key=lambda kv: (kv[1].depth, kv[0]),
@@ -320,6 +321,10 @@ def _sync_general_temporals(cm: CompiledModel, w: State, o: dict[str, str]) -> b
             st = w.temporal[key]
             antes = st.value
             nuevo = bool(ex.evaluate(spec.base, env))
+            previous = before_restart.pop(key, None) if before_restart else None
+            if previous is not None and not nuevo:
+                # Si la base queda falsa, su caída efectiva inicia el retardo de desconexión ordinario.
+                w.temporal[key] = st = previous
             _base_change(st, spec, nuevo, w.time, spec.expr, o["4.2"])
             if st.value != antes:
                 cambio_iter = True
@@ -448,8 +453,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 records.append(rec0)
                 yield ("aplicada", rec0)
         done_event_actions: list[Action] = []
-        # Duración de cada etapa antes de su primera salida en este contexto (P-IMP-18)
-        before_exit: dict[str, tuple[int | None, dict[str, TState]]] = {}
+        before_general_restart: dict[str, TState] = {}
         old = z.values if o["2.3"] == "B" else None  # 2.3 B: las receptividades ven el valor de antes del instante
         hier = cm.hier
         hier_events: list[dict[str, Any]] = []
@@ -549,7 +553,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             if not fire and not proposals and not (hier.active and hierarchy.forcing_change(hier, s, w.forces, o)):
                 if any(spec.base_kind == "general" for spec in cm.temporals.values()):
                     compute_outputs(cm, w, o, z.values if o["2.5"] == "B" else None, written)
-                    if _sync_general_temporals(cm, w, o):
+                    if _sync_general_temporals(cm, w, o, before_general_restart):
                         continue
                 break
             yield ("propuesta", (k, fire))
@@ -601,8 +605,6 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                                               f"La etapa permanece activa o se reactiva. Afecta a: {timed}.", sid))
                     if o["3.2"] == "B":
                         restart.append(sid)
-            # Salida y reentrada en el mismo instante: el recorrido no ocupa tiempo, así que la duración de la etapa no
-            # se interrumpe (decisión del responsable de producto que cierra H-09, P-IMP-18)
             reentered = activated & deact_ctx
             for a in list(done_event_actions):  # U-03: acción por evento en etapa que sale con ese evento (5.2)
                 if a.step in deactivated:
@@ -627,23 +629,24 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 proposals.extend(cm.stored_by_step.get((sid, "deactivation"), []))
             assignments = apply(proposals, env)
             w.situation = new_s
-            for sid in sorted(deactivated):
-                if sid not in before_exit:
-                    before_exit[sid] = (w.since.get(sid), {key: replace(w.temporal[key]) for key, spec in cm.temporals.items()
-                                                           if spec.base_kind == "active" and spec.base_step == sid})
             for sid in activated:
                 w.since[sid] = w.time
             for sid in deactivated:
                 w.since.pop(sid, None)
+            changed_steps = activated | deactivated
             for key, spec in sorted(cm.temporals.items()):
-                if spec.base_kind == "active" and spec.base_step in (activated | deactivated) - reentered:
-                    _base_change(w.temporal[key], spec, spec.base_step in new_s, w.time, spec.base_step, o["4.2"])
-            for sid in sorted(reentered):
-                since, states = before_exit[sid]
-                if since is not None:
-                    w.since[sid] = since
-                for key, st in states.items():
-                    w.temporal[key] = replace(st)
+                st = w.temporal[key]
+                if spec.base_kind == "active" and spec.base_step in changed_steps:
+                    if spec.base_step in reentered:
+                        st.base = True
+                        _start_on(st, spec, w.time)
+                    else:
+                        _base_change(st, spec, spec.base_step in new_s, w.time, spec.base_step, o["4.2"])
+                elif spec.base_kind == "general" and st.base and spec.base_steps & reentered:
+                    # N-95: el reloj se reinicia antes de evaluar otra receptividad.
+                    if st.phase == "on" and spec.d2 and key not in before_general_restart:
+                        before_general_restart[key] = replace(st)
+                    _start_on(st, spec, w.time)
             for sid in restart:
                 _restart_duration(cm, w, sid)
             deact_ctx |= deactivated | transient
@@ -652,10 +655,8 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                    "validated": sorted(info), "receptivity": dict(sorted(info.items())), "cleared": sorted(fire),
                    "deactivated": sorted(deactivated), "activated": sorted(activated), "permanent": sorted(permanent),
                    "situation": sorted(new_s), "assignments": assignments}
-            if reentered:
-                rec["durationKept"] = sorted(reentered)
-            if restart:
-                rec["durationRestarted"] = sorted(restart)
+            if restart or reentered:
+                rec["durationRestarted"] = sorted(reentered.union(restart))
             if transient:
                 rec["transient"] = sorted(transient)
             if hier_events:

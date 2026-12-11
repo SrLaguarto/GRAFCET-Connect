@@ -271,7 +271,6 @@ def describe(r: dict[str, Any], texts: dict[str, str], names: dict[str, str] | N
         if r["evolutionIndex"] == 0:
             return {"kind": k, "time": when, "text": f"Arranque: acciones al activar las etapas iniciales · {asg}"}
         perm = f" · permanece {lst(r['permanent'])}" if r["permanent"] else ""
-        perm += f" · {lst(r['durationKept'])} reentra sin interrumpir su duración" if r.get("durationKept") else ""
         return {"kind": k, "time": when, "text": f"Evolución {r['evolutionIndex']}: franquea {{{lst(r['cleared'])}}}"
                 f" → S = {{{lst(r['situation'])}}}{perm}" + (f" · {asg}" if asg else "")}
     if k == "estable":
