@@ -1047,6 +1047,11 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
         if own["initial"] is True and not inner_initial:
             v.add("D-JERARQUIA-INICIAL", "La encapsulante es inicial y su recinto no tiene ninguna etapa inicial.",
                   x["id"])
+        if own["initial"] is not True and not x["activationRefs"]:
+            label = partials[x["partialRef"]]["label"]
+            v.add("D-RECINTO-SIN-ENLACE",
+                  f"La encapsulante {own['label']} no activa ninguna etapa de su recinto {label}. "
+                  f"Marca con * la etapa que debe activarse al entrar en {own['label']}.", x["id"], "activationRefs")
     cyc = _cycle(hgraph)
     if cyc:
         v.add("D-JERARQUIA-CICLO", "Las expansiones o los recintos forman un ciclo en la jerarquía.",

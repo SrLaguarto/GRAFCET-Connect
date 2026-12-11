@@ -34,8 +34,8 @@ U_REGISTRY = {
     "U-06": "Fronteras temporales y rebotes (cerrada por el responsable, comparador 4.1–4.5, salvo 0s/p/d2 con d2 > 0; "
             "contraste U-01)",
     "U-07": "Construcciones fuente, vacías y persistentes (cerrada por el responsable, comparador 6.1–6.4; contraste U-01)",
-    "U-08": "Interacciones jerárquicas (cerrada por el responsable, 7.1–7.8, salvo vaciar por forzado un recinto con su "
-            "encapsulante activa; la ejecución básica sigue el documento 06, P-IMP-23; contraste U-01)",
+    "U-08": "Interacciones jerárquicas (decisiones del responsable, 7.1–7.8. Desde el 11-dic-2026 se aplica con aviso "
+            "la orden G{ } sobre un recinto con su encapsulante activa, N-113; contraste U-01)",
     "U-09": "Inicialización semántica (cerrada por el responsable, hoja 08 1.1–1.5, salvo arranque vacío U-07 y expansiones U-08; contraste U-01)",
     "U-10": "Sistemas soportados y rendimiento",
     "U-11": "Ratificación de formato e intercambio",
@@ -148,8 +148,8 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("jerarquia.forzado-tiempo", "Temporizadores de un parcial forzado: siguen contando", "provisional", "decisión del responsable, comparador 27-10-2026, 7.3 A",
        "REQ-JER-06"),
     _c("jerarquia.forzado-recinto", "Forzar un recinto con la encapsulante inactiva: el forzado se ignora mientras siga "
-       "inactiva. Vaciar por forzado un recinto con la encapsulante activa no se preguntó y se detiene (U-08)", "provisional",
-       "decisión del responsable, comparador 27-10-2026, 7.4 C", "REQ-JER-06"),
+       "inactiva. La orden G{ } sobre un recinto con su encapsulante activa se aplica con aviso", "provisional",
+       "decisiones del responsable, comparador 27-10-2026, 7.4 C y 11-dic-2026, N-113", "REQ-JER-06"),
     _c("jerarquia.forzado-acciones", "Acciones al activar o desactivar de las etapas que cambia un forzado: se ejecutan",
        "provisional", "decisión del responsable, comparador 27-10-2026, 7.8 A (cierra H-24)", "REQ-JER-06", "REQ-ACT-02"),
     _c("jerarquia.macro-ramas", "Salir de una macroetapa con otras ramas activas: se desactivan todas las etapas de la "

@@ -275,8 +275,11 @@ def close(h: HierarchyInfo, cm: Any, s: frozenset[str], fired: list[str], d: fro
             if o["7.4"] == "C":
                 continue  # 7.4 C: el forzado se ignora mientras la encapsulante esté inactiva
         if owner is not None and owner in ns and not target:
-            raise HierarchyBlocked(blocked("jerarquia.forzado-recinto", f"forzar vacío el recinto {g} con su encapsulante "
-                                   f"{owner} activa deja el recinto sin etapas (no preguntado; U-08)", g))
+            orden_vacia = any(f.target == g and f.kind == "empty" and f.id in forces for f in h.forces)
+            if not orden_vacia:
+                raise HierarchyBlocked(blocked(
+                    "jerarquia.forzado-recinto",
+                    f"La orden impone una situación vacía a {g} con su encapsulante {owner} activa (U-08).", g))
         ns = (ns - h.partial_steps.get(g, frozenset())) | target
     out.forced_on, out.forced_off = set(ns - before), set(before - ns)
     if out.forced_on or out.forced_off:

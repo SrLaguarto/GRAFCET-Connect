@@ -281,6 +281,9 @@ def describe(r: dict[str, Any], texts: dict[str, str], names: dict[str, str] | N
         hyp = "".join(f" · hipótesis {h['question']} ({h['reading']}) aplicada a {names.get(h['transition'], h['transition'])}"
                       for h in r.get("hypotheses", []))
         return {"kind": k, "time": when, "text": f"Estable · S = {{{lst(r['situation'])}}}{virt}{hyp}"}
+    if k == "advertencia":
+        messages = " · ".join(substitute(d["message"], names) for d in r["diagnostics"])
+        return {"kind": k, "time": when, "text": f"Advertencia · {messages}"}
     if k in ("fallo", "limite"):
         d = r["diagnostics"][0]
         q = f" ({d['question']})" if d.get("question") else ""

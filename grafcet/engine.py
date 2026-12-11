@@ -802,6 +802,7 @@ class Session:
         self.status = "preparada"
         self.z: State | None = None
         self.diagnostics: list[Diagnostic] = []
+        self._avisos_recinto: dict[tuple[str, bool], set[str]] = {}
         self.breakpoints: dict[str, str] = {}
         self._gen: Generator[tuple[str, Any], None, Outcome] | None = None
         self._stim: Stimulus | None = None
@@ -1023,12 +1024,61 @@ class Session:
             self._gen = None
             if out.status == "estable":
                 self.z = out.state
+                self._avisar_recintos()
                 if self.z.contexts % SNAPSHOT_EVERY == 0:
                     self._snapshot_record()
                 self.status = "pausada-estable"
             else:
                 self.diagnostics.append(out.diagnostic)
                 self.status = "error"
+
+    def _avisar_recintos(self) -> None:
+        """Registra solo las incidencias nuevas al cerrar un contexto estable."""
+        h, z = self.cm.hier, self.z
+        if not h.enclosure_owner:
+            return
+        assert z is not None
+        con_actividad = {self.cm.steps[sid].partial for sid in z.situation}
+        con_actividad.update(m.partial for m in h.macros.values() if h.macro_steps[m.id] & z.situation)
+        ordenes_vacias: dict[str, set[str]] = {}
+        for orden in h.forces:
+            if orden.kind == "empty" and orden.id in z.forces:
+                ordenes_vacias.setdefault(orden.target, set()).add(orden.id)
+        incidencias = {}
+        avisos = []
+        for pid, owner in sorted(h.enclosure_owner.items()):
+            activa = owner in z.situation
+            if activa == (pid in con_actividad):
+                continue
+            clave = (pid, activa)
+            ordenes = ordenes_vacias.get(pid, set()) if activa else set()
+            incidencias[clave] = ordenes
+            previas = self._avisos_recinto.get(clave)
+            if previas is not None and ordenes <= previas:
+                continue
+            recinto = self.cm.partials[pid]["label"]
+            encapsulante = self.cm.steps[owner].label
+            if ordenes:
+                mensaje = self._mensaje_forzado_vacio(recinto, encapsulante, ordenes)
+            elif activa:
+                mensaje = f"El recinto {recinto} queda vacío con su encapsulante {encapsulante} activa."
+            else:
+                mensaje = f"El recinto {recinto} tiene etapas activas con su encapsulante {encapsulante} inactiva."
+            avisos.append(Diagnostic("D-RECINTO-ACTIVIDAD", mensaje, element=pid))
+        self._avisos_recinto = incidencias
+        if avisos:
+            self.diagnostics.extend(avisos)
+            self._log("advertencia", timeUs=str(z.time), contextRef=f"{self.run_id}:{z.contexts}",
+                      diagnostics=[d.to_dict() for d in avisos])
+
+    def _mensaje_forzado_vacio(self, recinto: str, encapsulante: str, ordenes: set[str]) -> str:
+        origenes = sorted({self.cm.steps[f.source].label for f in self.cm.hier.forces if f.id in ordenes})
+        if len(ordenes) == 1:
+            causa = f"la orden de forzado de {origenes[0]} deja"
+        else:
+            causa = f"las órdenes de forzado de {', '.join(origenes)} dejan"
+        return ("Según la norma, una encapsulante activa debe tener al menos una etapa activa en su recinto. "
+                f"En este caso, {causa} vacío {recinto} con {encapsulante} activa.")
 
     def _flush(self, records: list[dict[str, Any]]) -> None:
         for r in records[self._flushed:]:

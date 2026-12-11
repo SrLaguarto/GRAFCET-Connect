@@ -47,6 +47,12 @@ CATALOGO: dict[str, tuple[str, str, str]] = {
     "D-ALTERNANCIA": ("error", "P-IMP-01", "Inserta la transición o la etapa intermedia."),
     "D-NOMBRE-COLISION": ("error", "P-IMP-01", "Elige un nombre que todavía no esté en uso."),
     "D-JERARQUIA-INICIAL": ("error", "P-IMP-01", "Revisa las etapas iniciales del recinto y de su encapsulante."),
+    "D-RECINTO-SIN-ENLACE": (
+        "advertencia", "N-115", "Marca con * la etapa que debe activarse al entrar en la encapsulante.",
+    ),
+    "D-RECINTO-ACTIVIDAD": (
+        "advertencia", "N-115", "Revisa las etapas activas del recinto y de su encapsulante.",
+    ),
     "D-ENTRADA-SIN-VALOR": ("error", "P-IMP-01", "Indica el valor inicial de la entrada en el escenario."),
     "D-CAPACIDAD-NO-SOPORTADA": ("bloqueo", "P-IMP-01", "Consulta el detalle técnico sobre esta limitación."),
     "D-DEPENDENCIA-CRUZADA": (

@@ -4,7 +4,7 @@ encapsulante y órdenes de forzado, con transacción y deshacer (documento 06; P
 Los ejemplos «macroetapa», «encapsulacion» y «forzado» se reconstruyen con las operaciones del editor y deben simular
 igual que los hechos con el constructor (grafcet.builder.M). Ninguna prueba es oráculo del documento 11: comprueban que
 el editor deja el modelo como lo declara el documento 09, que lo inválido se rechaza con los diagnósticos que ya da
-`validate()` y que U-08 (vaciar por forzado un recinto con su encapsulante activa) sigue deteniéndose.
+`validate()` y que vaciar por forzado un recinto con su encapsulante activa avisa y permite simular (N-113).
 """
 import copy
 import tempfile
@@ -456,9 +456,9 @@ class EditorDeJerarquias(unittest.TestCase):
         ed.undo()
         self.assertEqual(len(ed.model["forces"]), 1)
 
-    def test_SEDI148_vaciar_un_recinto_activo_sigue_deteniendose_u08(self):
-        """REQ-JER-06, U-08: forzar vacío un recinto con su encapsulante activa se detiene con D-SEM-PENDIENTE (U-08); con
-        la encapsulante inactiva, el forzado se ignora (7.4 C), como en T-20c."""
+    def test_SEDI148_vaciar_un_recinto_activo_avisa_y_permite_simular(self):
+        """REQ-JER-06: con la encapsulante activa, el forzado vacío se aplica con aviso (N-113).
+        Con la encapsulante inactiva, el forzado se ignora (7.4 C), como en T-20c."""
         ed = nuevo()
         h = ed.add_step("g", "H", True)
         ed.set_step_kind(h, "enclosing")
@@ -468,8 +468,10 @@ class EditorDeJerarquias(unittest.TestCase):
         ed.add_force(f0, rec.partial, "empty")
         res = ed.validate()
         self.assertTrue(res.can_simulate, [str(d) for d in res.diagnostics])
-        d = session(res.model, start=False).start()[0]
-        self.assertEqual((d.code, d.question), ("D-SEM-PENDIENTE", "U-08"))
+        s = session(res.model)
+        self.assertEqual((s.status, s.z.situation), ("pausada-estable", {h, f0}))
+        warning, = s.diagnostics
+        self.assertEqual((warning.code, warning.severity), ("D-RECINTO-ACTIVIDAD", "advertencia"))
         ed2 = nuevo()
         h = ed2.add_step("g", "H")
         ed2.set_step_kind(h, "enclosing")

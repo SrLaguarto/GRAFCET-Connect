@@ -270,7 +270,7 @@ class Jerarquias(unittest.TestCase):
 
     def test_T20c_forzado_contra_recinto(self):
         """Forzar el recinto de una encapsulante inactiva: 7.4 C, se ignora mientras siga inactiva (con «detener», U-08).
-        Vaciarlo con ella activa no se preguntó: U-08, sin resultado silencioso."""
+        Vaciarlo con ella activa se aplica con advertencia (N-113)."""
         m = enclosure_model(owner_initial=False, inner_initial=False)
         m.step("F0", True)
         with_force(m, "F", "F0", "R", "explicit", ["J"])
@@ -287,8 +287,10 @@ class Jerarquias(unittest.TestCase):
         m = enclosure_model()
         m.step("F0", True)
         with_force(m, "F", "F0", "R", "empty")
-        d = session(m.compile(), start=False).start()[0]
-        self.assertEqual((d.code, d.question), ("D-SEM-PENDIENTE", "U-08"), "vaciar un recinto activo: no preguntado")
+        s = session(m.compile())
+        self.assertEqual((s.status, s.z.situation), ("pausada-estable", {"F0", "H"}))
+        warning, = s.diagnostics
+        self.assertEqual((warning.code, warning.severity), ("D-RECINTO-ACTIVIDAD", "advertencia"))
 
 
 if __name__ == "__main__":

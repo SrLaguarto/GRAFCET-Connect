@@ -1117,9 +1117,16 @@ class Simulacion:
                               "nada hasta entonces.")
             self.diag.show()
             return
-        ds = [d for d in S.get("diagnostics", []) if S["status"] == "error" or rec][-1:]
+        ds = [d for d in S.get("diagnostics", [])
+              if d["severity"] != "advertencia" and (S["status"] == "error" or rec)][-1:]
         if not ds:
-            self.diag.hide()
+            avisos = [d for d in S.get("diagnostics", []) if d["severity"] == "advertencia"]
+            if avisos:
+                d = self._diag_llano(avisos[-1])
+                self.diag.setText(f"<b>Advertencia</b><p>{e(d['message'])}</p><p><i>{e(d['correction'])}</i></p>")
+                self.diag.show()
+            else:
+                self.diag.hide()
             return
         d, blk = self._diag_llano(ds[0]), S.get("blocked")
         text = (f"<p>{e(amable(sin_codigos(d['message']), d['code']))}</p>"
