@@ -79,7 +79,7 @@ class NavegacionTeclado(BaseQt):
 
     def test_SNAV06_siguiente_anterior_y_sin_resultados(self):
         """REQ-EDT-12: las flechas y el teclado recorren coincidencias repetidas con contador y sin cambiar el modelo."""
-        w,e=self.preparar(True); n=w.navegacion; e.ed.rename('1','Lejana'); e.cambia()
+        w,e=self.preparar(True); n=w.navegacion; e.ed.rename('1','Lejana2'); e.cambia()  # los nombres de etapa son únicos (PAR1): dos coincidencias por subcadena
         antes=copy.deepcopy(e.ed.model)
         self.tecla(w.diagrama,Qt.Key.Key_F,Qt.KeyboardModifier.ControlModifier)
         QTest.keyClicks(n.buscar,'Lejana'); self.assertEqual(n.contador.text(),'1/2'); primero=list(e.sel)
