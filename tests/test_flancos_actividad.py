@@ -6,10 +6,6 @@ import unittest
 from helpers import M, S, last_diag, records, session
 
 
-def codes(res):
-    return {(d.code, d.question) for d in res.diagnostics}
-
-
 class FlancosActividad(unittest.TestCase):
     def test_SFA01_recinto_activacion_encapsulada(self):
         """REQ-EVT-03, REQ-JER-03: al activarse la encapsulante 72, su etapa de activación 60 pasa a 61 con ↑X72."""
@@ -81,8 +77,8 @@ class FlancosActividad(unittest.TestCase):
         self.assertEqual(last_diag(s).code, "D-LIM-EVOL")
 
     def test_SFA06_validador(self):
-        """REQ-EVT-03: se admiten ↑X, ↓X y ↑(X1·X2); siguen bloqueados internas, temporales y mezclas."""
-        def val(cond, **vars_):
+        """REQ-EVT-03: se admiten flancos de actividad, internas, temporales y mezclas."""
+        def val(cond):
             m = M().var("p").var("n", "internal").step("A", True).step("B").step("C")
             m.trans("t", ["A"], ["B"], cond)
             return m.validate()
@@ -91,8 +87,10 @@ class FlancosActividad(unittest.TestCase):
             self.assertFalse(r.diagnostics, ok)
             self.assertIn("eventos.actividad", r.capabilities)
             self.assertNotIn("eventos.entradas", r.capabilities)
-        for bad in ("rise(n)", "rise(delay(1 s, p, 0 s))", "rise(p AND active(C))", "rise(n AND active(C))"):
-            self.assertIn(("D-SEM-PENDIENTE", "U-03"), codes(val(bad)), bad)
+        for mixed in ("rise(n)", "rise(delay(1 s, p, 0 s))", "rise(p AND active(C))", "rise(n AND active(C))"):
+            r = val(mixed)
+            self.assertTrue(r.can_simulate, mixed)
+            self.assertIn("eventos.internos", r.capabilities)
 
     def test_SFA07_activacion_por_forzado(self):
         """REQ-EVT-03, REQ-JER-06: la activación que provoca un forzado produce el flanco en la evolución siguiente."""
@@ -106,20 +104,16 @@ class FlancosActividad(unittest.TestCase):
         s.run()
         self.assertEqual(s.z.situation, {"F1", "J", "E"}, str(last_diag(s) if s.diagnostics else ""))
 
-    def test_SFA08_accion_por_evento_con_flanco_de_actividad_bloqueada(self):
-        """REQ-EVT-03, REQ-ACT-02: una acción por evento con ↑X queda bloqueada (U-03), no se ignora en silencio."""
+    def test_SFA08_accion_por_evento_con_flanco_de_actividad(self):
+        """REQ-EVT-03, REQ-ACT-02: se admite ↑X como evento de una acción memorizada."""
         m = M().var("n", "internal", "int").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "true").stored("A", "n", "event", "n + 1", event="rise(active(B))")
-        r = m.validate()
-        self.assertIn(("D-SEM-PENDIENTE", "U-03"), codes(r))
-        self.assertIn("flanco sobre actividad en una acción por evento", " ".join(d.message for d in r.diagnostics))
+        self.assertTrue(m.validate().can_simulate)
 
-    def test_SFA09_transicion_fuente_con_flanco_de_actividad_bloqueada(self):
-        """REQ-EVT-03, REQ-MOD-04: una transición fuente con ↑X queda bloqueada (U-03)."""
+    def test_SFA09_transicion_fuente_con_flanco_de_actividad(self):
+        """REQ-EVT-03, REQ-MOD-04: se admite ↑X en una transición fuente."""
         m = M().step("A", True).step("B").step("C").trans("t", [], ["C"], "rise(active(B))")
-        r = m.validate()
-        self.assertIn(("D-SEM-PENDIENTE", "U-03"), codes(r))
-        self.assertIn("transición fuente", " ".join(d.message for d in r.diagnostics))
+        self.assertTrue(m.validate().can_simulate)
 
 
 if __name__ == "__main__":

@@ -135,6 +135,9 @@ class CompiledModel:
     temporals: dict[str, TemporalSpec] = field(default_factory=dict)
     step_dependents: dict[str, set[str]] = field(default_factory=dict)
     hier: hierarchy.HierarchyInfo = field(default_factory=hierarchy.HierarchyInfo)
+    input_edges: list[ex.Node] = field(default_factory=list)
+    activity_edges: list[ex.Node] = field(default_factory=list)
+    evolution_edges: list[ex.Node] = field(default_factory=list)
 
     def initial_situation(self) -> frozenset[str]:
         return frozenset(s.id for s in self.steps.values() if s.initial)
@@ -751,6 +754,9 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
 
     # Soportes: eventos, tiempo, lecturas no admitidas (U-03, U-06, H-08, H-09, H-10)
     temporals: dict[str, TemporalSpec] = {}
+    input_edges: list[ex.Node] = []
+    activity_edges: list[ex.Node] = []
+    evolution_edges: list[ex.Node] = []
     inputs = frozenset(x.id for x in variables.values() if x.role == "input")
     for eid, e in exprs.items():
         user = uses[eid][0]
@@ -774,16 +780,15 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
                                        f"No se puede consultar la actividad de {pid} con parciales anidados.", user))
         for evn in sup.events:
             es = ex.support(evn.kids[0])
-            if ex.es_flanco_de_actividad(evn):  # decisión del responsable, 20-11-2026, U-03: flanco sobre actividad
+            if not (es.steps or es.partials or es.macros or es.elapsed or es.temporals) and es.vars <= inputs:
+                v.caps.add("eventos.entradas")
+                input_edges.append(evn)
+            elif ex.es_flanco_de_actividad(evn):
                 v.caps.add("eventos.actividad")
-                for u in uses[eid]:  # solo en receptividades de transiciones con etapas anteriores
-                    if not (u in raw_trans and raw_trans[u]["preRefs"]):
-                        donde = "una transición fuente" if u in raw_trans else "una acción por evento"
-                        v.d.append(blocked("eventos.internos", f"flanco sobre actividad en {donde}: pendiente de decidir (U-03)", u))
-                continue
-            v.caps.add("eventos.entradas")
-            if es.steps or es.partials or es.macros or es.elapsed or es.temporals or (es.vars - inputs):
-                v.d.append(blocked("eventos.internos", "flanco sobre una proposición que no es solo de entradas", user))
+                activity_edges.append(evn)
+            else:
+                v.caps.add("eventos.internos")
+                evolution_edges.append(evn)
         for tn in sup.temporals:
             v.caps.add("temporal.delay")
             d1, base, d2 = tn.kids
@@ -874,6 +879,9 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
         if a.limit_us is not None:
             cm.step_dependents.setdefault(a.step, set()).add(f"acción limitada {a.id}")
     cm.temporals = temporals
+    cm.input_edges = input_edges
+    cm.activity_edges = activity_edges
+    cm.evolution_edges = evolution_edges
     if has_h:
         partial_steps = {pid: frozenset(sid for sid, s in raw_steps.items() if s["partialRef"] == pid) for pid in partials}
         cm.hier = hierarchy.build(partial_steps, {pid: frozenset(x for x in st if raw_steps[x]["initial"] is True)

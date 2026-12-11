@@ -27,7 +27,8 @@ U_REGISTRY = {
     "U-01": "Integridad, edición y correcciones de la fuente normativa",
     "U-02": "Terminología y referencias locales dudosas",
     "U-03": "Alcance causal de eventos (lectura por defecto «situación anterior» y acciones por evento decididas por el "
-            "responsable, comparador 5.1–5.3; eventos internos y de franqueamiento siguen abiertos; contraste U-01)",
+            "responsable, comparador 5.1–5.3; flancos sobre cualquier proposición, N-43/N-44/N-45; "
+            "eventos de franqueamiento pendientes; contraste U-01)",
     "U-04": "Permanencia activa y eventos internos (permanencia decidida por el responsable, comparador 3.1–3.4; "
             "contraste U-01)",
     "U-05": "Lecturas y escrituras en un contexto causal (cerrada por el responsable, hoja 08 2.1–2.5; contraste U-01)",
@@ -104,8 +105,9 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("eventos.actividad", "Flancos sobre actividad (etapas, parciales, macroetapas): verdaderos solo en la evolución "
        "inmediatamente siguiente a la que cambió el operando, aunque sea fugaz; al arrancar no hay flancos",
        "provisional", "decisión del responsable, chat 20-11-2026, U-03 (flancos sobre actividad)", "REQ-EVT-03"),
-    _c("eventos.internos", "Flancos sobre variables internas, condiciones temporales u operandos que mezclan entradas con "
-       "actividad o con internas", "no-soportada", "U-03", "REQ-EVT-03"),
+    _c("eventos.internos", "Flancos sobre cualquier proposición lógica, incluidas internas, temporizaciones y mezclas, "
+       "también en transiciones fuente y acciones por evento", "provisional",
+       "decisión del responsable, 11-dic-2026, N-43/N-44/N-45", "REQ-EVT-03"),
     _c("eventos.franqueamiento", "Eventos de franqueamiento como disparadores", "no-soportada", "U-03", "REQ-EVT-03"),
     _c("lotes", "Lotes simultáneos y lotes ordenados con igual tiempo", "provisional", "P", "REQ-EVT-02"),
     _c("temporal.delay", "delay(d1,p,d2) ordinario con d1>0", "provisional", "I (U-01)", "REQ-TMP-02"),

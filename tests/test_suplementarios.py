@@ -192,12 +192,11 @@ class Hallazgos(unittest.TestCase):
 
 class BloqueosU(unittest.TestCase):
     def test_SU03_flanco_sobre_variable_interna(self):
-        """REQ-EVT-03: eventos internos estáticamente bloqueados (U-03)."""
+        """REQ-EVT-03: se admiten flancos sobre memorias y mezclas de actividad con entradas."""
         m = M().var("n", "internal").step("A", True).step("B").trans("t", ["A"], ["B"], "rise(n)")
-        self.assertTrue(any(d.question == "U-03" for d in m.validate().diagnostics))
-        # el flanco sobre actividad sola se admite desde el 20-11-2026 (test_flancos_actividad); mezclado con entradas, no
+        self.assertTrue(m.validate().can_simulate)
         m2 = M().var("p").step("A", True).step("B").step("C").trans("t", ["A"], ["B"], "rise(active(C) AND p)")
-        self.assertTrue(any(d.question == "U-03" for d in m2.validate().diagnostics))
+        self.assertTrue(m2.validate().can_simulate)
 
     def test_SU03_accion_por_evento_en_etapa_que_sale(self):
         """REQ-EVT-03, REQ-ACT-02: la acción se ejecuta aunque la etapa salga con ese evento (N-99, 5.2 A)."""
@@ -490,7 +489,8 @@ class ReglasP(unittest.TestCase):
         self.assertFalse([c for c in decl["capabilities"] if c["status"] == "aprobada"])
         self.assertTrue(all(c["status"] in ("provisional", "no-soportada") for c in decl["capabilities"]))
         excluded = {x["capability"] for x in decl["excludedMatters"]}
-        self.assertTrue({"eventos.internos", "eventos.franqueamiento"} <= excluded, "cuestiones aún abiertas")
+        self.assertIn("eventos.franqueamiento", excluded)
+        self.assertNotIn("eventos.internos", excluded)
         self.assertNotIn("temporal.delay-cero", excluded, "decidida por el responsable (P-IMP-28)")
         for cid in ("jerarquia.forzado-momento", "jerarquia.encapsulacion-coincidencia", "jerarquia.macro-inicial",
                     "jerarquia.forzado-tiempo", "jerarquia.forzado-recinto", "jerarquia.forzado-acciones",
@@ -501,7 +501,7 @@ class ReglasP(unittest.TestCase):
         caps = {c["id"]: c for c in decl["capabilities"]}
         decided = {"inicio.inestable": "hoja 08", "acciones.lecturas-contexto": "hoja 08", "eventos.recorrido": "comparador",
                    "permanencia.efectos": "comparador", "temporal.coincidencias": "comparador",
-                   "transiciones.fuente-repeticion": "comparador"}
+                   "transiciones.fuente-repeticion": "comparador", "eventos.internos": "N-43/N-44/N-45"}
         for cid, where in decided.items():  # cerradas por el responsable
             self.assertNotIn(cid, excluded)
             self.assertEqual(caps[cid]["status"], "provisional", "decidida, pero sin contraste normativo (U-01)")

@@ -6,6 +6,7 @@ Lo que fija (I provisional por U-01, nunca «conforme»):
 - Recorrido transitorio dentro de un contexto causal sin avance de τ. Las etapas
   virtuales no producen salidas continuas; sus acciones memorizadas se conservan (REQ-SEM-06).
 - Flancos sobre entradas evaluados entre el estado anterior y el posterior del lote (REQ-EVT-01).
+- Los demás flancos comparan el operando entre evoluciones (N-43, N-44, N-45).
 - delay(d1,p,d2) ordinario, acciones limitadas y salidas continuas por disyunción (REQ-TMP-02, REQ-ACT-01).
 - Presupuesto de evoluciones con D-LIM-EVOL recuperable (REQ-SEM-07).
 
@@ -140,7 +141,6 @@ class _Env:
         self.options = options or normalize_options(None)
         self.before, self.written = before, written
         self._computing: set[str] = set()
-        self.sit: frozenset[str] | None = None  # situación alternativa (flancos sobre actividad)
 
     def var(self, vid: str) -> Value:
         if vid in self.cm.continuous_by_target:  # solo admitido con la lectura 8.2 B o C
@@ -161,21 +161,20 @@ class _Env:
         return self.w.values[vid]
 
     def active(self, sid: str) -> bool:
-        return sid in (self.w.situation if self.sit is None else self.sit)
+        return sid in self.w.situation
 
     def active_partial(self, pid: str) -> bool:
         steps = set(self.cm.partials[pid]["steps"])
-        situation = self.w.situation if self.sit is None else self.sit
         if self.options["8.1"] in ("A", "C"):  # 8.1 A, y en C los hijos admitidos (recinto o expansión) cuentan
             pending = list(self.cm.partials[pid]["children"])
             while pending:
                 child = pending.pop()
                 steps |= self.cm.partials[child]["steps"]
                 pending.extend(self.cm.partials[child]["children"])
-        return bool(steps & situation)
+        return bool(steps & self.w.situation)
 
     def active_macro(self, mid: str) -> bool:
-        return bool(self.cm.hier.macro_steps[mid] & (self.w.situation if self.sit is None else self.sit))  # XM: alguna etapa de la expansión
+        return bool(self.cm.hier.macro_steps[mid] & self.w.situation)
 
     def elapsed(self, sid: str) -> int:
         raise DiagnosticError(blocked(
@@ -334,6 +333,22 @@ def _sync_general_temporals(cm: CompiledModel, w: State, o: dict[str, str],
     return cambio_visible
 
 
+def _edge_value(edge: ex.Node, env: _Env) -> bool:
+    return bool(ex.evaluate(edge.kids[0], env))
+
+
+def _edge_changed(edge: ex.Node, previous: bool, current: bool) -> bool:
+    return previous != current and current == (edge.op == "rise")
+
+
+def _edges_between(edges: list[ex.Node], before: _Env, after: _Env) -> dict[str, bool]:
+    return {n.key: True for n in edges if _edge_changed(n, _edge_value(n, before), _edge_value(n, after))}
+
+
+def _edge_values(edges: list[ex.Node], env: _Env) -> dict[str, bool]:
+    return {n.key: _edge_value(n, env) for n in edges}
+
+
 def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 ) -> Generator[tuple[str, Any], None, Outcome]:
     """Procesa un estímulo hasta su cierre causal. Produce ("propuesta", E), ("aplicada", registro) y
@@ -343,27 +358,23 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
     w.time = stim.time
     records: list[dict[str, Any]] = []
     prior_s = z.situation
-    events: dict[str, bool] = {}
+    input_events: dict[str, bool] = {}
     fire: list[str] = []
     try:
+        edges = cm.evolution_edges
+        previous = _edge_values(edges, _Env(cm, z, None, o)) if edges and stim.kind != "inicio" else None
         # 1. Aplicar el estímulo
         changed: dict[str, Any] = {}
         if stim.kind == "inicio":
             pass  # situación inicial ya fijada; no se inventan flancos de entrada al leer valores iniciales
         elif stim.kind == "lote":
             assert stim.batch is not None
-            before = dict(w.values)
             for vid, val in stim.batch.changes:
                 if w.values[vid] != val:
                     changed[vid] = _fmt(cm, vid, val)
                 w.values[vid] = val
-            for e in cm.exprs.values():
-                for n in e.support.events:
-                    if ex.es_flanco_de_actividad(n):
-                        continue  # se evalúa por evolución (U-03, decisión del 20-11-2026)
-                    b = bool(ex.evaluate(n.kids[0], _InputEnv(cm, before)))
-                    a = bool(ex.evaluate(n.kids[0], _InputEnv(cm, w.values)))
-                    events[n.key] = (not b and a) if n.op == "rise" else (b and not a)
+            if cm.input_edges:
+                input_events = _edges_between(cm.input_edges, _InputEnv(cm, z.values), _InputEnv(cm, w.values))
             for key, spec in sorted(cm.temporals.items()):
                 if spec.base_kind == "inputs":
                     _base_change(w.temporal[key], spec, bool(ex.evaluate(spec.base, _InputEnv(cm, w.values))),
@@ -377,8 +388,8 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                             "batchOrdinal": stim.batch.ordinal if stim.batch else None,
                             "origin": stim.batch.origin if stim.batch else "vencimiento",
                             "inputChanges": changed, "expiring": sorted(stim.expiring),
-                            "events": sorted(k for k, v in events.items() if v)})
-        present = {k for k, v in events.items() if v}
+                            "events": sorted(input_events)})
+        present = input_events.keys()
         written: dict[str, tuple[Value, list[str]]] = {}
         deact_ctx: set[str] = set()
         act_ctx: set[str] = set(prior_s) if stim.kind == "inicio" else set()
@@ -477,8 +488,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                     st.start += shift
                     if st.deadline is not None:
                         st.deadline = st.deadline + shift if st.deadline + shift <= MAX_US else None
-        act_events = [n for e in cm.exprs.values() for n in e.support.events if ex.es_flanco_de_actividad(n)]
-        prev_s = w.situation  # situación de antes de la evolución anterior del recorrido
+        prev_s = prior_s
         k = 0
         inert_fire: list[str] = []
         while True:
@@ -495,18 +505,22 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             if hier.active:  # órdenes cuyo origen está activo al empezar la evolución (arranque, o lectura 7.2 B)
                 hierarchy.register(hier, w.forces, s, cm, w.time, w.frozen, o, hstep)
                 hier_events.extend(hstep.events)
-            if act_events:  # flancos sobre actividad: solo en la evolución siguiente a la que cambió el operando
-                events = {key: v for key, v in events.items() if key in present}
-                if prev_s != s:
-                    benv, aenv = _Env(cm, w, None, o), _Env(cm, w, None, o)
-                    benv.sit = prev_s
-                    for n in act_events:
-                        b, a = bool(ex.evaluate(n.kids[0], benv)), bool(ex.evaluate(n.kids[0], aenv))
-                        events[n.key] = (not b and a) if n.op == "rise" else (b and not a)
+            pulses: dict[str, bool] = {}
+            if edges:
+                # Cada evaluación del operando queda como base de la siguiente evolución.
+                current = _edge_values(edges, _Env(cm, w, None, o))
+                if previous is not None:
+                    pulses = {n.key: True for n in edges if _edge_changed(n, previous[n.key], current[n.key])}
+                previous = current
+            if cm.activity_edges and s != prev_s:
+                # La situación basta para comparar los operandos que dependen solo de actividad.
+                before_env = _Env(cm, replace(w, situation=prev_s), None, o)
+                pulses.update(_edges_between(cm.activity_edges, before_env, _Env(cm, w, None, o)))
             prev_s = s
+            events = input_events | pulses if pulses else input_events
             env = _Env(cm, w, events, o)
             renv = _Env(cm, w, events, o, old, written)
-            renv0 = _Env(cm, w, None, o, old, written)
+            renv0 = _Env(cm, w, pulses, o, old, written)
             fire: list[str] = []
             level_sources: set[str] = set()
             info: dict[str, Any] = {}
@@ -550,13 +564,24 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 raise DiagnosticError(Diagnostic(
                     "D-FORMATO", "La situación inicial no es estable. "
                     f"Se pueden franquear estas transiciones al arrancar: {', '.join(fire)}."))
-            proposals: list[Action] = []
-            if k == 1:
+            event_proposals: list[Action] = []
+            if k == 1 or pulses:
+                action_env = env if k == 1 else _Env(cm, w, pulses, o)
                 for a in cm.event_actions:
-                    if bool(ex.evaluate(cm.exprs[a.trigger_expr].node, env)):
-                        if a.step in prior_s:
-                            proposals.append(a)
-                            done_event_actions.append(a)
+                    trigger = cm.exprs[a.trigger_expr]
+                    if k > 1 and not any(n.key in pulses for n in trigger.support.events):
+                        continue
+                    if ex.evaluate(trigger.node, action_env) and a.step in s:
+                        event_proposals.append(a)
+                if k == 1:
+                    if pulses:
+                        input_env = _Env(cm, w, input_events, o)
+                        done_event_actions = [
+                            a for a in event_proposals if ex.evaluate(cm.exprs[a.trigger_expr].node, input_env)
+                        ]
+                    else:
+                        done_event_actions = event_proposals.copy()
+            proposals = event_proposals.copy()
             if (not fire or fire == inert_fire) and not proposals and not (
                 hier.active and hierarchy.forcing_change(hier, s, w.forces, o)
             ):
@@ -618,17 +643,20 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                     if o["3.2"] == "B":
                         restart.append(sid)
             reentered = activated & deact_ctx
-            for a in list(done_event_actions):  # U-03: acción por evento en etapa que sale con ese evento (5.2)
+            # Los pulsos de una evolución solo se tienen en cuenta para la salida en esa evolución (5.2).
+            event_actions_to_check = done_event_actions + [a for a in event_proposals if a not in done_event_actions]
+            for a in event_actions_to_check:
                 if a.step in deactivated:
                     if o["5.2"] == "detener":
                         raise Blocked(blocked("eventos.recorrido",
                                               "Una acción por evento pertenece a una etapa que se desactiva en ese "
                                               "mismo instante.", a.step))
-                    if o["5.2"] == "B" and k == 1 and a in proposals:
+                    if o["5.2"] == "B" and a in event_proposals:
                         proposals.remove(a)
-                    done_event_actions.remove(a)
+                    if a in done_event_actions:
+                        done_event_actions.remove(a)
             for a in cm.event_actions:  # U-03: acción por evento en etapa que entra con ese evento (5.3)
-                if a.step in activated and any(n.key in present for n in cm.exprs[a.trigger_expr].support.events):
+                if a.step in activated and any(n.key in events for n in cm.exprs[a.trigger_expr].support.events):
                     if o["5.3"] == "detener":
                         raise Blocked(blocked("eventos.recorrido",
                                               "Una acción por evento pertenece a una etapa que se activa durante "
