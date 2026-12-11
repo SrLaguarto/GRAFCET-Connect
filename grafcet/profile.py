@@ -125,8 +125,8 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("temporal.base-compuesta", "Base temporal booleana sin flancos, evaluada al cierre del instante. El retardo "
        "se reinicia si alguna etapa de la base sale y reentra durante el recorrido", "provisional",
        "decisión del responsable, 24-11-2026, P-IMP-176, revisada el 11-dic-2026, N-95", "REQ-TMP-02"),
-    _c("temporal.elapsed", "Duración elapsed(etapa) ejecutable", "no-soportada",
-       "no implementada en esta iteración; el valor con la etapa inactiva ya está decidido: 0 (decisión del responsable, comparador 27-10-2026, 4.5 A)", "REQ-TMP-02"),
+    _c("temporal.elapsed", "Duración elapsed(etapa) ejecutable", "provisional",
+       "decisión del responsable, 11-dic-2026, N-41; valor con la etapa inactiva, comparador 4.5 A", "REQ-TMP-02"),
     _c("acciones.continuas", "Disyunción de contribuciones continuas sobre situación efectiva", "provisional", "I (U-01)", "REQ-ACT-01"),
     _c("acciones.limitadas", "Acción continua limitada [t0, t0+d)", "provisional", "I (U-01)", "REQ-TMP-02"),
     _c("acciones.memorizadas", "Acciones memorizadas al activar, desactivar o por evento", "provisional", "I (U-01)", "REQ-ACT-02"),

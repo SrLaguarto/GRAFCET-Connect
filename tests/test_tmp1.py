@@ -68,7 +68,7 @@ class DuracionesTests(unittest.TestCase):
         comparacion = "elapsed(E1) > 5S"
         significado = parse(comparacion, resolver)
         self.assertEqual(a_nucleo(comparacion), "elapsed(E1) > 5s")
-        self.assertEqual(a_usuario(comparacion), "elapsed(E1) > 5s")
+        self.assertEqual(a_usuario(comparacion), "T1 > 5s")
         self.assertEqual(parse(render(significado, str), resolver), significado)
         self.assertEqual(a_nucleo("1,5S/X1/500MS", ("E1",)), "delay(1.5 s, active(E1), 500 ms)")
         for nombre in ("`5 S`", "`5S/p`", "`delay(5S, p, 0S)`", "2S3", "MSaux"):

@@ -170,8 +170,9 @@ class Motor:
                 der_txt = numero(n.get("v") or "") or "0"
                 return [("txt", "br", "["), ("txt", "ro", f"{izq_txt} {op_v} {der_txt}"), ("txt", "br", "]")]
             val_vis = numero(n.get("v") or "")
+            tipo = self.vars.get(n["n"], ("", ""))[1]
             return [("txt", "br", "["), ("drop", "n", n["n"] or "elegir"), ("drop", "op", op_v),
-                    ("campo", "v", val_vis, "Núm"), ("txt", "br", "]")]
+                    ("campo", "v", val_vis, "Tiempo" if tipo == "duration" else "Núm"), ("txt", "br", "]")]
         if k == "num":
             return [("campo", "v", numero(n["v"]), "0")]
         if k == "vnum":

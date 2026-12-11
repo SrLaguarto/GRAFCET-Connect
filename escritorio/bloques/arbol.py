@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from grafcet.expressions import CMP, FUNCS_EXPR, FUNCS_REF, KEYWORDS
-from grafcet.timeutil import DURATION_UNIT
+from grafcet.timeutil import DURATION_LITERAL, DURATION_UNIT
 
 
 # -- modelo: el árbol de bloques --------------------------------------------------------------------------
@@ -60,12 +60,25 @@ def _es_dentro_de_temp(raiz: dict[str, Any] | None, ruta: tuple[str, ...]) -> bo
     return False
 
 
+TIEMPO_ETAPA = "tiempo_etapa"
+TITULO_TIEMPOS = "Tiempos de etapa"
+
+
+def operando(n: dict[str, Any], nombre: str | None, es_tiempo: bool) -> None:
+    """Conserva una llamada explícita a elapsed cuando el nombre no puede abreviarse."""
+    n["n"] = nombre
+    if es_tiempo and nombre and nombre.startswith("elapsed("):
+        n["explicito"] = True
+    else:
+        n.pop("explicito", None)
+
+
 def _cmp_solo_lectura(n: dict[str, Any]) -> bool:
     """True si una comparación guardada excede `[variable | operador | número]` y se abre en solo lectura."""
     if n.get("izq"):
         return True
     v = (n.get("v") or "").strip()
-    return bool(v) and not bool(re.fullmatch(r"-?\d+(?:[.,]\d+)?", v))
+    return bool(v) and not bool(re.fullmatch(rf"-?\d+(?:[.,]\d+)?|{DURATION_LITERAL}", v))
 
 
 def nuevo(k: str, **campos: Any) -> dict[str, Any]:

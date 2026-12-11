@@ -360,8 +360,7 @@ class PanelAccion(QWidget):
         nl = QVBoxLayout(self.caja_numerica)
         nl.setContentsMargins(0, 0, 0, 0)
         nl.setSpacing(0)
-        self.prog = Programador(lambda: (self._variables(), self.e.fuente_bloques()[1] if self.e is not None else []),
-                                valor=True)
+        self.prog = Programador(self._operandos_valor, valor=True)
         self.prog.lienzo.campos_con_doble_clic = True
         self.prog.cambiado.connect(self._desde_bloques)
         self.prog.al_deshacer = lambda: self.e is not None and self.e.deshacer()
@@ -423,6 +422,12 @@ class PanelAccion(QWidget):
     def _variables(self) -> dict[str, tuple[str, str]]:
         """Las variables del modelo {nombre: (papel, tipo)}."""
         return dict(self.e.fuente_bloques()[0]) if self.e is not None else {}
+
+    def _operandos_valor(self) -> tuple[dict[str, tuple[str, str]], list[str]]:
+        if self.e is None:
+            return {}, []
+        duracion = self._tipo_variable() == "duration"
+        return self.e.fuente_bloques(tiempos=duracion)
 
     def ofrecidas(self) -> list[str]:
         """Las variables que esta acción puede escribir: nunca entradas; una continua, solo booleanas."""

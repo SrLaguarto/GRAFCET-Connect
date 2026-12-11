@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import os
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Iterable
 
 from . import expressions as ex
 from .canonical import digest
@@ -18,7 +18,7 @@ from .diagnostics import Diagnostic, DiagnosticError, has_blocking
 from .ids import label_key, transition_effective_label, valid_id, valid_label
 from . import hierarchy
 from .profile import blocked, normalize_options, unsupported
-from .timeutil import parse_time_field
+from .timeutil import MAX_US, parse_time_field
 from .values import TypeSpec, Value, in_domain, parse_type, parse_value, zero
 
 LIMITS = {"steps": 5000, "transitions": 5000, "actions": 10000, "variables": 10000,
@@ -99,6 +99,9 @@ class Action:
     value: str | None = None
 
 
+ELAPSED_WAKE_PREFIX = "elapsed:"
+
+
 @dataclass(frozen=True)
 class TemporalSpec:
     key: str
@@ -115,6 +118,24 @@ class TemporalSpec:
 def _delay_depth(n: ex.Node) -> int:
     sub = max((_delay_depth(k) for k in n.kids), default=0)
     return (1 + sub) if n.op == "delay" else sub
+
+
+def _elapsed_thresholds(node: ex.Node) -> Iterable[tuple[str, int]]:
+    """Fronteras positivas de una comparación entre T* y una duración literal."""
+    if node.op in ex.CMP_TEXT:
+        left, right = node.kids
+        if left.op == "lit":
+            left, right = right, left
+            op = {"lt": "gt", "le": "ge", "gt": "lt", "ge": "le"}.get(node.op, node.op)
+        else:
+            op = node.op
+        if left.op == "elapsed" and right.op == "lit":
+            if op in ("lt", "ge", "eq", "ne") and 0 < right.value <= MAX_US:
+                yield left.ref, right.value
+            if op in ("le", "gt", "eq", "ne") and 0 <= right.value < MAX_US:
+                yield left.ref, right.value + 1
+    for kid in node.kids:
+        yield from _elapsed_thresholds(kid)
 
 
 @dataclass
@@ -754,6 +775,7 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
 
     # Soportes: eventos, tiempo, lecturas no admitidas (U-03, U-06, H-08, H-09, H-10)
     temporals: dict[str, TemporalSpec] = {}
+    elapsed_steps: set[str] = set()
     input_edges: list[ex.Node] = []
     activity_edges: list[ex.Node] = []
     evolution_edges: list[ex.Node] = []
@@ -769,8 +791,13 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
                 v.add("D-FORMATO", "La fórmula lee una salida controlada por una acción continua. Usa otra variable.",
                       user)
         if sup.elapsed:
-            v.d.append(blocked("temporal.elapsed", "Este ajuste no permite usar directamente el tiempo transcurrido.",
-                               user))
+            v.caps.add("temporal.elapsed")
+            elapsed_steps.update(sup.elapsed)
+            for sid, threshold in _elapsed_thresholds(e.node):
+                key = f"{ELAPSED_WAKE_PREFIX}{sid}:{threshold}"
+                if key not in temporals:
+                    base = ex.Node("active", [], sid, None, key)
+                    temporals[key] = TemporalSpec(key, eid, threshold, 0, base, "active", sid, frozenset({sid}))
         if sup.macros:
             v.caps.add("jerarquia.macroetapas")
         for pid in sup.partials:
@@ -814,7 +841,7 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
                 v.caps.add("temporal.base-compuesta")
                 temporals[tn.key] = TemporalSpec(
                     tn.key, eid, d1.value, d2.value, base, "general", None,
-                    frozenset(bs.steps), _delay_depth(base),
+                    frozenset(bs.steps | bs.elapsed), _delay_depth(base),
                 )
 
     # Jerarquía: estructura, propiedad única, ciclos, coherencia inicial (REQ-MOD-07, REQ-JER-03)
@@ -888,6 +915,8 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
                                                   for pid, st in partial_steps.items()},
                                   macros, expansions, enclosures, forces, {sid: s["kind"] for sid, s in raw_steps.items()})
         cm.hier.exits = {tid: [cm.hier.macros[mid] for mid in mids] for tid, mids in macro_exits.items()}
+    for sid in elapsed_steps:
+        cm.step_dependents.setdefault(sid, set()).add("condición temporal de duración de etapa")
     for ts in temporals.values():
         if ts.base_kind == "active":
             cm.step_dependents.setdefault(ts.base_step, set()).add(f"condición temporal {ts.key}")

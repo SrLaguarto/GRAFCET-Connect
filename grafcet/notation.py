@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 from typing import Iterable, Callable
 
+from .expressions import _name
 from .timeutil import DURATION_LITERAL, DURATION_UNIT
 
 _NOMBRE = r"[^\W\d]\w*(?:\.\w+)?"
@@ -193,14 +194,25 @@ def x_etapa(etiqueta: str) -> str:
     return a_usuario(f"active({etiqueta})" if re.fullmatch(_NOMBRE, etiqueta) else f"active(`{etiqueta}`)")
 
 
+_PREFIJOS_ETAPA = {"X": "active", "T": "elapsed"}
+_REFERENCIA_ETAPA = re.compile(
+    r"`[^`]*`|\b(?:active|elapsed|activePartial|activeMacro)\((?:`[^`]*`|[^()]+)\)"
+    r"|(?<![\w.])([XT])(\w+)(?![\w.(])"
+)
+
+
+def t_etapa(etiqueta: str, a_nucleo_visible: Callable[[str], str] | None = None) -> str:
+    """Escritura de la duración: T seguido de la etiqueta, o la llamada explícita si hay conflicto."""
+    return a_usuario(f"elapsed({_name(etiqueta)})", a_nucleo_visible)
+
+
 def etapas_ambiguas(texto: str, etapas: Iterable[str] = (), variables: Iterable[str] = ()) -> list[str]:
-    """Los `X…` del texto que podrían ser dos etapas: existen a la vez «E1» y «1» (y ninguna variable X1). `a_nucleo`
-    resuelve esos casos a «E1»; la otra etapa se escribe `active(`1`)`."""
+    """Referencias X… y T… para las que existen las etapas E… y …, con prioridad para E…."""
     etapas, variables, out = set(etapas), set(variables), []
-    for mo in re.finditer(r"(?<![\w.])X(\w+)(?![\w(])", texto):
-        n = mo.group(1)
-        if mo.group(0) not in variables and f"E{n}" in etapas and n in etapas and mo.group(0) not in out:
-            out.append(mo.group(0))
+    for mo in _REFERENCIA_ETAPA.finditer(texto):
+        n = mo[2]
+        if n and mo[0] not in variables and f"E{n}" in etapas and n in etapas and mo[0] not in out:
+            out.append(mo[0])
     return out
 
 
@@ -208,8 +220,9 @@ def a_nucleo(texto: str, etapas: Iterable[str] = (), variables: Iterable[str] = 
     """De la notación del usuario a la del analizador: `↑a` → `rise(a)`, `↓(a AND b)` → `fall(a AND b)`, `X1` →
     `active(E1)` si existe una etapa E1 (o 1) y ninguna variable llamada X1. Con `booleana` (receptividades,
     condiciones y eventos) un `1` o un `0` que es un operando completo pasa a `true` o `false`; un valor numérico
-    (`n := 1`) se traduce con `booleana=False`."""
-    etapas, variables = set(etapas), set(variables)
+    (`n := 1`) se traduce con `booleana=False`. `T…` sigue las mismas prioridades y se traduce a `elapsed(…)`."""
+    etapas = etapas if isinstance(etapas, (set, frozenset)) else set(etapas)
+    variables = variables if isinstance(variables, (set, frozenset)) else set(variables)
     t = normalizar_espacios(texto)
     # Retardos como en la norma: 3s/X1, X1/2s, 3s/NOT marcha/2s  ->  delay(3 s, X1, 0 s)...
     t = _sustituir(t, _retardo_1)
@@ -226,26 +239,40 @@ def a_nucleo(texto: str, etapas: Iterable[str] = (), variables: Iterable[str] = 
         else:
             break
 
-    def x(mo: re.Match[str]) -> str:
-        n = mo.group(1)
-        if mo.group(0) in variables:
-            return mo.group(0)
+    def etapa(mo: re.Match[str]) -> str:
+        prefijo, n = mo.groups()
+        if not prefijo or mo[0] in variables:
+            return mo[0]
         for etiqueta in (f"E{n}", n):
-            if etiqueta in etapas:  # una etiqueta que empieza por cifra («1») va entre comillas invertidas
-                return f"active({etiqueta})" if re.fullmatch(_NOMBRE, etiqueta) else f"active(`{etiqueta}`)"
-        return mo.group(0)
-    return normalizar_espacios(re.sub(r"(?<![\w.])X(\w+)(?![\w(])", x, t))
+            if etiqueta in etapas:
+                return f"{_PREFIJOS_ETAPA[prefijo]}({_name(etiqueta)})"
+        return mo[0]
+
+    return normalizar_espacios(_REFERENCIA_ETAPA.sub(etapa, t))
 
 
 def a_usuario(texto: str, a_nucleo_visible: Callable[[str], str] | None = None) -> str:
-    """Traduce la fórmula al usuario. Conserva active(…) si X… se leería como otra etapa."""
+    """Traduce la fórmula al usuario y conserva la llamada explícita cuando hace falta."""
     def actividad(match: re.Match[str]) -> str:
-        corto = "X" + (match.group(1) or match.group(2))
-        if a_nucleo_visible is not None and (leido := a_nucleo_visible(corto)) != match.group(0) and leido != corto:
-            return match.group(0)
+        corto = "X" + (match[1] or match[2])
+        if a_nucleo_visible is not None and (leido := a_nucleo_visible(corto)) not in (match[0], corto):
+            return match[0]
+        return corto
+
+    def duracion(match: re.Match[str]) -> str:
+        if match[1] is None:
+            return match[0]  # texto entre comillas invertidas
+        etiqueta = match[1].strip("`")
+        if not re.fullmatch(r"\w+", etiqueta):
+            return match[0]
+        numero = re.fullmatch(r"E(\d+)", etiqueta)
+        corto = "T" + (numero[1] if numero else etiqueta)
+        if a_nucleo_visible is not None and a_nucleo_visible(corto) != match[0]:
+            return match[0]
         return corto
 
     t = re.sub(r"\bactive\((?:E(\d+)|`(\d+)`)\)", actividad, texto)
+    t = re.sub(r"`[^`]*`|\belapsed\((`[^`]*`|[^()]+)\)", duracion, t)
     previo = None
     while previo != t:  # las funciones más internas primero
         previo = t

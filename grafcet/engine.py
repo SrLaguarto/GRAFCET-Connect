@@ -177,8 +177,11 @@ class _Env:
         return bool(self.cm.hier.macro_steps[mid] & self.w.situation)
 
     def elapsed(self, sid: str) -> int:
-        raise DiagnosticError(blocked(
-            "temporal.elapsed", "Este ajuste no permite usar directamente el tiempo transcurrido."))
+        start = self.w.since.get(sid)
+        if start is None:
+            return 0
+        now = self.w.frozen.get(self.cm.steps[sid].partial, self.w.time)
+        return max(0, now - start)
 
     def event(self, key: str) -> bool:
         return self.events.get(key, False)

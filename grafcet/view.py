@@ -26,7 +26,8 @@ from .editor import _coord, new_presentation
 from .engine import Session, _Env
 from . import expressions as ex
 from .ids import INTERNAL_ID_RE, label_key, transition_effective_label
-from .model import esta_sellado, validate_model
+from .model import ELAPSED_WAKE_PREFIX, esta_sellado, validate_model
+from .notation import t_etapa
 from .timeutil import format_duration
 from .values import format_value, parse_value
 
@@ -175,6 +176,8 @@ def _norm(m: dict[str, Any], top: bool, names: dict[str, str],
             out = [_seg(lit["value"].replace(".", ","))]
     elif op == "ref":
         out = [_seg(names.get(m["reference"], m["reference"]))]
+    elif op == "elapsed":
+        out = [_seg(t_etapa(names.get(m["reference"], m["reference"])))]
     elif op in ("active", "activePartial", "activeMacro"):
         nombre = names.get(m["reference"], m["reference"])
         num = re.fullmatch(r"E(\d+)", nombre) if op == "active" else None
@@ -783,7 +786,8 @@ class Vista:
             "variableReadouts": {k: ("1" if v else "0") if isinstance(v, bool) else str(v).replace(".", ",")
                                  for k, v in obs["values"].items()},
             "temporal": self._ocurrencias({k: self._temporizador(k, v, obs["timeUs"])
-                                           for k, v in obs["temporal"].items()}),
+                                           for k, v in obs["temporal"].items()
+                                           if not k.startswith(ELAPSED_WAKE_PREFIX)}),
             "lastCleared": ultima_evolucion["cleared"] if ultima_evolucion and closed == "estable" else [],  # un contexto fallido no franquea
             "trace": [x for x in (describe(r, self.texts, self.names) for r in s.trace.records[-60:]) if x],
             "nextEvent": self._next(), "nextEventUs": self._next_us(),

@@ -7,8 +7,9 @@ from typing import Any, Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import QLabel
 
-from .arbol import PAPEL, nuevo, obtener, var
+from .arbol import PAPEL, TIEMPO_ETAPA, TITULO_TIEMPOS, nuevo, obtener, operando, var
 from .dibujo import GAP, _Caja
 from .superficie import _Superficie
 
@@ -27,6 +28,11 @@ class PaletaBloques(_Superficie):
         self.columna = columna
         self.una_fila = False
         self._filtro_texto = ""
+        self._inicio_tiempos: int | None = None
+        self.titulo_tiempos = QLabel(TITULO_TIEMPOS, self) if valor else None
+        if self.titulo_tiempos is not None:
+            self.titulo_tiempos.setStyleSheet("font-size: 11px; font-weight: bold; color: #536579;")
+            self.titulo_tiempos.hide()
         self.setMouseTracking(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.cargar(self.clave)
@@ -56,6 +62,16 @@ class PaletaBloques(_Superficie):
         margen = 6.0
         x, y, lh, out = margen, margen, 0.0, []
         for i, n in enumerate(self._raices):
+            if i == self._inicio_tiempos and self.titulo_tiempos is not None:
+                if self.columna:
+                    x, y, lh = margen, y + lh + (4 if i else 0), 0.0
+                titulo = self.titulo_tiempos
+                titulo.move(int(x), int(y))
+                if self.columna:
+                    y += titulo.height() + 2
+                else:
+                    x += titulo.width() + GAP
+                    lh = max(lh, titulo.height())
             w_caja = (ancho - 2 * margen) if self.columna else min(self.motor.natural(n, (i,)), ancho - 2 * margen)
             c = self.motor.caja(n, (i,), w_caja)
             if x > margen and (self.columna or (not self.una_fila and x + c.w > ancho - margen)):
@@ -75,11 +91,9 @@ class PaletaBloques(_Superficie):
         self.clave = clave
         self.motor.reiniciar()
         v, etapas = self.motor.vars, list(dict.fromkeys(self.motor.etapas))
+        self._inicio_tiempos = None
         if clave == "vnum":
-            numericas = sorted((nom for nom, (_, t) in v.items() if t != "bool"), key=self._orden)
-            if self._filtro_texto:
-                numericas = [nom for nom in numericas if self._filtro_texto in nom.casefold()]
-            nodos = [nuevo("vnum", n=nom) for nom in numericas] or ([nuevo("vnum", n=None)] if not self._filtro_texto else [])
+            nodos = self._operandos_valor(v)
         elif clave in PAPEL:
             validas = sorted((nom for nom, (r, t) in v.items() if r == PAPEL[clave] and t == "bool"), key=self._orden)
             nodos = [var(nom, PAPEL[clave]) for nom in validas] or [var(None, PAPEL[clave])]
@@ -87,7 +101,28 @@ class PaletaBloques(_Superficie):
             por_numero = lambda x: (0, int(x[1:]), "") if re.fullmatch(r"X\d+", x) else (1, 0, x.lower())  # noqa: E731
             nodos = [nuevo("etapa", n=x) for x in sorted(etapas, key=por_numero)] or [nuevo("etapa", n=None)]
         self._raices = nodos
+        if self.titulo_tiempos is not None:
+            self.titulo_tiempos.adjustSize()
+            self.titulo_tiempos.setVisible(self._inicio_tiempos is not None)
         self.invalidar()
+
+    def _operandos_valor(self, variables: dict[str, tuple[str, str]]) -> list[dict[str, Any]]:
+        nombres = sorted(
+            (n for n, (_, tipo) in variables.items() if tipo != "bool" and self._filtro_texto in n.casefold()),
+            key=self._orden,
+        )
+        normales = [n for n in nombres if variables[n][0] != TIEMPO_ETAPA]
+        tiempos = [n for n in nombres if variables[n][0] == TIEMPO_ETAPA]
+        if tiempos:
+            self._inicio_tiempos = len(normales)
+        if not nombres:
+            return [nuevo("vnum", n=None)] if not self._filtro_texto else []
+        nodos = [nuevo("vnum", n=n) for n in normales]
+        for nombre in tiempos:
+            nodo = nuevo("vnum")
+            operando(nodo, nombre, True)
+            nodos.append(nodo)
+        return nodos
 
     def _pulsado_bloque(self, ruta: tuple) -> None:
         i, r = self._partir(ruta)

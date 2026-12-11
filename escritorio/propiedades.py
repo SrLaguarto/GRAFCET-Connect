@@ -633,7 +633,7 @@ class PanelPropiedades(QWidget):
         lay.addWidget(self.l_bloques)
         self.fila_cabecera.addStretch(1)
         self.prog = Programador(
-            lambda: self.e.fuente_bloques() if self.e is not None else ({}, []),
+            lambda: self.e.fuente_bloques(tiempos=True) if self.e is not None else ({}, []),
             compacto=True,
             etapa_defecto=self._etapa_anterior_transicion,
         )

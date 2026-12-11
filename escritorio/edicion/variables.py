@@ -5,10 +5,11 @@ from collections import Counter
 import re
 from typing import Any
 from grafcet.diagnostics import Diagnostic, DiagnosticError
-from grafcet.notation import x_etapa
+from grafcet.notation import a_nucleo, t_etapa, x_etapa
 from grafcet.ids import MAX_LABEL, label_key, valid_label
 from grafcet.timeutil import DURATION_UNIT
 from .constantes import RESERVADAS
+from ..bloques.arbol import TIEMPO_ETAPA
 
 
 class _Variables:
@@ -123,7 +124,17 @@ class _Variables:
     def quitar_variable(self, vid: str) -> str | None:
         return self._atomico("eliminar variable", lambda: self.ed.delete_variable(vid))
 
-    def fuente_bloques(self) -> tuple[dict[str, tuple[str, str]], list[str]]:
-        """Lo que ofrece el programador por bloques: variables {nombre: (papel, tipo)} y etapas en notación X."""
+    def fuente_bloques(self, tiempos: bool = False) -> tuple[dict[str, tuple[str, str]], list[str]]:
+        """Operandos del programador por bloques y etapas en notación X."""
         m = self.ed.model
-        return ({v["name"]: (v["role"], v["type"]["kind"]) for v in m["variables"]}, [x_etapa(s["label"]) for s in m["steps"]])
+        variables = {v["name"]: (v["role"], v["type"]["kind"]) for v in m["variables"]}
+        etiquetas = [s["label"] for s in m["steps"]]
+        if tiempos:
+            nombres, declaradas = set(etiquetas), set(variables)
+
+            def leer(texto: str) -> str:
+                return a_nucleo(texto, nombres, declaradas)
+
+            for etiqueta in etiquetas:
+                variables.setdefault(t_etapa(etiqueta, leer), (TIEMPO_ETAPA, "duration"))
+        return variables, [x_etapa(etiqueta) for etiqueta in etiquetas]

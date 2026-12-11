@@ -6,10 +6,11 @@ from collections import Counter
 from typing import Any
 
 from grafcet.expressions import CMP, ParseError, _Parser, parse, render
-from grafcet.notation import a_nucleo, a_usuario, normalizar_espacios, x_etapa
+from grafcet.notation import a_nucleo, a_usuario, normalizar_espacios, t_etapa, x_etapa
 
 from .arbol import (
     HUECO,
+    TIEMPO_ETAPA,
     _DURACION,
     _LETRAS,
     _RESERVADAS,
@@ -17,6 +18,7 @@ from .arbol import (
     _TOP_PREC,
     hijos,
     nuevo,
+    operando,
     var,
 )
 
@@ -100,7 +102,7 @@ def _crudo_de(m: dict[str, Any]) -> str:
     """El significado como texto del usuario; las duraciones (que `render` da en µs) como las escribe quien dibuja."""
     t = re.sub(r"`[^`]*`|(?<![\w.])(\d+) us\b", lambda mo: mo.group(0) if mo.group(1) is None
                else _dur_usuario(int(mo.group(1))), _render_grupos(m))
-    return a_usuario(t).replace(HUECO, "?")
+    return a_usuario(t, lambda operando: operando).replace(HUECO, "?")
 
 
 def _duracion(m: dict[str, Any]) -> str | None:
@@ -110,6 +112,19 @@ def _duracion(m: dict[str, Any]) -> str | None:
         return None
     us = int(lit["value"])
     return "" if us == 0 else _dur_usuario(us)
+
+
+def _operando_valor(m: dict[str, Any], variables: dict[str, tuple[str, str]]) -> str | None:
+    if m["operator"] == "ref":
+        return m["reference"]
+    if m["operator"] == "elapsed":
+        explicito = render(m, str)
+        if variables.get(explicito) == (TIEMPO_ETAPA, "duration"):
+            return explicito
+        corto = t_etapa(m["reference"])
+        if variables.get(corto) == (TIEMPO_ETAPA, "duration"):
+            return corto
+    return None
 
 
 def etapa_visible(n: str | None) -> str | None:
@@ -162,13 +177,20 @@ def _desde_significado(m: dict[str, Any], variables: dict[str, tuple[str, str]],
     if op in CMP.values():
         izq, der = m["operands"]
         op_txt = {v: k for k, v in CMP.items()}[op]
-        val_der = ("true" if der["literal"]["value"] else "false") if der["operator"] == "lit" \
-            and der["literal"]["type"] == "bool" else _crudo_de(der)
-        nombre = izq["reference"] if izq["operator"] == "ref" else None
+        if der["operator"] == "lit" and der["literal"]["type"] == "bool":
+            val_der = "true" if der["literal"]["value"] else "false"
+        elif der["operator"] == "elapsed":
+            val_der = _operando_valor(der, variables) or render(der, str)
+        else:
+            val_der = _crudo_de(der)
+        nombre = _operando_valor(izq, variables)
         if nombre == HUECO or (nombre in variables and variables[nombre][1] != "bool"):
-            return nuevo("cmp", n=None if nombre == HUECO else nombre, op=op_txt, v=val_der)
-        if izq["operator"] in ("add", "sub", "mul", "div", "neg", "grupo"):
-            return nuevo("cmp", n=None, izq=_crudo_de(izq), op=op_txt, v=val_der)
+            nodo = nuevo("cmp", op=op_txt, v=val_der)
+            operando(nodo, None if nombre == HUECO else nombre, izq["operator"] == "elapsed")
+            return nodo
+        if izq["operator"] in ("add", "sub", "mul", "div", "neg", "grupo", "elapsed"):
+            lado_izq = render(izq, str) if izq["operator"] == "elapsed" else _crudo_de(izq)
+            return nuevo("cmp", n=None, izq=lado_izq, op=op_txt, v=val_der)
     return texto()
 
 
@@ -199,11 +221,15 @@ def _desde_valor(m: dict[str, Any], variables: dict[str, tuple[str, str]], etapa
         return nuevo("num", v=_crudo_de(m)) if m["literal"]["type"] != "bool" else texto()
     if op == "neg" and m["operands"][0]["operator"] == "lit" and m["operands"][0]["literal"]["type"] != "bool":
         return nuevo("num", v="-" + _crudo_de(m["operands"][0]))
-    if op == "ref":
-        nombre = m["reference"]
+    if op in ("ref", "elapsed"):
+        nombre = _operando_valor(m, variables)
         if nombre == HUECO:
             return None
-        return nuevo("vnum", n=nombre) if nombre in variables and variables[nombre][1] != "bool" else texto()
+        if nombre in variables and variables[nombre][1] != "bool":
+            nodo = nuevo("vnum")
+            operando(nodo, nombre, op == "elapsed")
+            return nodo
+        return nuevo("texto", s=render(m, str)) if op == "elapsed" else texto()
     if op == "grupo":
         return nuevo("par", a=_desde_valor(m["operands"][0], variables, etapas))
     if op in _ARIT_OP:
@@ -276,6 +302,13 @@ def _t(n: dict[str, Any] | None, req: int = 0) -> str:
     return f"({s})" if _prec(n) < req else s
 
 
+def _texto_operando(n: dict[str, Any]) -> str:
+    nombre = n.get("n")
+    if not nombre:
+        return "?"
+    return nombre if n.get("explicito") else _citar(nombre)
+
+
 def _crudo(n: dict[str, Any] | None) -> str:
     if n is None:
         return "?"
@@ -306,13 +339,13 @@ def _crudo(n: dict[str, Any] | None) -> str:
             base = f"({_t(a)})"
         return "/".join(([n["t1"]] if n["t1"] else []) + [base] + ([n["t2"]] if n["t2"] else []))
     if k == "cmp":
-        lado_izq = n.get("izq") or (_citar(n["n"]) if n.get("n") else "?")
+        lado_izq = n.get("izq") or _texto_operando(n)
         val_der = (n.get("v") or "").strip() or "?"
         return f"{lado_izq} {n['op']} {val_der}"
     if k == "num":
         return n["v"].strip() or "0"
     if k == "vnum":
-        return _citar(n["n"]) if n["n"] else "?"
+        return _texto_operando(n)
     if k == "par":  # el bloque «( )»: siempre se escribe con sus paréntesis
         return f"({_t(n['a'])})"
     if k == "ar":  # izquierda a su precedencia; derecha a una más (a - (b - c) lleva paréntesis)

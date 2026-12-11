@@ -10,11 +10,14 @@ from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, QRect, QRectF, QS
 from PySide6.QtGui import QColor, QCursor, QDrag, QPainter, QPen
 from PySide6.QtWidgets import QLineEdit, QMenu, QSizePolicy, QToolTip, QWidget
 
+from grafcet.diagnostics import DiagnosticError
+from grafcet.timeutil import DURATION_LITERAL, parse_duration
+
 from .. import estilo
 from ..arrastre_popup import ejecutar_arrastre
 from ..ayudas_emergentes import mostrar_ayuda
 from ..textos import numero
-from .arbol import OPERADORES_CMP, OP_VISIBLE, _cmp_solo_lectura, obtener
+from .arbol import OPERADORES_CMP, OP_VISIBLE, TIEMPO_ETAPA, TITULO_TIEMPOS, _cmp_solo_lectura, obtener, operando
 from .arrastre import MIME, _ARRASTRE
 from .dibujo import MARGEN, Motor, _Caja, ficha_cadena
 from .formulas import etapa_visible, normalizar_duracion
@@ -132,7 +135,9 @@ class _Superficie(QWidget):
         if clave == "op":
             return [(OP_VISIBLE[o], o) for o in OPERADORES_CMP]
         if k in ("cmp", "vnum"):
-            return [(nom, nom) for nom, (_, t) in v.items() if t != "bool"]
+            normales = [(nom, nom) for nom, (papel, tipo) in v.items() if tipo != "bool" and papel != TIEMPO_ETAPA]
+            tiempos = [(nom, nom) for nom, (papel, _) in v.items() if papel == TIEMPO_ETAPA]
+            return normales + tiempos
         papel = (v[n["n"]][0] if n["n"] in v else None) or n.get("papel")
         return [(nom, nom) for nom, (r, t) in v.items() if r == papel and t == "bool"]
 
@@ -143,7 +148,14 @@ class _Superficie(QWidget):
         n = obtener(nueva, r)
         if n is not None and n["k"] == "cmp" and _cmp_solo_lectura(n):
             return
-        n[clave] = valor
+        if n["k"] == "cmp" and clave == "n":
+            papel, tipo = self.motor.vars.get(valor, ("", ""))
+            literal_de_duracion = re.fullmatch(DURATION_LITERAL, (n["v"] or "").replace(",", ".")) is not None
+            if n["v"] and (tipo == "duration") != literal_de_duracion:
+                n["v"] = ""
+            operando(n, valor, papel == TIEMPO_ETAPA)
+        else:
+            n[clave] = valor
         if n["k"] == "var" and valor in self.motor.vars:
             n["papel"] = self.motor.vars[valor][0]
         self._fijar(i, nueva)
@@ -178,7 +190,13 @@ class _Superficie(QWidget):
                 self.motor.reiniciar()
                 tipo_var = self.motor.vars.get(n.get("n") or "", ("", ""))[1]
                 canon = t.replace(",", ".")
-                if tipo_var == "int":
+                if tipo_var == "duration":
+                    try:
+                        parse_duration(canon)
+                    except DiagnosticError:
+                        self.avisa.emit("Escribe una duración, por ejemplo 3s o 500ms.")
+                        return False
+                elif tipo_var == "int":
                     if not re.fullmatch(r"-?\d+", canon):
                         self.avisa.emit("Valor no válido: la variable es entera, escribe un número entero.")
                         return False
@@ -343,7 +361,11 @@ class _Superficie(QWidget):
             f"QMenu::separator {{ height: 1px; background: #e2e8f0; margin: 4px 6px; }}"
         )
         ops = self.opciones_desplegable(n, clave)
+        grupo_tiempos = False
         for texto, valor in ops:
+            if clave == "n" and self.motor.vars.get(valor, ("", ""))[0] == TIEMPO_ETAPA and not grupo_tiempos:
+                menu.addSection(TITULO_TIEMPOS)
+                grupo_tiempos = True
             menu.addAction(texto, lambda v=valor: self.elegir(ruta, clave, v))
         if not ops:
             menu.addAction("(no hay ninguna: créala en el panel Variables)").setEnabled(False)
