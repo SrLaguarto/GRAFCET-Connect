@@ -284,6 +284,9 @@ class Modos:
         if e is None or self.modo != "editar":
             return
         diags = e.diagnosticos()
+        if self.panel_es is not None:
+            from ..mensajes import avisos_conexion_directa
+            diags = [*diags, *avisos_conexion_directa(self.panel_es.config, e.ed.model)]
         self._marcas_diagnostico = e.marcados_de(diags) if self.a_ver_errores.isChecked() else set()
         self.diagrama.mostrar(
             e.M,

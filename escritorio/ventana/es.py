@@ -64,6 +64,8 @@ class ConexionES:
                     self.edicion.ed.dirty=True;self._titulo_ventana()
             except (OSError, ValueError) as exc:
                 self.panel_es.estado.setText(f"No se pudo guardar el mapa: {exc}")
+        if self.modo == "editar" and self.edicion is not None and not self.refrescando:
+            self.refrescar_edicion()
 
     def _cargar_config_modbus(self, doc: dict[str, Any] | None = None) -> None:
         self.panel_es.directa.establecer_edicion(

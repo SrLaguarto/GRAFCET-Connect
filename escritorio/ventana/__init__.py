@@ -185,6 +185,7 @@ class Ventana(Menus, Archivos, Simulacion, ConexionES, Modos, VistaVentana, Arch
         self._es_pendiente = False  # E/S y Propiedades aún llevan la escala de antes (se ponen al mostrarlos)
         self._entradas_nc = {}
         self._portapapeles = None
+        self.panel_es: Any = None
         self._menus()
         self._interfaz()
         self.diagrama.menu_portapapeles = self._menu_portapapeles

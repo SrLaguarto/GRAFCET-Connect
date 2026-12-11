@@ -145,6 +145,9 @@ class LecturasDirectas:
                     if vid in origen:
                         destino[vid] = origen[vid]
 
+    def tiene_lecturas_iniciales(self):
+        return all(u.variable in self._ultimas for u in self.entradas)
+
     def procesar_entradas(self, muestra):
         visibles, valores, invalidas, avisos = {}, {}, [], {}
         self.entradas[:] = [u for u in self.entradas if not u.motivo]

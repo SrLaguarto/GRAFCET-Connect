@@ -409,28 +409,30 @@ class Simulacion:
             return
         self._iniciar_reloj()
         self.refrescar()
+        self._avisar_play_directa()
 
     def _sin_estado(self) -> None:
         """Pausa = todo a 0 hasta un nuevo Play: el GRAFCET no tiene ninguna etapa activa ni temporizador en curso, y las
         tablas de estado no enseñan lo de la sesión anterior. La sesión que había se sustituye por otra sin iniciar (estado
         «preparada» del motor: ni situación ni valores); Play siempre crea una nueva desde la situación inicial. No se
         toca el motor: solo se deja de apuntar a la sesión en marcha."""
-        s = self.v.s if self.v else None
-        if s is not None:
-            self.v.s = Session(s.cm, s.scenario, s.ctl.budget, options=s.options)
-            self.v.start_diags = []
+        with self.candado:
+            s = self.v.s if self.v else None
+            if s is not None:
+                self.v.s = Session(s.cm, s.scenario, s.ctl.budget, options=s.options)
+                self.v.start_diags = []
 
     def _preparar_sesion(self) -> bool:
-        """Compila lo que se edita y deja en self.v una sesión nueva, estable y en la situación inicial (Play siempre
-        arranca de cero, y Reiniciar en Play también). Con Modbus vivo la vincula al TCP existente, sin reconectar: no se
-        escribe nada hasta leer las entradas de la planta, aplicarlas a la sesión nueva y calcular (leer, aplicar, calcular,
-        escribir). Si no puede, avisa y devuelve False sin tocar la conexión."""
+        """Compila una sesión nueva. Con planta conectada, el ciclo de E/S la inicia al recibir las entradas."""
         if self.edicion is None:
             self._establecer_edicion(self._edicion_desde_fuente() if self.v else Edicion.nuevo())
         if self._variables_sin_nombre():
             return False
         e = self.edicion
         diags = e.diagnosticos()
+        if self.panel_es is not None:
+            from ..mensajes import avisos_conexion_directa
+            diags = [*diags, *avisos_conexion_directa(self.panel_es.config, e.ed.model)]
         if any(d["blocks"] for d in diags):
             self._armar_avisos(True)  # Play fallido: el aviso aparece desplegado con la lista
             self._no_simulable()
@@ -440,35 +442,61 @@ class Simulacion:
         ayuda = self._ayuda if self._ayuda and not e.ed.undo_stack else "Simulación del grafcet."
         nueva = Vista(e.ed.model["id"], e.titulo, ayuda, lambda: (copy.deepcopy(e.ed.model), e.layout()), self.options,
                       presentation=e.ed.presentation)
-        if nueva.s is None:  # compila con las lecturas por defecto, pero no con el perfil efectivo
+        with self.candado:
+            conectado = self.modbus.activo
+            if conectado:
+                # Vista.s arranca al leerse. Se publica la sesión preparada para que la inicie el ciclo con la planta.
+                nueva.s = nueva._s
+            sesion = nueva.s
+            if sesion is not None:
+                proteger(sesion, SESION, self.candado, "Session")
+        if sesion is None:  # compila con las lecturas por defecto, pero no con el perfil efectivo
             lineas = [f"• {e.sust(d.message)}" for d in nueva.compile_diags]  # (el texto del núcleo, con nombres y sin ID)
             avisar(self, "El GRAFCET no compila", "El GRAFCET no compila con las lecturas de interpretación activas, no se puede "
                    "simular todavía:\n\n" + "\n".join(lineas[:8]) + ("\n…" if len(lineas) > 8 else ""))
             return False
-        proteger(nueva.s, SESION, self.candado, "Session")  # con GRAFCONNECT_COMPROBAR_HILOS=1: el motor solo lo toca quien tiene el candado
-        if not self.modbus.activo:
-            contactos={vid:True for (proyecto,vid),nc in self._entradas_nc.items() if proyecto==self._proyecto and nc and vid in nueva.s.cm.variables}
-            if contactos:nueva.act("fijar",{"cambios":contactos})
-        if nueva.s.status != "pausada-estable":
-            self._avisar_motor(nueva, al_arrancar=True)
-            return False
-        if self.modbus.activo:
-            try:
-                config = self.panel_es.obtener()
-                config.validar(e.ed.model)  # lo editado puede haber dejado el mapa sin variable o de otro tipo
-                with self.candado:
-                    self.modbus.vincular(nueva.s, config, e.ed.model)
-            except ERRORES as exc:
-                texto = f"No se puede ejecutar con la conexión y las asignaciones actuales: {exc}. Revisa la asignación; la conexión se conserva."
-                self.modbus.mensaje = texto
-                self.panel_es.mostrar_estado(self.modbus.estado, texto)
-                avisar(self, TITULO, texto)
+        if conectado:
+            if not self._vincular_sesion(sesion, e.ed.model):
+                return False
+        else:
+            with self.candado:
+                contactos = {vid: True for (proyecto, vid), nc in self._entradas_nc.items()
+                             if proyecto == self._proyecto and nc and vid in sesion.cm.variables}
+                if contactos:
+                    nueva.act("fijar", {"cambios": contactos})
+                estable = sesion.status == "pausada-estable"
+            if not estable:
+                self._avisar_motor(nueva, al_arrancar=True)
                 return False
         self.v = nueva
         self.fuente = {"tipo": "editor"}
         self._avisos_ejecucion = []
         self._entradas()
         return True
+
+    def _vincular_sesion(self, sesion: Session, documento: dict) -> bool:
+        try:
+            config = self.panel_es.obtener()
+            with self.candado:
+                self.modbus.vincular(sesion, config, documento)
+        except ERRORES as exc:
+            texto = (f"No se puede ejecutar con la conexión y las asignaciones actuales: {exc}. "
+                     "Revisa la asignación; la conexión se conserva.")
+            with self.candado:
+                self.modbus.mensaje = texto
+                estado = self.modbus.estado
+            self.panel_es.mostrar_estado(estado, texto)
+            avisar(self, TITULO, texto)
+            return False
+        return True
+
+    def _avisar_play_directa(self) -> None:
+        if self.panel_es is None or self.edicion is None:
+            return
+        from ..mensajes import avisos_conexion_directa
+        avisos = avisos_conexion_directa(self.panel_es.config, self.edicion.ed.model)
+        if avisos:
+            self.statusBar().showMessage(avisos[0]["message"], 8000)
 
     def _detallar(self, texto: str) -> None:
         """La línea de detalle de la barra de estado: el nombre entero de lo que tiene el foco o está elegido (vacía, se esconde)."""
@@ -821,6 +849,7 @@ class Simulacion:
                 self.refrescar()  # las tablas dejan de enseñar la sesión anterior y las entradas se deshabilitan
             if on:
                 self.refrescar()
+                self._avisar_play_directa()
             with self.candado:
                 if self.modbus.activo:
                     self.modbus.solicitar_ejecucion(on)
@@ -864,7 +893,7 @@ class Simulacion:
         Pausa/edición y se cuenta por qué. Devuelve si ha parado."""
         with self.candado:  # (E7: con el candado el motor no está a medio ciclo: su estado es el de después de aplicar la muestra, no «ejecutando»)
             s = self.v.s if self.v else None
-            if s is None or s.status == "pausada-estable":
+            if s is None or s.status in ("preparada", "pausada-estable"):
                 return False
         self._avisar_motor(self.v)
         self.a_ejecutar.setChecked(False)
@@ -950,7 +979,10 @@ class Simulacion:
         self.ciclo.tomar_avisos()
         if self.a_ejecutar.isChecked():
             self._vigilar_motor()
-            if m.estado in ("error", "desconectado", "diagnostico") or m.adaptador.sesion is None:
+            with self.candado:
+                estado = m.estado
+                sin_sesion = m.adaptador is None or m.adaptador.sesion is None
+            if estado in ("error", "desconectado", "diagnostico") or (sin_sesion and estado != "conectando"):
                 self._parar_sin_cambiar_vista()
         if not self.ciclo.vivo:
             self._proxima_lectura.stop()

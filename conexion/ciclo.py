@@ -234,9 +234,10 @@ class CicloES:
             m.tick(ejecutar)
             if pedida:
                 sesion = m.adaptador.sesion if m.adaptador is not None else None
-                if sesion is not None and sesion.status != "pausada-estable":
+                if sesion is not None and sesion.status not in ("preparada", "pausada-estable"):
                     self._avisos.add("motor_parado")
-                if m.estado in ("error", "desconectado", "diagnostico") or sesion is None:
+                sin_sesion = sesion is None and m.estado != "conectando"
+                if m.estado in ("error", "desconectado", "diagnostico") or sin_sesion:
                     self._avisos.add("conexion_caida")
 
     def _plazo(self) -> float:

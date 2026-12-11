@@ -281,10 +281,16 @@ class MarcoDirecto(LienzoPLC):
     @staticmethod
     def _motivo_union(union, variable, motivos):
         motivo = union.motivo if union else ""
+        redondea = bool(union and not motivo and union.redondea_salida(variable))
         if union and not union.compatible(variable):
             motivo = "El papel o el tipo de la variable ha cambiado"
+        elif redondea:
+            from conexion.uniones import aviso_decimal_entero
+            motivo = aviso_decimal_entero(variable["name"], union.nombre)
         if motivo:
-            motivos.append(f"{variable['name'] if variable else union.nombre}: {motivo}")
+            motivos.append(
+                motivo if redondea else f"{variable['name'] if variable else union.nombre}: {motivo}"
+            )
         return motivo
 
     def _limpiar_terminales(self, *, inmediato=False):

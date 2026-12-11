@@ -125,7 +125,7 @@ class VentanaE6(BaseQt):
             nivel["value"] = 12.3
             self.esperar(lambda: "12,3 está fuera de 0–10; se usa 10" in panel.estado.text())
             self.assertEqual(self.leer(self.valor_motor), 10)
-            self.assertEqual(panel.directa.dibujo.terminales["n"].valor.text(), "10")
+            self.assertEqual(panel.directa.dibujo.terminales["n"].valor.text(), "10,00")  # variable decimal: siempre 2 decimales (10-dic)
             nivel["value"] = 7.1
             self.esperar(lambda: not panel.avisos_entrada)
             self.assertEqual(self.leer(self.valor_motor), Fraction("7.1"))

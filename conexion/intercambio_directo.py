@@ -1,12 +1,25 @@
 """Lectura y escritura por lotes, con un catálogo validado al conectar."""
+from decimal import Decimal
+from fractions import Fraction
 import time
 
+from .adaptador import redondear_escolar
 from .adaptador_directo import activas, documento_sesion
 from .http_directo import ClienteDirecto, ErrorDirecto
 from .reconciliar import reconciliar
 
 REFRESCO_S = 1.0  # sin cambios, las salidas se reenvían igualmente cada segundo: si el simulador las pone a 0 por su
 #                   cuenta (al reiniciar la escena), vuelven a su valor sin esperar a que cambien en el GRAFCET
+
+
+def _valor_envio(union, valor):
+    """A una señal Int se envía siempre un entero, redondeando mitades lejos de cero si llega un decimal."""
+    if union.tipo.lower() == "int" and type(valor) is not bool:
+        if isinstance(valor, float):
+            return redondear_escolar(Decimal(str(valor)))
+        if isinstance(valor, (Decimal, Fraction)):
+            return redondear_escolar(valor)
+    return valor
 
 
 class TransporteDirecto(ClienteDirecto):
@@ -112,12 +125,13 @@ class TransporteDirecto(ClienteDirecto):
 
     def escribir(self, uniones, valores, forzar=False):
         validas = [u for u in uniones if u.variable in valores and self.permitida(u, "output")]
+        enviados = {u.variable: _valor_envio(u, valores[u.variable]) for u in validas}
         ahora = time.monotonic()
         forzar = forzar or self.ultimo_envio is None or ahora - self.ultimo_envio >= REFRESCO_S
-        cambios = [u for u in validas if forzar or self.ultimos.get(u.id) != valores[u.variable]]
+        cambios = [u for u in validas if forzar or self.ultimos.get(u.id) != enviados[u.variable]]
         if not cambios:
-            return {u.variable: valores[u.variable] for u in validas}
-        cuerpo = [{"id": u.id, "value": valores[u.variable]} for u in cambios]
+            return {u.variable: enviados[u.variable] for u in validas}
+        cuerpo = [{"id": u.id, "value": enviados[u.variable]} for u in cambios]
         try:
             datos = self.pedir("PUT", "/api/tag/values", cuerpo)
         except ErrorDirecto as exc:
@@ -145,9 +159,9 @@ class TransporteDirecto(ClienteDirecto):
                 if aviso not in self.avisos:
                     self.avisos.append(aviso)
             else:
-                self.ultimos[union.id] = valores[union.variable]
+                self.ultimos[union.id] = enviados[union.variable]
         return {
-            u.variable: valores[u.variable]
+            u.variable: enviados[u.variable]
             for u in validas
             if u.id not in errores
         }

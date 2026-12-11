@@ -26,7 +26,8 @@ VARIABLE = "GRAFCONNECT_COMPROBAR_HILOS"
 # bloque (la muestra, las medidas, el estado del motor para dibujar) la pantalla lo copia con el candado cogido.
 COORDINADOR = ("tick", "_tick_red", "_enviar", "iniciar", "vincular", "pausar", "reasignar", "observar", "desconectar", "solicitar_ejecucion",
                "reiniciar", "tomar_fallos_entrada")
-SESION = ("advance_to", "manual_input", "step_external", "step_evolution", "run_to_stable", "observe", "restart")
+SESION = ("start", "advance_to", "manual_input", "step_external", "step_evolution",
+          "run_to_stable", "observe", "restart")
 
 
 class AccesoSinCandado(RuntimeError):

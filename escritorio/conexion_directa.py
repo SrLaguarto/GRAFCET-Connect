@@ -430,9 +430,14 @@ class PanelDirecto(QObject):
         ] + [union]
         self.aplicar()
         self.dibujar()
+        if union.redondea_salida(variable):
+            from conexion.uniones import aviso_decimal_entero
+            self.mostrar_resumen(aviso_decimal_entero(variable["name"], senal["name"]))
 
     def quitar(self, identidad):
         self.panel.config.uniones = [u for u in self.panel.config.uniones if u.id != identidad]
+        if "se enviará redondeado" in self._resumen_temporal:
+            self.mostrar_resumen("")
         self.aplicar()
         self.dibujar()
 
@@ -485,10 +490,10 @@ class PanelDirecto(QObject):
             self._valores_presentados[identidad] = firma
             numerica = terminal.senal["type"].lower() != "bit"
             texto = str(valor) if numerica and valor is not None else ""
-            if isinstance(valor, Fraction):
-                texto = numero(valor)
-            elif isinstance(valor, Decimal):
-                texto = texto.replace(".", ",")
+            # Las enteras tal cual; las que traen parte decimal, siempre con 2 decimales (petición del responsable, 10-dic).
+            if texto and not isinstance(valor, (bool, int)):
+                if isinstance(valor, (float, Decimal, Fraction)) or "." in texto or "," in texto:
+                    texto = numero(valor.replace(",", ".") if isinstance(valor, str) else valor, 2)
             if terminal.valor.text() != texto:
                 terminal.valor.setText(texto)
             if variable is not None:

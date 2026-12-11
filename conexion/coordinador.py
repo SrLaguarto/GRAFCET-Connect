@@ -84,6 +84,7 @@ class Coordinador:
         self._texto_cierre = "Desconectado"
         self._mapa_pendiente = None
         self._mapa_en_vuelo = None
+        self._vinculo_pendiente = None
         self._documento = None
         self._limite_reconexion = 0
         self._mensaje_caida = ""
@@ -132,19 +133,22 @@ class Coordinador:
         self.vincular(sesion)
 
     def vincular(self, sesion, config=None, documento=None):
-        """Vincula una ejecución a TCP existente; no vuelve a conectar. No escribe nada: primero se leen las entradas de la
-        planta (`reiniciando` dura hasta que no queda nada en vuelo de la ejecución anterior), se aplican a la sesión nueva,
-        el motor calcula y solo entonces se escriben las salidas (leer, aplicar, calcular, escribir)."""
-        if self.estado not in ("conectado", "reconectando", "diagnostico"):
+        """Vincula la sesión al transporte. Si está preparada, su primera lectura válida la inicia en τ=0."""
+        if self.estado not in ("conectando", "conectado", "reconectando", "diagnostico"):
             raise RuntimeError("Espera a que termine la conexión")
         config = config or self.adaptador.config
         self._comprobar_destino(config)
-        self._mapa_pendiente=None
-        self._documento=deepcopy(documento or self._documento)
         if documento is not None:
             config.validar(documento)
+        if self.estado == "conectando":
+            self._vinculo_pendiente = (sesion, config, deepcopy(documento))
+            self.reiniciando = True
+            return
+        self._mapa_pendiente = None
+        self._documento = deepcopy(documento or self._documento)
         adaptador = self._adaptador(config, sesion)
-        adaptador.valores_salida()  # solo comprueba que las salidas iniciales caben en su formato; no se escribe nada todavía
+        if sesion.status != "preparada":
+            adaptador.valores_salida()
         self._generacion += 1
         self._cambios_entradas.clear()
         self._poner_adaptador(adaptador)
@@ -162,6 +166,9 @@ class Coordinador:
         Pausa es «todo a 0 hasta un nuevo Play». Ya en observación (sin sesión) solo vuelve a pedir el cero si se pide
         expresamente (`diagnostico`: un diagnóstico del motor o el cambio de modelo). Con la red caída el cero no se
         garantiza: es el estado «error» del tick."""
+        if self._vinculo_pendiente is not None:
+            self._vinculo_pendiente = None
+            self.reiniciando = False
         if not self.activo or self.adaptador is None or (self.adaptador.sesion is None and not diagnostico):
             return
         anterior = self.adaptador
@@ -215,6 +222,7 @@ class Coordinador:
         if not self.activo:
             return
         self._comprobar_destino(config)
+        self._vinculo_pendiente = None
         self._documento=deepcopy(documento)
         monitor = self._monitor(config, documento)
         self._generacion += 1
@@ -246,6 +254,7 @@ class Coordinador:
         if self.activo or self.futuro is not None:
             raise RuntimeError("Desconecta antes de cambiar la conexión")
         self._mapa_pendiente=None
+        self._vinculo_pendiente = None
         self._documento=deepcopy(documento)
         self.adaptador = self._adaptador(config, sesion) if sesion is not None else self._monitor(config, documento)
         self.cliente = self._cliente(config)
@@ -305,6 +314,7 @@ class Coordinador:
         if not self.activo or self.estado == "cerrando":
             return
         self._mapa_pendiente=None
+        self._vinculo_pendiente = None
         self._cero_al_cerrar = self._cero_de_cierre()
         self._salidas_seguras = None  # el cero del cierre lo sustituye
         self._texto_cierre = ("Desconectado · salidas no garantizadas" if self.adaptador is not None
@@ -399,6 +409,46 @@ class Coordinador:
                 self._fallos_entrada_pendientes.append(fallo)
         return visibles, valores
 
+    def _recoger_inicio(self, muestra):
+        self.muestra = muestra
+        self.estado, self.mensaje = "conectado", "Conectado · actuadores a cero · pulsa Play"
+        self.escritos = self.adaptador.valores_salida(cero=True)
+        if self.adaptador.sesion is None:
+            self.mensaje = ("Conectado · En pausa · salidas a cero · observando las entradas" if self.escritos else
+                            "Conectado · observación de entradas · sin salidas asignadas")
+        if self._vinculo_pendiente is not None:
+            (sesion, config, documento), self._vinculo_pendiente = self._vinculo_pendiente, None
+            if config.modo == "directo":
+                from .reconciliar import reconciliar
+                # El catálogo puede haber actualizado las identidades desde que se pulsó Play.
+                doc_actual = documento or self._documento or self.adaptador.documento
+                reconciliar(config, doc_actual, self.cliente.senales.values())
+            self.vincular(sesion, config, documento)
+
+    def _aplicar_lectura(self, ejecutar, descartar, resultado, valores_entrada, inicio_lectura):
+        adaptador = self.adaptador
+        sesion = adaptador.sesion
+        if sesion is None or not ejecutar or descartar or self.fallo_motor:
+            return
+        if sesion.status not in ("preparada", "pausada-estable"):
+            return
+        directa = adaptador.config.modo == "directo"
+        if directa and sesion.status == "preparada":
+            if self.cliente._catalogo_pendiente or not adaptador.tiene_lecturas_iniciales():
+                return
+        self._inicio_ciclo = inicio_lectura
+        inicio_evolucion = perf_counter()
+        if directa:
+            adaptador.aplicar_valores(valores_entrada)
+        else:
+            adaptador.aplicar(resultado)
+        self.medidas["evolucion_ms"] = (perf_counter() - inicio_evolucion) * 1000
+        if sesion.status == "pausada-estable":
+            self.en_marcha = True
+            self.mensaje = "Conectado · Ejecutando · intercambio de sensores y actuadores activo"
+            valores = adaptador.valores_salida()
+            self._enviar("escribir", self._escribir, valores, list(adaptador.salidas))
+
     def _cortar_por_senales_perdidas(self):
         self._mapa_pendiente = None
         self._cero_al_cerrar = self._cero_de_cierre()
@@ -472,17 +522,13 @@ class Coordinador:
                     self._salidas_seguras = self._seguras_en_vuelo = None
                 elif self.estado != "cerrando" and generacion == self._generacion:
                     directa = self.adaptador.config.modo == "directo"
+                    valores_entrada = None
                     if directa and fase in ("inicio", "leer", "prueba"):
                         resultado, valores_entrada = self._procesar_entradas_directas(resultado)
                     if fase == "prueba":
                         self.estado, self.mensaje = "desconectado", "Conexión probada; no se han escrito actuadores"
                     elif fase == "inicio":
-                        self.muestra = resultado
-                        self.estado, self.mensaje = "conectado", "Conectado · actuadores a cero · pulsa Play"
-                        self.escritos = self.adaptador.valores_salida(cero=True)
-                        if self.adaptador.sesion is None:  # Pausa: lo asignado ya está a 0 y solo se observan las entradas
-                            self.mensaje = ("Conectado · En pausa · salidas a cero · observando las entradas" if self.escritos else
-                                            "Conectado · observación de entradas · sin salidas asignadas")
+                        self._recoger_inicio(resultado)
                     elif fase == "leer":
                         cambios = {k: v for k, v in resultado.items() if k in self.muestra and self.muestra[k] != v}
                         if cambios:
@@ -495,19 +541,7 @@ class Coordinador:
                         self.muestra = resultado
                         descartar = self._descartar_lectura
                         self._descartar_lectura = False
-                        if self.adaptador.sesion is not None and ejecutar and not descartar and not self.fallo_motor and self.adaptador.sesion.status == "pausada-estable":
-                            self._inicio_ciclo = marcas["inicio"]
-                            inicio_evolucion = perf_counter()
-                            if directa:
-                                self.adaptador.aplicar_valores(valores_entrada)
-                            else:
-                                self.adaptador.aplicar(resultado)
-                            self.medidas["evolucion_ms"] = (perf_counter() - inicio_evolucion) * 1000
-                            if self.adaptador.sesion.status == "pausada-estable":
-                                self.en_marcha = True
-                                self.mensaje = "Conectado · Ejecutando · intercambio de sensores y actuadores activo"
-                                valores = self.adaptador.valores_salida()
-                                self._enviar("escribir", self._escribir, valores, list(self.adaptador.salidas))
+                        self._aplicar_lectura(ejecutar, descartar, resultado, valores_entrada, marcas["inicio"])
                     elif fase in ("escribir", "cero"):
                         apagadas = [k for k, v in resultado.items() if v is False and self.escritos.get(k) is True]
                         if fase == "escribir" and apagadas:
@@ -532,6 +566,8 @@ class Coordinador:
                         self._salidas_seguras = self._seguras_en_vuelo = None
                 self._confirmar_recuperacion(fase)
             except Exception as exc:
+                if fase == "inicio":
+                    self._vinculo_pendiente = None
                 if isinstance(exc, SenalesCambiadasError):
                     self.estado, self.mensaje = "error", str(exc)
                     self.requiere_arreglar = True
@@ -613,7 +649,8 @@ class Coordinador:
             if self.futuro is None:
                 self.reiniciando = False
             return
-        if self.adaptador.sesion is not None and self.adaptador.sesion.status != "pausada-estable" and not self.fallo_motor:
+        sesion = self.adaptador.sesion
+        if sesion is not None and sesion.status not in ("preparada", "pausada-estable") and not self.fallo_motor:
             self.fallo_motor = self.cero_pendiente = True
             self.en_marcha = False
             self.estado, self.mensaje = "diagnostico", "Motor detenido · solicitando cero · reconecta para continuar"

@@ -234,3 +234,25 @@ def instruccion_orden_incompleta(unida: bool, faltan: list[str]) -> str:
     if faltan == ["etapas"]:
         return "No se simula todavía. Elige las etapas del destino para completarla."
     return "No se simula todavía. Configura el destino y la forma para completarla."
+
+
+def avisos_conexion_directa(config: Any, doc: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Avisos no bloqueantes de salidas Decimal unidas a señales enteras en conexión directa."""
+    from conexion.uniones import avisos_redondeo_directo
+    return [
+        {
+            "code": "AVISO-DIRECTA-REDONDEO",
+            "message": mensaje,
+            "correction": "Se envía el entero más cercano (las mitades, lejos de cero).",
+            "titulo": f"Salida {nombre}",
+            "detalle": mensaje,
+            "severity": "advertencia",
+            "blocks": False,
+            "question": None,
+            "element": vid,
+            "target": None,
+            "targets": [],
+            "completo": True,
+        }
+        for vid, nombre, mensaje in avisos_redondeo_directo(config, doc)
+    ]

@@ -1,9 +1,10 @@
 """Traducción de E/S. La sesión solo se toca desde su hilo propietario."""
+from dataclasses import replace
 from decimal import Decimal
 from fractions import Fraction
 
 from grafcet.diagnostics import DiagnosticError
-from grafcet.values import check_fits, parse_value
+from grafcet.values import check_fits, format_value, parse_value
 
 
 class ErrorConversion(ValueError):
@@ -117,7 +118,7 @@ class Adaptador:
 
     def aplicar(self, muestra: dict):
         s = self.sesion
-        if s.status != "pausada-estable":
+        if s.status not in ("preparada", "pausada-estable"):
             raise RuntimeError("El motor no está estable")
         if set(muestra) != {x.variable for x in self.entradas}:
             raise ErrorConversion("El simulador de fábricas no ha enviado todas las entradas asignadas")
@@ -143,6 +144,16 @@ class Adaptador:
 
     def aplicar_valores(self, valores):
         s = self.sesion
+        if s.status == "preparada":
+            iniciales = {vid: format_value(s.cm.variables[vid].type, valor) for vid, valor in valores.items()}
+            doc = s.scenario.doc
+            s.scenario = replace(
+                s.scenario,
+                initial={**s.scenario.initial, **valores},
+                doc={**doc, "initialInputs": {**doc.get("initialInputs", {}), **iniciales}},
+            )
+            s.start()
+            return
         if s.status != "pausada-estable":
             raise RuntimeError("El motor no está estable")
         cambios = {vid: valor for vid, valor in valores.items() if s.z.values[vid] != valor}
@@ -190,6 +201,8 @@ class Adaptador:
         return int(numero) & 0xffff
 
     def valores_salida(self, cero=False) -> dict:
+        if cero:
+            return valores_cero(self.salidas)
         s = self.sesion
         resultado = {}
         for senal in self.salidas:
@@ -199,9 +212,9 @@ class Adaptador:
                 if type(valor) is not bool:
                     nombre = s.cm.variables[vid].name
                     raise ErrorConversion(f"La salida «{nombre}» debería ser verdadera o falsa, pero vale {texto_numero(valor)}")
-                resultado[vid] = False if cero else valor
+                resultado[vid] = valor
             else:
-                resultado[vid] = self._valor_a_registro(senal, s.cm.variables[vid].name, 0 if cero else valor)
+                resultado[vid] = self._valor_a_registro(senal, s.cm.variables[vid].name, valor)
         return resultado
 
 
