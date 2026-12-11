@@ -179,6 +179,8 @@ class PulsadoresYControl(BaseQt):
 
             QTest.mouseClick(w.tb_sim.widgetForAction(w.a_ejecutar), Qt.MouseButton.LeftButton)
             error.assert_not_called()
-            aviso.assert_called_once()
-            self.assertIn("Falta una etapa inicial", aviso.call_args.args[2])
-            self.assertFalse(w.a_ejecutar.isChecked())
+            aviso.assert_not_called()
+            self.assertTrue(w.a_ejecutar.isChecked())
+            state = w.v.state()
+            self.assertEqual(state["situation"], [])
+            self.assertEqual(w.edicion.ed.validate().diagnostics, [], "un proyecto vacío no avisa de la etapa inicial")

@@ -480,6 +480,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
         act_events = [n for e in cm.exprs.values() for n in e.support.events if ex.es_flanco_de_actividad(n)]
         prev_s = w.situation  # situación de antes de la evolución anterior del recorrido
         k = 0
+        inert_fire: list[str] = []
         while True:
             k += 1
             while k > ctl.budget:
@@ -507,6 +508,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             renv = _Env(cm, w, events, o, old, written)
             renv0 = _Env(cm, w, None, o, old, written)
             fire: list[str] = []
+            level_sources: set[str] = set()
             info: dict[str, Any] = {}
             for t in sorted(cm.transitions.values(), key=lambda t: t.id):
                 if not t.pre <= s or (not t.pre and not t.post):  # 6.4 B: sin etapas, sin efecto
@@ -533,10 +535,15 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                             hypotheses.append({"question": "U-03", "reading": reading, "transition": t.id,
                                                "evolutionIndex": k, "receptivity": val})
                 info[t.id] = val
-                if val and not t.pre and t.post <= s and not e.support.events:
-                    continue  # 6.2 B: la imposición continua no cambia nada si sus etapas ya están activas
                 if val:
                     fire.append(t.id)
+                    if not t.pre and not e.support.events:
+                        level_sources.add(t.id)
+            if level_sources:
+                # Una fuente de nivel interviene si activa una etapa o evita que otra transición la desactive.
+                threatened = frozenset().union(*(cm.transitions[tid].pre for tid in fire))
+                safe = s - threatened
+                fire = [tid for tid in fire if tid not in level_sources or not cm.transitions[tid].post <= safe]
             if hier.active:
                 fire = hierarchy.prune_fire(hier, cm, s, fire, w.forces, o)
             if stim.kind == "inicio" and o["1.2"] == "C" and fire:
@@ -550,7 +557,9 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                         if a.step in prior_s:
                             proposals.append(a)
                             done_event_actions.append(a)
-            if not fire and not proposals and not (hier.active and hierarchy.forcing_change(hier, s, w.forces, o)):
+            if (not fire or fire == inert_fire) and not proposals and not (
+                hier.active and hierarchy.forcing_change(hier, s, w.forces, o)
+            ):
                 if any(spec.base_kind == "general" for spec in cm.temporals.values()):
                     compute_outputs(cm, w, o, z.values if o["2.5"] == "B" else None, written)
                     if _sync_general_temporals(cm, w, o, before_general_restart):
@@ -560,11 +569,14 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             ts = [cm.transitions[t] for t in fire]
             d_set = frozenset().union(*(t.pre for t in ts)) if ts else frozenset()
             a_set = frozenset().union(*(t.post for t in ts)) if ts else frozenset()
+            maintained: frozenset[str] = frozenset()
+            if level_sources:
+                maintained = s & frozenset().union(*(t.post for t in ts if t.id in level_sources))
             new_s = (s - d_set) | a_set
             quiet: frozenset[str] = frozenset()  # etapas cambiadas por un forzado cuyas acciones no se ejecutan (7.8 B)
             if hier.active:  # cierre jerárquico: salida de macroetapa, encapsulación y forzado
-                new_s, hstep = hierarchy.close(hier, cm, s, fire, d_set, a_set, new_s, w.forces, w.frozen, w.time, o,
-                                               unfreeze)
+                new_s, hstep = hierarchy.close(hier, cm, s, fire, d_set - maintained, a_set, new_s, w.forces,
+                                               w.frozen, w.time, o, unfreeze)
                 hier_events.extend(hstep.events)
                 changed = hstep.forced_on | hstep.forced_off
                 acted = sorted({sid for sid in hstep.forced_on if cm.stored_by_step.get((sid, "activation"))}
@@ -581,7 +593,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
             # y después se desactivan, como una etapa inestable
             transient = (a_set - s) - new_s
             restart: list[str] = []
-            for sid in sorted(permanent | reactivated):  # U-04 (lecturas 3.1, 3.2, 3.3)
+            for sid in sorted((permanent | reactivated) - maintained):  # U-04 (lecturas 3.1, 3.2, 3.3)
                 acts_on = cm.stored_by_step.get((sid, "activation"), [])
                 acts_off = cm.stored_by_step.get((sid, "deactivation"), [])
                 timed = [x for x in cm.step_dependents.get(sid, ()) if x.startswith(("condición temporal", "acción limitada"))]
@@ -661,6 +673,11 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 rec["transient"] = sorted(transient)
             if hier_events:
                 rec["hierarchy"], hier_events = hier_events, []
+            # Al repetirse el mismo conjunto sin cambios, la imposición continua ya se ha aplicado.
+            inert_fire = []
+            if d_set and d_set <= maintained and not changed_steps and not transient and not assignments:
+                if not restart and "hierarchy" not in rec:
+                    inert_fire = fire
             records.append(rec)
             yield ("aplicada", rec)
         compute_outputs(cm, w, o, z.values if o["2.5"] == "B" else None, written)
@@ -711,8 +728,8 @@ def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str]
     Respuestas de la hoja 08 (U-09): las memorizadas empiezan en 0 (1.5); las condiciones temporales que ya son
     verdaderas al arrancar, sobre la actividad de una etapa inicial (1.4) o sobre entradas (1.3), cuentan desde
     τ=0. Las acciones «al activar» de las etapas iniciales (1.1) y las transiciones ya franqueables (1.2) se
-    resuelven en el contexto de inicio (run_context con estímulo «inicio»). El arranque vacío sigue abierto (U-07)
-    salvo que se elija una lectura de 6.1; 1.3 B y 1.5 B son alternativas para el comparador (P-IMP-21).
+    resuelven en el contexto de inicio (run_context con estímulo «inicio»). La lectura 6.1 B permite arrancar
+    sin etapas activas. 1.3 B y 1.5 B son alternativas para el comparador (P-IMP-21).
     """
     o = normalize_options(options)
     s0 = cm.initial_situation()

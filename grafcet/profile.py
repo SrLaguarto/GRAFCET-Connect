@@ -73,7 +73,8 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("evolucion.ordinaria", "Validación, receptividad, cambio conjunto, simultaneidad y relación S'=(S\\D)∪A",
        "provisional", "I (U-01)", "REQ-SEM-02", "REQ-SEM-03", "REQ-SEM-04"),
     _c("situacion.inicial.explicita", "Situación inicial = etapas marcadas iniciales", "provisional", "I (U-01)", "REQ-SEM-01"),
-    _c("situacion.inicial.vacia", "Arranque sin etapas iniciales (no compila)", "no-soportada", "decisión del responsable, comparador 27-10-2026, 6.1 A",
+    _c("situacion.inicial.vacia", "Arranque sin etapas activas con advertencia", "provisional",
+       "decisión del responsable, 8-dic-2026, N-73",
        "REQ-SEM-01", "REQ-MOD-04"),
     _c("inicio.inestable", "Transición franqueable en la situación inicial: evoluciona en τ=0", "provisional",
        "decisión del responsable, hoja 08 1.2 A", "REQ-SEM-01"),
@@ -89,8 +90,8 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("transitorios", "Situaciones virtuales sin pulsos continuos; memorizadas conservadas", "provisional", "I (U-01)", "REQ-SEM-06"),
     _c("transiciones.sumidero", "Transición sin siguientes", "provisional", "I (U-01)", "REQ-MOD-04"),
     _c("transiciones.fuente-evento", "Transición fuente con receptividad de evento (primera evolución)", "provisional", "I (U-01)", "REQ-MOD-04"),
-    _c("transiciones.fuente-nivel", "Transición fuente con receptividad de nivel (no compila)", "no-soportada", "decisión del responsable, comparador 27-10-2026, 6.2 A",
-       "REQ-MOD-04"),
+    _c("transiciones.fuente-nivel", "Fuente de nivel: mantiene activas sus etapas siguientes mientras es verdadera",
+       "provisional", "decisión del responsable, 11-dic-2026, N-88", "REQ-MOD-04", "REQ-SEM-05"),
     _c("transiciones.fuente-repeticion", "Transición fuente por evento: franquea una sola vez por flanco",
        "provisional", "decisión del responsable, comparador 27-10-2026, 6.3 A", "REQ-MOD-04", "REQ-EVT-03"),
     _c("transiciones.sin-lados", "Transición sin precedentes ni siguientes (no compila)", "no-soportada", "decisión del responsable, comparador 27-10-2026, 6.4 A",
@@ -229,9 +230,9 @@ SEMANTIC_OPTIONS: dict[str, dict[str, Any]] = {
         "detener": _STOP, "A": "Se ejecuta", "B": "No se ejecuta"}),
     "5.3": _opt("A", "U-03: acción por evento en una etapa que se activa con ese mismo evento", {
         "detener": _STOP, "A": "No se ejecuta", "B": "Se ejecuta"}),
-    "6.1": _opt("A", "U-07: grafcet sin etapas iniciales", {
-        "detener": _STOP, "A": "No compila", "B": "Arranca sin etapas activas"}),
-    "6.2": _opt("A", "U-07: transición fuente con receptividad de nivel", {
+    "6.1": _opt("B", "U-07: grafcet sin etapas iniciales", {
+        "detener": _STOP, "A": "No compila", "B": "Arranca sin etapas activas con advertencia"}),
+    "6.2": _opt("B", "U-07: transición fuente con receptividad de nivel", {
         "detener": _STOP, "A": "No compila",
         "B": "Imposición continua: mientras sea verdadera, mantiene activas sus etapas siguientes"}),
     "6.3": _opt("A", "U-07: transición fuente con flanco en evoluciones posteriores del instante", {

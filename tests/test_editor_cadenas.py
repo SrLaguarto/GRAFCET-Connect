@@ -1483,7 +1483,9 @@ class BarrasConElRaton(BaseQt):
             self.unir(e, x, "arriba", barra, "abajo")
         n = e.nombres
         self.assertEqual({n[i] for i in e.ed.get(ids[3])["postRefs"]}, {n[mid], n[dentro], n[otro]})
-        self.assertEqual((e.ed.model["draftLinks"], [d.code for d in e.ed.validate().diagnostics]), ([], []))
+        # (el recinto sin etapa marcada con * solo da una advertencia, N-115)
+        bloqueos = [d.code for d in e.ed.validate().diagnostics if d.severity != "advertencia"]
+        self.assertEqual((e.ed.model["draftLinks"], bloqueos), ([], []))
         sit, franqueos = corrida(e.ed.model, [(1, {"marcha": True}), (2, {"marcha": False}), (3, {"paro": True})],
                                  {"marcha": False, "paro": False})
         self.assertEqual(franqueos, [["t1"], ["t2"]])

@@ -5848,8 +5848,7 @@ class Interfaz(unittest.TestCase):
         """Los diagnósticos de estructura (referencias, propiedad, ciclos, formato) del modelo, salvo que todavía no tenga
         etapas iniciales (el grafcet de estas pruebas no las lleva)."""
         return [(d.code, d.message) for d in e.ed.validate().diagnostics
-                if d.code in ("D-REF", "D-PROPIETARIO", "D-FORMATO", "D-JERARQUIA-CICLO")
-                and d.message != "Falta una etapa inicial. Marca al menos una."]
+                if d.blocks_start and d.code in ("D-REF", "D-PROPIETARIO", "D-FORMATO", "D-JERARQUIA-CICLO")]
 
     @staticmethod
     def tipo_etapa_menu(opciones):

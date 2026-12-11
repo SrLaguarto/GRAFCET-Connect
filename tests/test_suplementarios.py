@@ -280,11 +280,14 @@ class BloqueosU(unittest.TestCase):
         self.assertEqual(s.z.situation, {"B", "D"})
 
     def test_SU07_fuente_de_nivel_y_transicion_sin_lados(self):
-        """REQ-MOD-04: fuente de nivel y transición sin lados no compilan (comparador 6.2 A y 6.4 A); con «detener», U-07."""
+        """REQ-MOD-04: 6.2 B admite la fuente de nivel y 6.4 A rechaza la transición sin lados."""
         m = M().var("p").step("A", True).trans("f", [], ["A"], "p").trans("n", [], [], "p")
         res = m.validate()
-        self.assertEqual([(d.code, d.element) for d in res.diagnostics], [("D-FORMATO", "f"), ("D-FORMATO", "n")])
+        self.assertEqual([(d.code, d.element) for d in res.diagnostics], [("D-FORMATO", "n")])
         self.assertFalse(res.can_simulate)
+        legacy = m.validate({"6.2": "A", "6.4": "B"})
+        self.assertEqual([(d.code, d.element) for d in legacy.diagnostics], [("D-FORMATO", "f")])
+        self.assertFalse(legacy.can_simulate)
         res = m.validate({"6.2": "detener", "6.4": "detener"})
         self.assertEqual(sum(1 for d in res.diagnostics if d.question == "U-07"), 2)
         self.assertIsNotNone(res.model)
@@ -465,7 +468,7 @@ class ReglasP(unittest.TestCase):
             check_fits(TypeSpec("decimal", 0), Fraction(10**18))
         with self.assertRaises(DiagnosticError):
             check_fits(TypeSpec("int"), 2**63)
-        m = M().var("p").var("n", "internal", "int").step("A", True).step("B")  # 6.1 A: sin etapa inicial no compila; el estado declarado manda
+        m = M().var("p").var("n", "internal", "int").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "p").stored("B", "n", "activation", "n * 2")
         s = declared(m.compile(), ["A"], values={"n": 2**62}, batches=[(1 * S, 0, {"p": True})])
         s.run()

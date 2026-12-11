@@ -524,16 +524,15 @@ class EditorDeJerarquias(unittest.TestCase):
         self.assertEqual([(t["preRefs"], t["postRefs"]) for t in m["transitions"]],
                          [([a], []), ([], [b]), ([b], [a])], "los enlaces a la macroetapa desaparecen, no se inventan otros")
         self.assertFalse({x["elementRef"] for x in ed.presentation["elementLayouts"]} & muertos)
-        # lo que queda no tiene referencias rotas ni nada jerárquico mal; solo las dos transiciones que perdieron un lado
-        res = ed.validate()
-        self.assertEqual({(x.code, x.element) for x in res.diagnostics}, {("D-FORMATO", t2)})
+        # Las transiciones que perdieron un lado son ahora un sumidero y una fuente de nivel válidos.
+        self.assertEqual(ed.validate().diagnostics, [])
         ed.undo()
         self.assertEqual((ed.model, ed.presentation), antes, "restauración exacta en un paso")
         # borrar la expansión por su parcial se lleva la macroetapa: no hay macroetapa sin expansión
         ed.delete([mac.partial])
         self.assertEqual(ed.model["hierarchy"], VACIA)
         self.assertNotIn(mac.macro, ed.get(t1)["postRefs"])
-        self.assertEqual({(x.code, x.element) for x in ed.validate().diagnostics}, {("D-FORMATO", t2)})
+        self.assertEqual(ed.validate().diagnostics, [])
 
     def test_SEDI150_borrar_encapsulantes_recintos_y_etapas_con_marcas_u_ordenes(self):
         """REQ-EDT-05, REQ-JER-05: borrar una etapa marcada o una de un conjunto explícito las quita de su recinto y de su
@@ -820,7 +819,7 @@ class EditorDeJerarquias(unittest.TestCase):
         mac = ed.add_macro("g", "M")  # en un grafcet sin ninguna etapa inicial: el diseño a medias no impide crear lo primero
         self.rechaza(ed, "D-NOMBRE-COLISION", ed.add_partial, "M")  # el parcial de la expansión de M
         self.assertEqual(ed.get(mac.partial)["label"], "M")
-        self.assertEqual([d.code for d in ed.validate().diagnostics], ["D-FORMATO"], "sin etapas iniciales (6.1 A): lo avisa validate()")
+        self.assertEqual([d.severity for d in ed.validate().diagnostics], ["advertencia"])
 
     def test_SEDI157_nombres_visibles_de_ordenes_recintos_y_expansiones_tambien_en_los_diagnosticos(self):
         """REQ-EDT-09, REQ-JER-07: `display_names` da nombre a las órdenes de forzado, a los recintos y a las expansiones sin

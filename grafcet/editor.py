@@ -1504,7 +1504,7 @@ class Editor:
     _ESTRUCTURALES = ("D-REF", "D-PROPIETARIO", "D-JERARQUIA-CICLO", "D-FORMATO", "D-ID")
     # Lo que un diseño a medias aún no cumple (sin etapas iniciales, transición sin un lado, memoria con valor inicial)
     # no es estructura: lo informa `validate()`, pero no impide crear lo primero (una macroetapa en un grafcet vacío)
-    _A_MEDIAS = {"1.5": "B", "6.1": "B", "6.2": "B", "6.4": "B"}
+    _A_MEDIAS = {"1.5": "B", "6.4": "B"}
 
     def _estructurales(self, m: dict[str, Any]) -> list[Diagnostic]:
         return [d for d in validate_model(m, self._A_MEDIAS).diagnostics if d.code in self._ESTRUCTURALES and d.blocks_start]

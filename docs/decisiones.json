@@ -179,20 +179,20 @@
       "comentario": ""
     },
     "6.1": {
-      "eleccion": "A",
-      "texto": "Error: no compila",
+      "eleccion": "B",
+      "texto": "Arranca sin etapas activas con advertencia",
       "pregunta": "Grafcet sin etapas iniciales",
-      "origen": "comparador",
-      "fecha": "2026-10-27",
-      "comentario": ""
+      "origen": "revisión de la norma (N-73)",
+      "fecha": "2026-12-08",
+      "comentario": "Sin etapa inicial se puede simular. Antes (comparador, 27-10-2026): A, no compila."
     },
     "6.2": {
-      "eleccion": "A",
-      "texto": "No se permite: no compila",
+      "eleccion": "B",
+      "texto": "Mientras p = 1, mantiene A activa (imposición continua)",
       "pregunta": "Transición fuente con receptividad de nivel",
-      "origen": "comparador",
-      "fecha": "2026-10-27",
-      "comentario": ""
+      "origen": "revisión de la norma (N-88)",
+      "fecha": "2026-12-11",
+      "comentario": "La fuente por nivel mantiene activas sus etapas siguientes sin salida ni reentrada. Antes (comparador, 27-10-2026): A, no se permite y no compila."
     },
     "6.3": {
       "eleccion": "A",

@@ -652,7 +652,10 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
                 elif opt["6.2"] == "A":
                     v.add("D-FORMATO",
                           "Una transición sin etapa anterior necesita un flanco (↑ o ↓) en su receptividad.", tid)
-            v.caps.add("transiciones.fuente-evento")
+            if cond is not None and not cond.support.events:
+                v.caps.add("transiciones.fuente-nivel")
+            else:
+                v.caps.add("transiciones.fuente-evento")
         if not post:
             v.caps.add("transiciones.sumidero")
         if ok:
@@ -730,8 +733,15 @@ def _validar(doc: dict[str, Any], opt: dict[str, str], revision: str | None) -> 
             v.add("D-MODO-SALIDA", f"{vid} recibe acciones continuas y memorizadas. Usa un solo tipo de acción.", vid)
     continuous_targets = {vid for vid, m in modes_by_target.items() if "continuous" in m}
     _certain_write_conflicts(v, actions, transitions, exprs, executable, opt)
-    if opt["6.1"] == "A" and raw_steps and not any(s.get("initial") is True for s in raw_steps.values()):
-        v.add("D-FORMATO", "Falta una etapa inicial. Marca al menos una.")
+    if not any(s.get("initial") is True for s in raw_steps.values()):
+        v.caps.add("situacion.inicial.vacia")
+        if opt["6.1"] == "A" and raw_steps:
+            v.add("D-FORMATO", "Falta una etapa inicial. Marca al menos una.")
+        elif opt["6.1"] == "B" and raw_steps:  # (un grafcet aún vacío no avisa)
+            v.d.append(Diagnostic(
+                "D-FORMATO", "No hay ninguna etapa inicial. La simulación arranca sin etapas activas. "
+                "Marca con doble cuadro la etapa de partida.", severity="advertencia",
+            ))
     # Respuesta 1.5 A de la hoja 08: las variables memorizadas empiezan en 0; otro valor inicial se pone con
     # una acción «al activar» en una etapa inicial, que se ejecuta al arrancar (respuesta 1.1 A)
     for var in sorted(variables.values(), key=lambda x: x.id):

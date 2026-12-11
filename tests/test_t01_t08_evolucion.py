@@ -39,13 +39,15 @@ class Evolucion(unittest.TestCase):
         self.assertNotEqual(n2.trace.header["runId"], s.trace.header["runId"])
         self.assertTrue(records(s, "evolucion"), "la traza anterior se conserva")
 
-    def test_T01d_sin_iniciales_no_compila(self):
-        """Comparador, 6.1 A: un grafcet sin etapas iniciales no compila. Con «detener» sigue siendo U-07."""
+    def test_T01d_sin_iniciales_arranca_con_advertencia(self):
+        """N-73 (6.1 B): arranque vacío con advertencia. Con «detener» sigue siendo U-07."""
         for m in (M().step("A").step("B").var("p").trans("t", ["A"], ["B"], "p"),
                   M().step("A").var("p").trans("f", [], ["A"], "rise(p)")):
             res = m.validate()
-            self.assertEqual([d.code for d in res.diagnostics if d.blocks_start], ["D-FORMATO"])
-            self.assertFalse(res.can_simulate)
+            self.assertEqual([d.severity for d in res.diagnostics], ["advertencia"])
+            self.assertTrue(res.can_simulate)
+            self.assertEqual(session(res.model).z.situation, set())
+            self.assertFalse(m.validate({"6.1": "A"}).can_simulate)
             cm = m.compile({"6.1": "detener"})
             s = session(cm, start=False, options={"6.1": "detener"})
             diags = s.start()
@@ -54,7 +56,7 @@ class Evolucion(unittest.TestCase):
             self.assertTrue(any(d.code == "D-SEM-PENDIENTE" and d.question == "U-07" for d in diags))
 
     def test_T02a_receptividad_sin_validacion(self):
-        cm = M().var("p").step("A", True).step("B").trans("t", ["A"], ["B"], "p").compile()  # 6.1 A: sin etapa inicial no compila; el estado declarado manda
+        cm = M().var("p").step("A", True).step("B").trans("t", ["A"], ["B"], "p").compile()
         s = declared(cm, [], batches=[(1 * S, 0, {"p": True})])
         s.run()
         self.assertEqual(s.z.situation, frozenset())

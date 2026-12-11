@@ -544,11 +544,11 @@ CATALOGO: list[Decision] = [
     Decision(
         "6.1", "6. Fuentes y arranque vacío (U-07)", "Grafcet sin etapas iniciales",
         "Ninguna etapa es inicial. ¿Qué pasa al arrancar?",
-        [("A", "Error: no compila"), ("B", "Arranca sin etapas activas (solo lo activan transiciones fuente)")],
-        "6.1", "t0 es una transición fuente con ↑q, que franquea una vez por flanco (respuesta 6.3 A). La opción C "
-        "de la hoja (arrancar con advertencia) se comporta como B.", m61,
+        [("A", "Error: no compila"), ("B", "Arranca sin etapas activas con advertencia")],
+        "6.1", "t0 es una transición fuente con ↑q, que franquea una vez por flanco (respuesta 6.3 A).", m61,
         script=[fijar("q sube: la fuente activa A", q=True), fijar("p sube: A → B", p=True)],
-        expect={"A": "No compila: D-FORMATO.", "B": "Arranca sin etapas activas; ↑q activa A y p lleva a B."},
+        expect={"A": "No compila: D-FORMATO.",
+                "B": "Arranca sin etapas activas con advertencia. ↑q activa A y p lleva a B."},
         checks={"A": {0: {"code": "D-FORMATO"}},
                 "B": {0: {"situation": []}, 1: {"situation": ["A"]}, 2: {"situation": ["B"]}}}),
     Decision(
@@ -558,12 +558,12 @@ CATALOGO: list[Decision] = [
         "6.2", "E0 es inicial y no interviene. A enciende la luz.", m62,
         script=[fijar("p sube: la fuente activa A", p=True), fijar("p baja: A sigue activa", p=False),
                 fijar("q sube con p = 0: A → B", q=True),
-                fijar("p sube con q = 1: la fuente activa A y t1 la desactiva otra vez", p=True)],
+                fijar("p sube con q = 1: t1 franquea y la fuente mantiene A activa", p=True)],
         expect={"A": "No compila: D-FORMATO.",
-                "B": "p activa A; con p = 1 y q = 1 la fuente y t1 se alternan sin fin en el mismo instante y el "
-                     "motor lo corta con D-LIM-EVOL."},
+                "B": "p activa A. Con p = 1 y q = 1, t1 franquea y la fuente mantiene A activa."},
         checks={"A": {0: {"code": "D-FORMATO"}},
-                "B": {1: {"situation": ["A", "E0"]}, 3: {"situation": ["B", "E0"]}, 4: {"code": "D-LIM-EVOL"}}}),
+                "B": {1: {"situation": ["A", "E0"]}, 3: {"situation": ["B", "E0"]},
+                      4: {"situation": ["A", "B", "E0"]}}}),
     Decision(
         "6.3", "6. Fuentes y arranque vacío (U-07)", "Transición fuente con flanco",
         "t0 no tiene etapa anterior y su receptividad es ↑p. ¿Cuántas veces franquea?",
@@ -715,7 +715,8 @@ RESPUESTAS_CHAT: dict[str, str] = {"7.7": "A", "7.2": "B", "7.6": "B", "8.1": "C
 # Respuestas del responsable tras la revisión de la norma (11-dic-2026, artifacts/v2_cierre/norma/CRUCE.md): sustituyen a
 # las anteriores. N-36: dos escrituras simultáneas del mismo valor (2.1 A).
 # N-99: una etapa que se desactiva con el evento también ejecuta su acción por evento (5.2 A).
-RESPUESTAS_NORMA: dict[str, str] = {"2.1": "A", "5.2": "A"}
+# N-73 (8-dic-2026): arranque vacío con advertencia (6.1 B). N-88: fuente de nivel con imposición continua (6.2 B).
+RESPUESTAS_NORMA: dict[str, str] = {"2.1": "A", "5.2": "A", "6.1": "B", "6.2": "B"}
 
 # Lo que el programa aplica hoy: el comparador muestra si la respuesta guardada ya está incorporada
 RESPUESTAS_INCORPORADAS: dict[str, str] = {**{k: v for k, (v, _) in RESPUESTAS_HOJA_08.items()}, **RESPUESTAS_COMPARADOR,
