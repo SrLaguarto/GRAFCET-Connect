@@ -405,9 +405,7 @@ class ConflictosAlCompilar(unittest.TestCase):
         m4.stored("B", "z", "activation", "1").stored("B", "z", "activation", "-1")
         m5 = base().trans("t", ["A"], ["B"], "p")
         m5.stored("A", "z", "event", "1", event="rise(p)").stored("A", "z", "event", "2", event="rise(p)")
-        m6 = base().trans("t", ["A"], ["B", "C"], "p")  # hoja 08, 2.1 C: dos incrementos simultáneos
-        m6.stored("B", "z", "activation", "z + 1").stored("C", "z", "activation", "z + 1")
-        for i, mm in enumerate((m, m2, m3, m4, m5, m6), 1):
+        for i, mm in enumerate((m, m2, m3, m4, m5), 1):
             diags, res = self._codes(mm)
             self.assertEqual(len(diags), 1, f"caso {i}: {[str(d) for d in res.diagnostics]}")
             self.assertEqual(diags[0].severity, "error")
@@ -427,7 +425,9 @@ class ConflictosAlCompilar(unittest.TestCase):
         secuencia.stored("B", "z", "activation", "1").stored("C", "z", "activation", "2")
         eventos_distintos = base().trans("t", ["A"], ["B"], "p")
         eventos_distintos.stored("A", "z", "event", "1", event="rise(p)").stored("A", "z", "event", "2", event="rise(q)")
-        for mm in (iguales, secuencia, eventos_distintos):
+        dos_incrementos = base().trans("t", ["A"], ["B", "C"], "p")
+        dos_incrementos.stored("B", "z", "activation", "z + 1").stored("C", "z", "activation", "z + 1")
+        for mm in (iguales, secuencia, eventos_distintos, dos_incrementos):
             diags, res = self._codes(mm)
             self.assertEqual(diags, [])
             self.assertTrue(res.can_simulate, [str(d) for d in res.diagnostics])

@@ -43,12 +43,12 @@
       "comentario": "Las memorizadas empiezan en 0; otro valor inicial se pone con una acción «al activar» en la etapa inicial (n := 5 en E0), que se ejecuta al arrancar por la respuesta 1.1.\nPero esto no tiene sentido, en la app no va a poder declararse valor fuera de GRAFCET, por lo que debe declararse obligatoriamente en una acción (n:=5) o de lo contrario no puede pasar."
     },
     "2.1": {
-      "eleccion": "C",
-      "texto": "Conflicto: no compila",
+      "eleccion": "A",
+      "texto": "Todas leen el valor anterior; si coinciden, una sola escritura",
       "pregunta": "Dos incrementos simultáneos",
-      "origen": "hoja 08",
-      "fecha": "2026-10-25",
-      "comentario": "Dar conflicto si las dos se activan a la vez."
+      "origen": "revisión de la norma (N-36)",
+      "fecha": "2026-12-11",
+      "comentario": "Si la norma dice que se pueda, que se pueda (§4.10.5: solo se evitan las distribuciones contradictorias). Antes (hoja 08, 25-10-2026): C, conflicto."
     },
     "2.2": {
       "eleccion": "B",

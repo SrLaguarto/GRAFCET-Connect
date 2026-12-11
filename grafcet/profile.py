@@ -129,7 +129,7 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("acciones.activacion-condicionada", "Acción al activar/desactivar con condición adicional", "no-soportada",
        "no implementada en esta iteración", "REQ-ACT-02"),
     _c("acciones.conflicto", "Conflicto de escritura y dependencia cruzada: no compila si es seguro; si no, se detiene",
-       "provisional", "P-IMP-16; decisión del responsable, hoja 08 2.1 C y 2.2 B", "REQ-ACT-03"),
+       "provisional", "P-IMP-16; decisión del responsable, 11-dic-2026, N-36 (2.1 A) y hoja 08 2.2 B", "REQ-ACT-03"),
     _c("acciones.lecturas-contexto", "Lo asignado en un instante se ve en ese mismo instante; vale la última asignación",
        "provisional", "decisión del responsable, hoja 08 2.3 A y 2.4 A", "REQ-ACT-05"),
     _c("acciones.salidas-continuas-leidas", "Leer salidas continuas en expresiones: valor según la situación del momento, "
@@ -197,7 +197,7 @@ SEMANTIC_OPTIONS: dict[str, dict[str, Any]] = {
         "A": "Cuenta desde τ=0", "B": "Espera una subida real de la entrada"}),
     "1.5": _opt("A", "U-09: variable memorizada con valor inicial distinto de 0", {
         "A": "No compila (se usa una acción al activar)", "B": "Empieza con el valor declarado"}),
-    "2.1": _opt("C", "U-05: varias asignaciones simultáneas a la misma variable", {
+    "2.1": _opt("A", "U-05: varias asignaciones simultáneas a la misma variable", {
         "A": "Todas leen el valor anterior; si coinciden, una sola escritura",
         "B": "Se acumulan, una detrás de otra (orden de identificador)", "C": "Conflicto"}),
     "2.2": _opt("B", "U-05: dependencia cruzada entre asignaciones simultáneas", {

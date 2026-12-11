@@ -376,14 +376,17 @@ class Acciones(unittest.TestCase):
         self.assertIn("D-MODO-SALIDA", codes(m.validate()))
 
     def test_T16d_dos_incrementos_conflicto(self):
-        """Hoja 08, 2.1 C: de las alternativas de T-16d (n=1, n=2 o conflicto), el responsable elige conflicto."""
+        """N-36 (hoja 08, 2.1 A): dos incrementos simultáneos compilan y dejan z = 1 si coinciden al ejecutar."""
         m = M().var("p").var("z", "internal", "int").step("A", True).step("B").step("C")
         m.trans("t", ["A"], ["B", "C"], "p")
         m.stored("B", "z", "activation", "z + 1", aid="aB").stored("C", "z", "activation", "z + 1", aid="aC")
         res = m.validate()
-        d = next(x for x in res.diagnostics if x.code == "D-ESCRITURA-CONFLICTO")
-        self.assertEqual(d.evidence["autores"], "aB, aC")
-        self.assertFalse(res.can_simulate, "no se resuelve con el orden de archivo: no compila")
+        self.assertEqual([d for d in res.diagnostics if d.code == "D-ESCRITURA-CONFLICTO"], [])
+        self.assertTrue(res.can_simulate)
+        s = session(m.compile(), batches=[(1 * S, 0, {"p": True})])
+        s.run()
+        self.assertEqual(s.status, "finalizada")
+        self.assertEqual(s.z.values["z"], 1)
 
 
 if __name__ == "__main__":

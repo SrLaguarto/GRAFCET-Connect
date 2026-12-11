@@ -712,6 +712,10 @@ RESPUESTAS_COMPARADOR: dict[str, str] = {
 # P-IMP-28 (4.4 revisada: la respuesta B del comparador pasa a A, «si se pone 0 s lo quitamos»)
 RESPUESTAS_CHAT: dict[str, str] = {"7.7": "A", "7.2": "B", "7.6": "B", "8.1": "C", "4.4": "A"}
 
+# Respuestas del responsable tras la revisión de la norma (11-dic-2026, artifacts/v2_cierre/norma/CRUCE.md): sustituyen a
+# las anteriores. N-36: dos escrituras simultáneas del mismo valor no son conflicto (2.1 A)
+RESPUESTAS_NORMA: dict[str, str] = {"2.1": "A"}
+
 # Lo que el programa aplica hoy: el comparador muestra si la respuesta guardada ya está incorporada
 RESPUESTAS_INCORPORADAS: dict[str, str] = {**{k: v for k, (v, _) in RESPUESTAS_HOJA_08.items()}, **RESPUESTAS_COMPARADOR,
-                                           **RESPUESTAS_CHAT}
+                                           **RESPUESTAS_CHAT, **RESPUESTAS_NORMA}
