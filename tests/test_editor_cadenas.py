@@ -919,13 +919,14 @@ class MoverVarios(BaseQt):
         e.soltar(p + QPointF(200, 0))
         self.assertEqual((self.pos(e), len(e.ed.undo_stack), e.mensaje, e.mensaje_info), (antes, pila, MSG_SOLAPE, True))
         self.assertEqual(e.sel, [ids[0], ids[1], ids[2]], "y la selección sigue")
-        # un desplazamiento a un hueco sí se hace, aunque pase cerca de la que está quieta antes
+        # un desplazamiento a un hueco sí se hace, aunque pase por encima de la que está quieta antes (ENL3: bajarlo 120
+        # ya no es un hueco, el enlace de la transición a la etapa 1 cruzaría la transición que no se mueve)
         e.prensar(p)
         e.mover(p + QPointF(200, 0))
-        e.mover(p + QPointF(0, 120))
+        e.mover(p + QPointF(400, 0))
         self.assertEqual(w.diagrama.prohibidos, [], "al salir de encima, ya no se marca")
-        e.soltar(p + QPointF(0, 120))
-        self.assertEqual(self.pos(e)[ids[0]], (antes[ids[0]][0], antes[ids[0]][1] + 120))
+        e.soltar(p + QPointF(400, 0))
+        self.assertEqual(self.pos(e)[ids[0]], (antes[ids[0]][0] + 400, antes[ids[0]][1]))
         self.assertEqual(self.pos(e)[quieta], antes[quieta])
 
     def test_SEDI246_las_rutas_de_los_enlaces_con_los_dos_extremos_movidos_se_desplazan_con_ellos(self):

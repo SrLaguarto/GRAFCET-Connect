@@ -25,8 +25,9 @@ class _Gestos:
         de todo marco, al raíz. Un «parcial» crea un grafcet parcial nuevo y vacío, con su marco (`poner_parcial`). Una orden de
         forzado se suelta como una acción (`poner_orden_ficha`): suelta, sin efecto en la simulación hasta que se configura y se
         une a una etapa; soltada sobre una etapa, se une a ella."""
-        if tipo in ("texto","imagen"):
-            self.poner_anotacion(tipo,p);return
+        if tipo in ("texto", "imagen"):
+            self.poner_anotacion(tipo, p)
+            return
         if tipo == "forzado":
             self.poner_orden_ficha(p)
             return
@@ -315,6 +316,7 @@ class _Gestos:
             a["movido"] = True
             self.reconstruir()
             self.redibujar.emit()
+            self._marcar_solape(a)
             return True
         if a and a.get("tipo") in ("flecha", "tramo"):
             if (p-a["start"]).manhattanLength() < 3 and not a["movido"]:
@@ -445,9 +447,13 @@ class _Gestos:
             if self.diagrama is not None and hasattr(self.diagrama, "marcar_destino"):
                 self.diagrama.marcar_destino(None)
             if a.get("tipo") in ("anotacion","tamano_anotacion"):
+                if a["movido"] and self._hay_solape(a):
+                    return self._devolver()  # encima de otro elemento: vuelve a su sitio
+                self._marcar_solape(None)
                 if a["movido"]:
-                    self.ed.update_annotation(a["id"],**{k:a[k] for k in ("x","y","width","height") if k in a})
-                self.cambia();return True
+                    self.ed.update_annotation(a["id"], **{k: a[k] for k in ("x", "y", "width", "height") if k in a})
+                self.cambia()
+                return True
             if a["movido"] and (destino := self._marco_destino_arrastre(a, p)):
                 self._marcar_solape(None)
                 return self._soltar_en_marco(a, destino)
@@ -553,6 +559,11 @@ class _Gestos:
             return
         malas = self._malas_arrastre(a) if a else []
         self.diagrama.marcar_prohibido(malas or None)
+
+    def _marcar_encima(self, cajas: list[QRectF]) -> None:
+        """Deja marcado en rojo (hasta el próximo cambio del dibujo) lo que ya está colocado encima de otro elemento."""
+        if cajas and self.diagrama is not None and hasattr(self.diagrama, "marcar_prohibido"):
+            self.diagrama.marcar_prohibido(cajas, cursor=False)
 
     def _devolver(self) -> bool:
         """Termina un arrastre que quedó encima de otro elemento: no se mueve; vuelve a su sitio con el aviso."""

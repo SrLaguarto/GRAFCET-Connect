@@ -18,7 +18,8 @@ from ..geometria.base import EVOLUCION_HORIZONTAL, ajustar
 from ..geometria.receptividades import buscar_colocacion
 from ..anotaciones import importar_imagen, editar_texto
 from ..diagrama import H, SX, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones, vista_con_comentarios
-from .constantes import MARGEN_SUELTA, MAX_ETIQUETA_ETAPA, RECINTO_DX, RECINTO_PASO
+from ..geometria.choques import TEXTO_H, TEXTO_W
+from .constantes import MARGEN_SUELTA, MAX_ETIQUETA_ETAPA, MSG_SOLAPE, RECINTO_DX, RECINTO_PASO
 from .utilidades import etiqueta_etapa_nueva, quitar_comillas_vista
 
 
@@ -288,8 +289,13 @@ class _Modelo:
             if datos is None:
                 return None
         parcial = self.parcial_en(p)
+        x, y = self._modelo_en(p, parcial)
+        if not self._nota_cabe(x, y, datos.get("width", TEXTO_W), datos.get("height", TEXTO_H)):
+            self.informar(MSG_SOLAPE)  # encima de otro elemento: no se pone
+            self.cambiado.emit()
+            return None
         ident = self.ed.add_annotation(
-            "text" if tipo == "texto" else "image", self._modelo_en(p, parcial), partialRef=parcial, **datos,
+            "text" if tipo == "texto" else "image", (x, y), partialRef=parcial, **datos,
         )
         self.sel = [ident]
         self.accion = None

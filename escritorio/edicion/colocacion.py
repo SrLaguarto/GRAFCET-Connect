@@ -166,6 +166,15 @@ class _Colocacion:
                 for r in cajas_simultaneidad(t, x, y, pre, post):
                     yield tid, r, ""
 
+    @staticmethod
+    def _huella_ruta(ruta: dict[str, Any], flecha: str | None = None) -> list[Rect]:
+        """Las cajas de los tramos de un recorrido (y, con `flecha`, las de esa punta)."""
+        puntos = ruta["pts"]
+        huella = [geo_choques.caja_trazo((u, v)) for u, v in zip(puntos, puntos[1:]) if u != v]
+        if flecha is not None:
+            huella.extend(geo_choques.caja_trazo(f["pts"]) for f in ruta["arrows"] if f["key"] == flecha)
+        return huella
+
     def _malas_trazo(self, a: dict[str, Any]) -> list[QRectF]:
         ident, tipo = a["id"], a["tipo"]
         if tipo == "estirar":
@@ -176,20 +185,65 @@ class _Colocacion:
             ruta = next((r for r in enlaces(self.M) if r["id"] == ident), None)
             if ruta is None:
                 return []
-            puntos = ruta["pts"]
-            huella = [geo_choques.caja_trazo((u, v)) for u, v in zip(puntos, puntos[1:]) if u != v]
-            if tipo == "flecha":
-                huella.extend(geo_choques.caja_trazo(f["pts"]) for f in ruta["arrows"] if f["key"] == self.flecha)
+            huella = self._huella_ruta(ruta, self.flecha if tipo == "flecha" else None)
             extremos = {ruta["tid"], ruta["sid"]}
 
         # Se comprueba el cruce con la caja visible; un trazo paralelo puede pasar junto a ella.
         cajas = self._obstaculos_trazo(extremos)
         return [QRectF(*r) for r in geo_choques.solapa(cajas, huella, extremos, margen=0)]
 
+    def _encima_de_rutas(self, rutas: list[dict[str, Any]], propios: set[str]) -> dict[str, list[QRectF]]:
+        """Los tramos de `rutas` que quedan encima de un elemento ajeno (la misma comprobación que `_malas_trazo`, de una vez
+        para varios enlaces): ID del enlace -> cajas de sus tramos que cruzan. No cuentan `propios` ni los extremos."""
+        if not rutas:
+            return {}
+        extremos = set(propios).union(*({r["tid"], r["sid"]} for r in rutas))
+        duenos: dict[int, str] = {}
+        huella: list[Rect] = []
+        for r in rutas:
+            for caja in self._huella_ruta(r):
+                duenos[id(caja)] = r["id"]
+                huella.append(caja)
+        malas: dict[str, list[QRectF]] = {}
+        for caja in geo_choques.solapa(list(self._obstaculos_trazo(extremos)), huella, extremos, margen=0):
+            malas.setdefault(duenos[id(caja)], []).append(QRectF(*caja))
+        return malas
+
+    def _tramos_encima(self, propios: set[str], completos: bool = True) -> dict[str, list[QRectF]]:
+        """De los enlaces entre `propios` (con `completos` falso, los que tienen al menos un extremo en `propios`), los que
+        quedan encima de un elemento ajeno: los tramos que se mueven con un grupo, los de una copia, los de una cadena."""
+        def es_suyo(ruta: dict[str, Any]) -> bool:
+            extremos = {ruta["tid"], ruta["sid"]}
+            return extremos <= propios if completos else bool(extremos & propios)
+
+        return self._encima_de_rutas([r for r in enlaces(self.M) if es_suyo(r)], propios)
+
+    def _solapa_ajenos(self, huella: list[QRectF], propios: set[str]) -> list[QRectF]:
+        """Las cajas de `huella` que cruzan una anotación o un trazo de enlace (las cajas de los elementos, `_solapa`)."""
+        cajas = [Rect(*r.getRect()) for r in huella]
+        notas = [(n["id"], Rect(*rect_anotacion(n).getRect()), "") for n in self.M.get("annotations", ())]
+        trazos = [(r["id"], caja, "") for r in enlaces(self.M) for caja in self._huella_ruta(r)]
+        malas = geo_choques.solapa(notas, cajas, propios) + geo_choques.solapa(trazos, cajas, propios, margen=0)
+        return [QRectF(*r) for r in malas]
+
+    def _nota_cabe(self, x: float, y: float, ancho: float, alto: float) -> bool:
+        """Si un texto o una imagen con su esquina en (x, y) del modelo no quedaría encima de otro elemento."""
+        caja = [QRectF(x + SX, y, ancho, alto)]
+        return not (self._solapa(caja, set()) or self._solapa_ajenos(caja, set()))
+
+    def _malas_nota(self, a: dict[str, Any]) -> list[QRectF]:
+        n = self.anotacion(a["id"])
+        if n is None:
+            return []
+        caja = [QRectF(rect_anotacion(n))]
+        return self._solapa(caja, {a["id"]}) or self._solapa_ajenos(caja, {a["id"]})
+
     def _malas_arrastre(self, a: dict[str, Any]) -> list[QRectF]:
         tipo = a.get("tipo")
         if tipo in ("tramo", "flecha", "estirar"):
             return self._malas_trazo(a)
+        if tipo in ("anotacion", "tamano_anotacion"):
+            return self._malas_nota(a)
         propios = set(a["ids"]) if tipo in ("borrador", "grupo") else {a["id"]}
         huella = self._huella_arrastre(a)
         malas = self._solapa(huella, propios)
@@ -209,7 +263,10 @@ class _Colocacion:
             huella_m = [Rect(*r.getRect()) for r in huella]
             propios.update(geo_marcos.ancestros_visuales(self.M, a["id"]))
         cajas = geo_choques.solapa_marcos(huella_m, cajas_m, propios, margen=MARGEN_SOLAPE)
-        return [QRectF(*r) for r in cajas]
+        if cajas or tipo != "grupo":
+            return [QRectF(*r) for r in cajas]
+        tramos = self._tramos_encima(set(a["ids"]) | set(a.get("marcos", ())))  # los enlaces entre ellos van con el grupo
+        return [caja for cajas_ruta in tramos.values() for caja in cajas_ruta]
 
     def _hay_solape(self, a: dict[str, Any]) -> bool:
         return bool(self._malas_arrastre(a))
@@ -321,7 +378,7 @@ class _Colocacion:
         ):
             return []
         qt = QRectF(*caja)
-        return self._solapa([qt], set())
+        return self._solapa([qt], set()) or self._solapa_ajenos([qt], set())
 
     def _libre(self, zona: QRectF, parcial: str | None = None) -> bool:
         """Comprueba los elementos y los marcos ajenos al parcial indicado."""
@@ -365,6 +422,7 @@ class _Colocacion:
             return []
         propios = {i for c in cadenas for i in c}
         antes, sucio = self._pares_solape(propios, True), self.ed.dirty
+        trazos_antes = set(self._tramos_encima(propios, completos=False))
         movidos: list[str] = []
 
         def hacer() -> None:
@@ -373,7 +431,8 @@ class _Colocacion:
                 self.ed, self.M, ids, pos, extensiones, DY, MARGEN_SOLAPE, REJILLA,
             ))
             self.reconstruir()
-            if self._pares_solape(propios, True) - antes:
+            trazos = set(self._tramos_encima(propios, completos=False))
+            if self._pares_solape(propios, True) - antes or trazos - trazos_antes:
                 raise DiagnosticError(Diagnostic("D-FORMATO", MSG_EQUIDISTANCIA))
         # La vista ya es la de ahora al empezar (arriba) y al acabar `hacer`; el refresco de la ventana, uno solo, tras el mensaje.
         motivo = self._atomico("equidistanciar alturas", hacer, hueco=False, vista_actual=True, vista_al_final=True, emitir=False)

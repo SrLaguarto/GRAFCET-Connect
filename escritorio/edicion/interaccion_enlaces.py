@@ -10,7 +10,7 @@ from ..geometria.base import ajustar
 from ..geometria.enlaces import IMAN
 from ..geometria.orientacion import orientacion_automatica
 from ..diagrama import SX, anclas, enlaces, posiciones
-from .constantes import DY, RADIO_UNION, RADIO_UNION_MAX
+from .constantes import DY, HUECOS_DEBAJO, MSG_SOLAPE, MSG_TRAZO_ENCIMA, RADIO_UNION, RADIO_UNION_MAX
 from .utilidades import etiqueta_etapa_nueva
 
 
@@ -667,16 +667,30 @@ class _Enlaces:
             self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
         except DiagnosticError as exc:
             self.rechazar("; ".join(self.sust(d.message) for d in exc.diagnostics), origen, destino)
-        self.cambia()
+            self.cambia()
+            return
+        self.cambia(emitir=False)
+        encima = self._avisar_trazo_encima(t["id"], origen if destino == t["id"] else destino)
+        self.cambiado.emit()
+        self._marcar_encima(encima)
 
-    def anadir_debajo(self) -> str | None:
-        """Con una etapa seleccionada: transición y etapa enlazadas debajo. Con una transición: la etapa que sigue."""
-        if len(self.sel) != 1 or self.sel[0] not in posiciones(self.M):
-            self.mensaje = "Selecciona una etapa o una transición."
-            self.cambiado.emit()
-            return None
-        ident = self.sel[0]
-        x_dib, y = posiciones(self.M)[ident][0] - SX, posiciones(self.M)[ident][1]
+    def _avisar_trazo_encima(self, tid: str, sid: str) -> list[QRectF]:
+        """Tras unir una etapa con una transición: si el enlace nuevo pasa por encima de un elemento ajeno, se queda como está (unir
+        era la intención) pero se avisa y parpadea. El trazado automático solo rodea las vueltas (`grafcet.routing`, carriles) y los
+        comentarios; un enlace que baja no tiene desvío posible. Devuelve las cajas que cruzan, para marcarlas tras redibujar."""
+        rutas = [r for r in enlaces(self.M) if r["tid"] == tid and r["sid"] == sid]
+        malas = self._encima_de_rutas(rutas, set())
+        if not malas:
+            return []
+        if not self.mensaje:
+            self.informar(MSG_TRAZO_ENCIMA)
+        self.parpadear(list(malas))
+        return [caja for cajas in malas.values() for caja in cajas]
+
+    def _crear_debajo(self, ident: str, extra: float) -> list[str] | None:
+        """Lo que crea «Añadir debajo» bajo `ident`, `extra` más abajo de lo normal: sus ID (el último, lo que queda
+        seleccionado), o None si no se puede añadir nada debajo (ya se avisó)."""
+        x_dib, y = posiciones(self.M)[ident][0] - SX, posiciones(self.M)[ident][1] + extra
         ed, parcial = self.ed, self.parcial_de(ident)  # lo de debajo es del parcial de lo seleccionado
         salidas = self._salidas_rama(ident)
         es_paso = ident in self._pasos()
@@ -684,6 +698,7 @@ class _Enlaces:
             x = self._columna_rama(ident, salidas, y + DY, x_dib, alto=46 + (DY if es_paso else 0))
         else:
             x, y = self._pos_modelo_de(ident)
+            y += extra
         if es_paso:
             visibles = self.etiquetas_visibles()
             route_pre = None
@@ -698,9 +713,7 @@ class _Enlaces:
                 nid = ed.add_step(
                     parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + 2 * DY), from_transition=tid,
                 )
-            self.sel = [nid]
-            self.cambia()
-            return nid
+            return [tid, nid]
         t_orig = next((t for t in self.ed.model["transitions"] if t["id"] == ident), None)
         if t_orig is not None:
             with ed.group("añadir debajo"):
@@ -708,9 +721,37 @@ class _Enlaces:
                     parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y + DY),
                     from_transition=ident,
                 )
-            self.sel = [nid]
-            self.cambia()
-            return nid
+            return [nid]
         self.rechazar("No se puede añadir nada debajo de este elemento.", ident)
+        self.cambiado.emit()
+        return None
+
+    def _debajo_encima(self, ident: str, nuevos: list[str]) -> bool:
+        """Si lo que creó «Añadir debajo» (ya dibujado) queda encima de un elemento ajeno: sus cajas o sus enlaces."""
+        propios = set(nuevos)
+        pares = (par for par in self._pares_solape(propios) if not set(par) <= propios | {ident})
+        return any(True for _ in pares) or bool(self._tramos_encima(propios, completos=False))
+
+    def anadir_debajo(self) -> str | None:
+        """Con una etapa seleccionada: transición y etapa enlazadas debajo. Con una transición: la etapa que sigue. Si lo de
+        debajo cae encima de otro elemento (o su enlace lo atraviesa), se prueba más abajo, de DY en DY, hasta HUECOS_DEBAJO
+        sitios; si no hay hueco, no se añade nada y se avisa."""
+        if len(self.sel) != 1 or self.sel[0] not in posiciones(self.M):
+            self.mensaje = "Selecciona una etapa o una transición."
+            self.cambiado.emit()
+            return None
+        ident = self.sel[0]
+        for k in range(HUECOS_DEBAJO):
+            hasta = self._punto_de_deshacer()
+            nuevos = self._crear_debajo(ident, k * DY)
+            if nuevos is None:
+                return None
+            self.reconstruir()
+            if not self._debajo_encima(ident, nuevos):
+                self.sel = [nuevos[-1]]
+                self.cambia()
+                return nuevos[-1]
+            self._deshacer_hasta(hasta)
+        self.informar(MSG_SOLAPE)
         self.cambiado.emit()
         return None

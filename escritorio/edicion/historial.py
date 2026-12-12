@@ -47,6 +47,19 @@ class _Historial:
             self.parpadear(self._encima)
         return None
 
+    def _punto_de_deshacer(self) -> tuple[int, list[Any], bool]:
+        """El estado del historial ahora (para volver a él con `_deshacer_hasta`)."""
+        return len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
+
+    def _deshacer_hasta(self, punto: tuple[int, list[Any], bool]) -> None:
+        """Deshace lo hecho desde `punto` sin dejar rastro: ni pasos de deshacer, ni de rehacer, ni cambios sin guardar."""
+        n, rehacer, sucio = punto
+        while len(self.ed.undo_stack) > n:
+            self.ed.undo()
+        self.ed.redo_stack[:] = rehacer
+        self.ed.dirty = sucio
+        self.reconstruir()
+
     def deshacer(self) -> str | None:
         if not self.ed.undo_stack:
             return None

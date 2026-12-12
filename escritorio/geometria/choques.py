@@ -15,6 +15,7 @@ BARRA_ALTO_MIN = 4
 DESPLAZA_MAX = 600
 DESPLAZA_PASADAS = 4
 EXP_DX, EXP_DY, EXP_PASO, EXP_INTENTOS = 280, 320, 160, 40
+TEXTO_W, TEXTO_H = 200, 100  # la caja con que nace un texto (`Editor.add_annotation`)
 
 
 class Desplazamiento(NamedTuple):
@@ -106,6 +107,8 @@ def huella_ficha(tipo, x, y):
         return Rect(x + SX, y, VACIO_W, VACIO_H + 20)
     if tipo == "accion" or tipo.startswith("accion:") or tipo == "forzado":
         return Rect(x + SX, y - H, ACT_MIN, 2 * H)
+    if tipo == "texto":  # la caja con que nace un texto (la de una imagen se conoce al elegirla)
+        return Rect(x + SX, y, TEXTO_W, TEXTO_H)
     return None
 
 

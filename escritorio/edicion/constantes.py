@@ -43,5 +43,7 @@ CODIGOS = re.compile(rf"\s*\({_CODIGO}(?:\s*[,;]\s*{_CODIGO})*\)|\b{_CODIGO}\s*:
 MSG_ORDEN_SIN_ETAPAS = "Una orden explícita necesita al menos una etapa del parcial: elígela, o usa la forma «Vacía»."
 MSG_SIN_DESTINO = "No hay otro parcial al que forzar: crea un recinto, una macroetapa o un grafcet parcial."
 MSG_EQUIDISTANCIA = "No se puede equidistanciar: algo quedaría encima de otro elemento; apártalo antes"
+MSG_TRAZO_ENCIMA = "El enlace pasa por encima de otro elemento: apártalo o mueve el tramo"  # aviso: unir era la intención
+HUECOS_DEBAJO = 6  # cuántos sitios (de DY en DY, hacia abajo) prueba «Añadir debajo» antes de rechazarlo
 MSG_ORDEN_SUELTA = ("Orden de forzado suelta: no se simula. Elige su parcial destino con doble clic (o en el panel de opciones) y "
                     "arrástrala hasta una etapa (desde el punto de unión de su izquierda) para unirla, o pégala al lado de otra acción.")

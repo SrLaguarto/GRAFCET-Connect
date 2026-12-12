@@ -2111,9 +2111,9 @@ class VistaDiagrama(QGraphicsView):
             )
             self.destino.setZValue(Z_EDIT + 2)
 
-    def marcar_prohibido(self, cajas: list[QRectF] | None) -> None:
+    def marcar_prohibido(self, cajas: list[QRectF] | None, cursor: bool = True) -> None:
         """Pone en rojo las cajas de lo que se arrastra y no se puede colocar donde está (encima de otro elemento), con el
-        cursor de prohibido; None lo quita."""
+        cursor de prohibido (salvo `cursor` falso: lo que ya está colocado y se avisa); None lo quita."""
         for it in self.prohibidos:
             self._retirar_provisional(it)
         self.prohibidos = []
@@ -2124,7 +2124,7 @@ class VistaDiagrama(QGraphicsView):
             it.setZValue(Z_EDIT + 3)
             self.prohibidos.append(it)
         if self.controlador is not None:
-            self.viewport().setCursor(Qt.CursorShape.ForbiddenCursor if cajas else Qt.CursorShape.CrossCursor)
+            self.viewport().setCursor(Qt.CursorShape.ForbiddenCursor if cajas and cursor else Qt.CursorShape.CrossCursor)
 
     def trazo_provisional(self, a: QPointF | None, b: QPointF | None = None) -> None:
         """Línea de ayuda mientras se traza un enlace (None la quita)."""

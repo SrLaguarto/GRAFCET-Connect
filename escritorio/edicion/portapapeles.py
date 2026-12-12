@@ -122,6 +122,12 @@ class _Portapapeles:
             orden_acciones.agrupar_pegadas(self.ed, borradores)
         self._buscar_hueco_fragmento(punto, propios)
 
+    def _copia_encima(self, propios: set[str]) -> bool:
+        """Si algo de lo pegado queda encima de un elemento ajeno: sus cajas, o los tramos de los enlaces entre ellos."""
+        if any(not ({a, b} <= propios) for a, b in self._pares_solape(propios)):
+            return True
+        return bool(self._tramos_encima(propios))
+
     def _buscar_hueco_fragmento(self, punto: QPointF, propios: set[str]) -> None:
         self.reconstruir()
         base = {i: xy for i, xy in layout_from_presentation(self.ed.presentation).items() if i in propios}
@@ -131,7 +137,7 @@ class _Portapapeles:
         base.update({n["id"]:(n["x"],n["y"]) for n in self.ed.annotations() if n["id"] in propios})
         anterior = (0, 0)
         candidatos = geo_choques.posiciones_hueco(punto.toTuple())
-        while any(not ({a, b} <= propios) for a, b in self._pares_solape(propios)):
+        while self._copia_encima(propios):
             dx, dy = next(candidatos)
             if (dx, dy) != anterior:
                 rutas = self._rutas_con_grupo(propios, dx - anterior[0], dy - anterior[1])
