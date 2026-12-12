@@ -2,13 +2,13 @@
 from collections import OrderedDict, defaultdict
 from typing import Any
 
-from grafcet.routing import NORMAL, TALLO_T, orientacion, punto_t
+from grafcet.routing import TALLO_T, orientacion, punto_t
 
 from .acciones import acciones_etapa, extra, geometria_acciones
-from .base import BARRA_GROSOR, H, MARGEN_MARCO_X, MARGEN_MARCO_Y, SIMUL, SX, TB, VACIO_H, VACIO_W
+from .base import H, MARGEN_MARCO_X, MARGEN_MARCO_Y, SX, TB, VACIO_H, VACIO_W
 from .base import MedirComentario, MedirTexto, Punto, Rect, barra, posiciones
 from .choques import MARGEN_SOLAPE
-from .enlaces import _vigentes, enlaces, simul_d
+from .enlaces import _vigentes, cajas_simultaneidad, enlaces
 from .textos import MARGEN_COMENTARIO, hay_comentarios_anclados, rects_comentarios, rects_textos_t
 
 
@@ -186,19 +186,14 @@ def _comentarios_vigentes(
 def _anotar_transicion(t, tx, ty, pid, pos, medir, anotar):
     pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
     post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
+    for r in cajas_simultaneidad(t, tx, ty, pre, post):
+        anotar(pid, r.left(), r.top(), r.right(), r.bottom())
     if orientacion(t) != "abajo":  # transición girada: su trazo, sus tramos rectos y sus textos
-        n = NORMAL[orientacion(t)]
         for u, v in ((0, -TB), (0, TB), (-TALLO_T if not pre else 0, 0), (TALLO_T if not post else 0, 0)):
             anotar(pid, *punto_t(t, tx, ty, u, v), *punto_t(t, tx, ty, u, v))
         for r in rects_textos_t(t, tx, ty, medir):
             if r is not None:
                 anotar(pid, r.left(), r.top(), r.right(), r.bottom())
-        for signo, otros, hay in ((-1, pre, len(pre) > 1 or t.get("simulPre")), (1, post, t.get("simulPost"))):
-            if hay:
-                vs = [(p[0] - tx) * n[0] + (p[1] - ty) * n[1] for p in otros] + [0.0]
-                for u in (signo * SIMUL, signo * (SIMUL + BARRA_GROSOR)):
-                    for v in (min(vs) - 8, max(vs) + 8):
-                        anotar(pid, *punto_t(t, tx, ty, u, v), *punto_t(t, tx, ty, u, v))
         return
     anotar(pid, tx - TB, ty - (TALLO_T if not pre else 0), tx + TB, ty + (TALLO_T if not post else 0))
     if t.get("showLabel", True):
@@ -206,14 +201,6 @@ def _anotar_transicion(t, tx, ty, pid, pos, medir, anotar):
         anotar(pid, tx - TB - 6 - w, ty - 12, tx - TB - 6, ty + 9)
     if t.get("cond"):
         anotar(pid, tx + TB + 8, ty - 12, tx + TB + 8 + medir(t["cond"], 14), ty + 9)
-    if len(pre) > 1 or t.get("simulPre"):  # el doble trazo de una divergencia o convergencia simultánea
-        xs = [p[0] for p in pre] + [tx]
-        d = simul_d(t, tx, ty, pre, -1)
-        anotar(pid, min(xs) - 8, ty - d - BARRA_GROSOR, max(xs) + 8, ty - d)
-    if t.get("simulPost"):
-        xs = [p[0] for p in post] + [tx]
-        d = simul_d(t, tx, ty, post, 1)
-        anotar(pid, min(xs) - 8, ty + d, max(xs) + 8, ty + d + BARRA_GROSOR)
 
 
 _CACHE_CAJAS_PARCIALES: OrderedDict[tuple[Any, ...], dict[str, dict[str, float]]] = OrderedDict()

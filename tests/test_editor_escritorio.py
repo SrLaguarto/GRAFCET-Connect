@@ -1282,15 +1282,15 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         self.assertEqual(ruta()['pts'], inicial)
         e.rehacer()
-        # La altura del tramo superior también es manual.
+        # La altura del tramo superior también es manual. Se mantiene por debajo de t1.
         h = next(h for h in ruta()['handles'] if h['segment'] == 3)
-        self.arrastrar_dibujo(h['pos'], (h['pos'][0], 120))
-        self.assertEqual(ruta()['pts'][3][1], 120)
+        self.arrastrar_dibujo(h['pos'], (h['pos'][0], 160))
+        self.assertEqual(ruta()['pts'][3][1], 160)
         self.assertEqual(e.ed.model['revisionId'], revision)
         e.ed.move('2', 340, 240)
         e.cambia()
         self.assertEqual(ruta()['pts'][2][0], 700)
-        self.assertEqual(ruta()['pts'][3][1], 120)
+        self.assertEqual(ruta()['pts'][3][1], 160)
         self.assertEqual(ruta()['pts'][-1], (440, 218))
         self.assertFalse(hasattr(self.w.props, 'r_auto'))
 

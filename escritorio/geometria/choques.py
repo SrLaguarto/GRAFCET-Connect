@@ -124,13 +124,12 @@ def elementos(M, acciones, ordenes, medir, medir_comentario) -> list[tuple[str, 
     return out
 
 
-def solapa(elementos, huella: list[Rect], propios: set[str]) -> list[Rect]:
-    """Las cajas de `huella` que quedan a menos de MARGEN_SOLAPE de otro elemento (no cuentan los `propios`, ni las
+def solapa(elementos, huella: list[Rect], propios: set[str], margen: float = MARGEN_SOLAPE) -> list[Rect]:
+    """Las cajas de `huella` que cruzan el margen de otro elemento (no cuentan los `propios`, ni las
     acciones de una etapa que se mueve)."""
-    m = MARGEN_SOLAPE
-    otros = [r for i, r, etapa in elementos if i not in propios and etapa not in propios]
-    ampliadas = ((h, h.adjusted(-m, -m, m, m)) for h in huella)
-    return [h for h, ampliada in ampliadas if any(ampliada.intersects(r) for r in otros)]
+    otros = [r.limites() for i, r, etapa in elementos if i not in propios and etapa not in propios and r.w and r.h]
+    ampliadas = ((h, h.adjusted(-margen, -margen, margen, margen).limites()) for h in huella)
+    return [h for h, ampliada in ampliadas if any(cruza(ampliada, r) for r in otros)]
 
 
 def _limites_zona(rects: list[Rect]) -> tuple[float, float, float, float]:
@@ -265,13 +264,19 @@ def choques(M, clave: str, disposicion: str, previas, medir,
     return out
 
 
+def caja_trazo(puntos) -> Rect:
+    """Caja de un tramo recto o una flecha, con una unidad de grosor por lado."""
+    xs, ys = zip(*puntos)
+    x, y = min(xs), min(ys)
+    return Rect(x - 1, y - 1, max(xs) - x + 2, max(ys) - y + 2)
+
+
 def huella_acciones(cajas, trazos, previas):
     m = MARGEN_SOLAPE
     huella = [Rect(ax, cy - H - extra(a)[0], w, 2 * H + extra(a)[0] + extra(a)[1]).adjusted(-m, -m, m, m)
               for a, ax, cy, w in cajas
               if (a.get("id", ""), *(round(v, 1) for v in (ax, cy - H, w, 2 * H)), *extra(a)) not in previas]
-    lineas = [Rect(min(x1, x2) - 1, min(y1, y2) - 1, abs(x2 - x1) + 2, abs(y2 - y1) + 2).adjusted(0, 0, m, 0)
-              for tramo in trazos for (x1, y1), (x2, y2) in zip(tramo, tramo[1:])]
+    lineas = [caja_trazo((a, b)).adjusted(0, 0, m, 0) for tramo in trazos for a, b in zip(tramo, tramo[1:])]
     return huella, lineas
 
 

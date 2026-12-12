@@ -6,9 +6,13 @@ from PySide6.QtCore import QPointF, QRectF
 from grafcet.diagnostics import Diagnostic, DiagnosticError
 from ..geometria import acciones as geo_acciones, choques as geo_choques, marcos as geo_marcos
 from ..geometria import equidistancia as geo_equidistancia, textos as geo_textos
-from ..geometria.base import Rect, esquina_parcial, rect_marco
+from ..anotaciones import rect as rect_anotacion
+from ..geometria.base import Rect, barra, esquina_parcial, rect_marco
 from ..geometria.choques import DESPLAZA_PASADAS, MARGEN_SOLAPE
-from ..diagrama import ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, medida_comentario, posiciones
+from ..geometria.enlaces import cajas_simultaneidad
+from ..diagrama import (
+    ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones,
+)
 from .constantes import DY, MSG_EQUIDISTANCIA
 
 
@@ -120,8 +124,72 @@ class _Colocacion:
         cajas = getattr(self.diagrama, "cajas_acciones", None) or []
         return [QRectF(*r) for r in geo_choques.huella_arrastre(a, self._elementos_geometricos, cajas)]
 
+    def _marcos_del_trazo(self, extremos: set[str], barras: list[dict[str, Any]]) -> set[str]:
+        nodos = extremos | {i for b in barras for i in b["arriba"] + b["abajo"]}
+        parciales = {
+            n["partial"] for clave in ("steps", "macros", "transitions")
+            for n in self.M[clave] if n["id"] in nodos and n.get("partial")
+        }
+        contenedores = set(parciales)
+        for pid in parciales:
+            contenedores.update(geo_marcos.ancestros_visuales(self.M, pid))
+        return contenedores
+
+    def _obstaculos_trazo(self, extremos: set[str]):
+        """Cajas visibles. Una acción sigue contando aunque pertenezca a una etapa del enlace."""
+        barras = [b for b in self.M["bars"] if b["id"] in extremos]
+        contenedores = self._marcos_del_trazo(extremos, barras)
+        for i, r, _ in self._elementos_geometricos():
+            if r.h:
+                yield i, r, ""
+        for b in self.M["bars"]:
+            if b["kind"] == "O":
+                yield b["id"], geo_choques.caja_obstaculo_barra(*barra(b), self._alto_minimo_barra), ""
+        for n in self.M.get("annotations", ()):
+            yield n["id"], Rect(*rect_anotacion(n).getRect()), ""
+        for pid, b in cajas_parciales(self.M).items():
+            if pid not in contenedores:
+                yield pid, rect_marco(b), ""
+
+        pos = posiciones(self.M)
+        for t in self.M["transitions"]:
+            tid = t["id"]
+            if tid in extremos:
+                continue
+            x, y = pos[tid]
+            for r in geo_textos.rects_textos_t(t, x, y, _Pintor.ancho):
+                if r is not None:
+                    yield tid, r, ""
+            if t.get("simulPre") or t.get("simulPost") or len(t.get("preDib", t["pre"])) > 1:
+                pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
+                post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
+                for r in cajas_simultaneidad(t, x, y, pre, post):
+                    yield tid, r, ""
+
+    def _malas_trazo(self, a: dict[str, Any]) -> list[QRectF]:
+        ident, tipo = a["id"], a["tipo"]
+        if tipo == "estirar":
+            b = self._barra(ident)
+            huella = [geo_choques.caja_obstaculo_barra(*barra(b), self._alto_minimo_barra)]
+            extremos = {ident}
+        else:
+            ruta = next((r for r in enlaces(self.M) if r["id"] == ident), None)
+            if ruta is None:
+                return []
+            puntos = ruta["pts"]
+            huella = [geo_choques.caja_trazo((u, v)) for u, v in zip(puntos, puntos[1:]) if u != v]
+            if tipo == "flecha":
+                huella.extend(geo_choques.caja_trazo(f["pts"]) for f in ruta["arrows"] if f["key"] == self.flecha)
+            extremos = {ruta["tid"], ruta["sid"]}
+
+        # Se comprueba el cruce con la caja visible; un trazo paralelo puede pasar junto a ella.
+        cajas = self._obstaculos_trazo(extremos)
+        return [QRectF(*r) for r in geo_choques.solapa(cajas, huella, extremos, margen=0)]
+
     def _malas_arrastre(self, a: dict[str, Any]) -> list[QRectF]:
         tipo = a.get("tipo")
+        if tipo in ("tramo", "flecha", "estirar"):
+            return self._malas_trazo(a)
         propios = set(a["ids"]) if tipo in ("borrador", "grupo") else {a["id"]}
         huella = self._huella_arrastre(a)
         malas = self._solapa(huella, propios)

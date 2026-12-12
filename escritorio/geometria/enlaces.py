@@ -29,6 +29,19 @@ def _otros_t(t: dict[str, Any], pos: dict[str, Punto], signo: int) -> list[Punto
     return [pos[i] for i in ids if i in pos]
 
 
+def cajas_simultaneidad(t, tx: float, ty: float, pre: list[Punto], post: list[Punto]):
+    """Cajas de los dobles trazos propios de una transición, en su orientación visible."""
+    nx, ny = routing.NORMAL[orientacion(t)]
+    for signo, otros, hay in ((-1, pre, len(pre) > 1 or t.get("simulPre")), (1, post, t.get("simulPost"))):
+        if not hay:
+            continue
+        vs = [(x - tx) * nx + (y - ty) * ny for x, y in otros] + [0.0]
+        u = signo * simul_d(t, tx, ty, otros, signo)
+        x0, y0 = routing.punto_t(t, tx, ty, u, min(vs) - 8)
+        x1, y1 = routing.punto_t(t, tx, ty, u + signo * BARRA_GROSOR, max(vs) + 8)
+        yield Rect(min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+
+
 # Las listas de las que dependen los recorridos (`grafcet.routing.enlaces` solo lee estas).
 _ENTRADAS = ("links", "steps", "macros", "transitions", "bars", "linkStyles", "draftActions")
 

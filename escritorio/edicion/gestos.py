@@ -324,6 +324,7 @@ class _Gestos:
             a["movido"] = True
             self.reconstruir()
             self.redibujar.emit()
+            self._marcar_solape(a)
             return True
         if a and a.get("tipo") == "borrador":  # una acción suelta que se mueve (con las que lleva pegadas)
             x, y = self._modelo(QPointF(p.x() - a["dx"], p.y() - a["dy"]))
@@ -348,6 +349,7 @@ class _Gestos:
                 a.update(x=x0, ancho=x1 - x0, movido=True)
                 self._fotograma()
                 self.redibujar.emit()
+                self._marcar_solape(a)
             return True
         if a and a.get("tipo") == "grupo":  # varios seleccionados que se mueven juntos
             if not a["movido"] and (p - a["start"]).manhattanLength() < 4:
@@ -462,7 +464,7 @@ class _Gestos:
                 self._marcar_solape(None)
                 self.mover_grupo(a["ids"], a["x"], a["y"], unir=True)
                 return True
-            if a["movido"] and a.get("tipo") not in ("flecha", "tramo", "estirar") and self._hay_solape(a):
+            if a["movido"] and self._hay_solape(a):
                 return self._devolver()  # encima de otro elemento: vuelve a su sitio
             self._marcar_solape(None)
             if a["movido"]:  # un arrastre entero es una sola operación de deshacer
