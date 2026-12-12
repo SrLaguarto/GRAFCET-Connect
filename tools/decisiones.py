@@ -716,9 +716,11 @@ RESPUESTAS_CHAT: dict[str, str] = {"7.7": "A", "7.2": "B", "7.6": "B", "8.1": "C
 # las anteriores. N-36: dos escrituras simultáneas del mismo valor (2.1 A).
 # N-99: una etapa que se desactiva con el evento también ejecuta su acción por evento (5.2 A).
 # N-109 (12-dic-2026): el forzado que nace gana en esa misma evolución (7.2 A).
+# N-30 (12-dic-2026): una etapa inestable no tiene efecto, la salida continua leída es la estable (8.2 B).
+# N-37 (12-dic-2026): las asignaciones simultáneas leen el valor anterior, intercambio (2.2 A).
 # N-73 (8-dic-2026): arranque vacío con advertencia (6.1 B). N-88: fuente de nivel con imposición continua (6.2 B).
 RESPUESTAS_NORMA: dict[str, str] = {"2.1": "A", "5.2": "A", "6.1": "B", "6.2": "B",
-                                   "7.2": "A"}
+                                   "7.2": "A", "8.2": "B", "2.2": "A"}
 
 # Lo que el programa aplica hoy: el comparador muestra si la respuesta guardada ya está incorporada
 RESPUESTAS_INCORPORADAS: dict[str, str] = {**{k: v for k, (v, _) in RESPUESTAS_HOJA_08.items()}, **RESPUESTAS_COMPARADOR,

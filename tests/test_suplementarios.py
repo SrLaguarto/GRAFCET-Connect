@@ -162,18 +162,18 @@ class Hallazgos(unittest.TestCase):
         ])
 
     def test_SH10_leer_salida_continua(self):
-        """REQ-ACT-01: hallazgo H-10, cerrado por el comparador (8.2 C): se lee según la situación del momento, también la inestable."""
+        """REQ-ACT-01: hallazgo H-10; con 8.2 C elegida a mano (por defecto B, N-30) se lee la situación inestable."""
         m = M().var("p").var("y", "output").var("luz", "output").step("A", True).step("B").step("C")
         m.trans("t1", ["A"], ["B"], "p").cont("B", "y").trans("t2", ["B"], ["C"], "y").cont("C", "luz")
-        s = session(m.compile(), batches=[(S, 0, {"p": True})])
+        s = session(m.compile(), batches=[(S, 0, {"p": True})], options={"8.2": "C"})
         s.run()
         self.assertEqual((s.z.situation, s.z.outputs["y"], s.z.outputs["luz"]), ({"C"}, False, True))
         self.assertEqual(records(s, "estable")[-1]["virtualSteps"], ["B"], "B es inestable: y no llega a salir")
         self.assertIn("D-CAPACIDAD-NO-SOPORTADA", {d.code for d in m.validate({"8.2": "detener"}).diagnostics})
-        # Con acción limitada, la lectura respeta el límite
+        # Con acción limitada, la lectura 8.2 C respeta el límite (con B, NOT y ve y = 0 al arrancar y franquea ya)
         m = M().var("p").var("y", "output").step("A", True).step("B").step("C")
         m.cont("A", "y", limit_us=2 * S).trans("t", ["A"], ["B"], "NOT y").trans("u", ["B"], ["C"], "p")
-        s = session(m.compile(), batches=[(5 * S, 0, {"p": True})])
+        s = session(m.compile(), batches=[(5 * S, 0, {"p": True})], options={"8.2": "C"})
         s.advance_to(S)
         self.assertEqual(s.z.situation, {"A"})
         s.advance_to(3 * S)
@@ -420,7 +420,7 @@ class ConflictosAlCompilar(unittest.TestCase):
             self.assertFalse(res.can_simulate, f"caso {i} no debe compilar")
         m7 = M().var("p").var("x", "internal", "int").var("y", "internal", "int").step("A", True).step("B")
         m7.trans("t", ["A"], ["B"], "p").stored("B", "x", "activation", "y").stored("B", "y", "activation", "x")
-        res = m7.validate()  # hoja 08, 2.2 B: dependencia cruzada
+        res = m7.validate({"2.2": "B"})  # hoja 08, 2.2 B elegida a mano: dependencia cruzada
         self.assertIn("D-DEPENDENCIA-CRUZADA", {d.code for d in res.diagnostics})
         self.assertFalse(res.can_simulate)
 

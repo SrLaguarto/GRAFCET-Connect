@@ -50,7 +50,7 @@ FINDINGS = {
     "H-07": "Valor inicial distinto de cero: no se admite; se usa una acción al activar (hoja 08 1.5)",
     "H-08": "Parcial dentro de otro sin encapsulante: no se admite (8.1 C)",
     "H-09": "Base temporal compuesta (P-IMP-176, revisada por N-95 el 11-12-2026)",
-    "H-10": "Lectura de salidas continuas en expresiones: según la situación del momento (8.2 C)",
+    "H-10": "Lectura de salidas continuas en expresiones: valor de la última situación estable (8.2 B)",
     "H-18": "Momento de aplicación del forzado: el destino evoluciona y el forzado se aplica después (7.2 B)",
     "H-23": "La lectura «recorrido» de U-03, aplicada literalmente, produce ciclos transitorios sin fin",
     "H-24": "Acciones al activar o desactivar de las etapas que cambia un forzado: se ejecutan (7.8 A)",
@@ -132,12 +132,14 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
     _c("acciones.memorizadas", "Acciones memorizadas al activar, desactivar o por evento", "provisional", "I (U-01)", "REQ-ACT-02"),
     _c("acciones.activacion-condicionada", "Acción al activar/desactivar con condición adicional", "no-soportada",
        "no implementada en esta iteración", "REQ-ACT-02"),
-    _c("acciones.conflicto", "Conflicto de escritura y dependencia cruzada: no compila si es seguro; si no, se detiene",
-       "provisional", "P-IMP-16; decisión del responsable, 11-dic-2026, N-36 (2.1 A) y hoja 08 2.2 B", "REQ-ACT-03"),
+    _c("acciones.conflicto", "Conflicto de escritura (dependencia cruzada solo con 2.2 B): no compila si es seguro; "
+       "si no, se detiene", "provisional",
+       "P-IMP-16; decisión del responsable, 11-dic-2026, N-36 (2.1 A); 12-dic-2026, N-37 (2.2 A)", "REQ-ACT-03"),
     _c("acciones.lecturas-contexto", "Lo asignado en un instante se ve en ese mismo instante; vale la última asignación",
        "provisional", "decisión del responsable, hoja 08 2.3 A y 2.4 A", "REQ-ACT-05"),
-    _c("acciones.salidas-continuas-leidas", "Leer salidas continuas en expresiones: valor según la situación del momento, "
-       "también la inestable", "provisional", "decisión del responsable, comparador 27-10-2026, 8.2 C (cierra H-10)", "REQ-ACT-01"),
+    _c("acciones.salidas-continuas-leidas", "Leer salidas continuas en expresiones: valor de la última situación estable"
+       "; las de una etapa inestable no tienen efecto", "provisional",
+       "decisión del responsable, 12-dic-2026, N-30 (8.2 B; antes 8.2 C)", "REQ-ACT-01"),
     _c("parciales.actividad", "activePartial sobre parcial sin hijos", "provisional", "I (U-01)", "REQ-JER-01"),
     _c("parciales.anidados", "Parcial dentro de otro: solo como recinto de una encapsulante o expansión de una macroetapa "
        "del parcial dueño; sin encapsulante no compila", "provisional", "decisión del responsable, chat 27-10-2026, 8.1 C (cierra H-08)", "REQ-JER-01", "REQ-MOD-07"),
@@ -204,7 +206,8 @@ SEMANTIC_OPTIONS: dict[str, dict[str, Any]] = {
     "2.1": _opt("A", "U-05: varias asignaciones simultáneas a la misma variable", {
         "A": "Todas leen el valor anterior; si coinciden, una sola escritura",
         "B": "Se acumulan, una detrás de otra (orden de identificador)", "C": "Conflicto"}),
-    "2.2": _opt("B", "U-05: dependencia cruzada entre asignaciones simultáneas", {
+    "2.2": _opt("A", "U-05: dependencia cruzada entre asignaciones simultáneas (decisión del responsable, "
+                  "12-dic-2026, N-37)", {
         "A": "Todas leen el estado anterior (intercambio)", "B": "Error: no compila o se detiene"}),
     "2.3": _opt("A", "U-05: receptividad que lee un valor asignado en el mismo instante", {
         "A": "Ve el valor nuevo", "B": "Ve el valor de antes del instante"}),
@@ -264,7 +267,8 @@ SEMANTIC_OPTIONS: dict[str, dict[str, Any]] = {
     "8.1": _opt("C", "H-08: parcial dentro de otro (ownerRef del documento 09)", {
         "detener": _STOP, "A": "Cuenta también las etapas de los hijos", "B": "Solo las etapas propias",
         "C": "Sin encapsulante no se admite: no compila"}),
-    "8.2": _opt("C", "H-10: leer una salida continua en una expresión", {
+    "8.2": _opt("B", "H-10: leer una salida continua en una expresión (decisión del responsable, "
+                  "12-dic-2026, N-30)", {
         "detener": _STOP, "A": "Prohibido: no compila", "B": "Valor de la situación estable anterior",
         "C": "Valor según la situación inestable del momento"}),
 }

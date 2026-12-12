@@ -322,17 +322,18 @@ class Acciones(unittest.TestCase):
         self.assertEqual(got, [1, 1, 2])
 
     def test_T15c_lecturas_cruzadas_dependencia_cruzada(self):
-        """Hoja 08, 2.2 B: x := y con y := x simultáneas es una dependencia cruzada; no compila."""
+        """Hoja 08, 2.2 B elegida a mano (por defecto A, N-37): x := y con y := x es dependencia cruzada."""
         m = M().var("p").var("x", "internal", "int").var("yv", "internal", "int").step("A", True).step("B")
         m.trans("t", ["A"], ["B"], "p").stored("B", "x", "activation", "yv").stored("B", "yv", "activation", "x")
-        res = m.validate()
+        res = m.validate({"2.2": "B"})
         self.assertIn("D-DEPENDENCIA-CRUZADA", {d.code for d in res.diagnostics})
         self.assertFalse(res.can_simulate)
         # Si solo se sabe al ejecutar (ramas independientes con la misma entrada), se detiene sin elegir valores
         m2 = M().var("p").var("x", "internal", "int").var("yv", "internal", "int").step("A", True).step("B").step("C").step("D")
         m2.trans("t", ["A"], ["B"], "p").trans("u", ["C"], ["D"], "p")
         m2.stored("B", "x", "activation", "yv").stored("D", "yv", "activation", "x")
-        s = declared(m2.compile(), ["A", "C"], values={"x": 2, "yv": 5}, batches=[(1 * S, 0, {"p": True})])
+        s = declared(m2.compile(), ["A", "C"], values={"x": 2, "yv": 5}, batches=[(1 * S, 0, {"p": True})],
+                     options={"2.2": "B"})
         s.run()
         self.assertEqual(last_diag(s).code, "D-DEPENDENCIA-CRUZADA")
         self.assertEqual((s.z.values["x"], s.z.values["yv"]), (2, 5))
