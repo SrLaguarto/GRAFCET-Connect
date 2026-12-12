@@ -498,6 +498,9 @@ class InterfazZ(unittest.TestCase):
                 if operacion == 'recinto':
                     e.colocar('encapsulante', QPointF(800, 600))
                     sid = e.sel[0]
+                    # REC2 (P-IMP-235): nace con su recinto G1; se quita para empezar sin destino
+                    e.seleccionar([p["id"] for p in e.M["partials"] if p.get("ownerStep") == sid])
+                    e.borrar()
                 e.colocar('forzado', QPointF(200, 200))
                 e.configurar_orden(e.sel[0])
                 self.assertEqual(e.mensaje, MSG_SIN_DESTINO)
