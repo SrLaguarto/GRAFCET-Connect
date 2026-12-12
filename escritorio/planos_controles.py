@@ -30,16 +30,6 @@ AVISO_NO_CABE = (
 )
 
 
-def comprobar_cabe(modelo, ajustes):
-    """Rechaza antes de crear la hoja una selección que necesita recorte o varias páginas."""
-    from .laminas import DocumentoLaminas
-    try:
-        documento = DocumentoLaminas(modelo, {}, ajustes)
-    except ValueError as exc:
-        raise ValueError(AVISO_NO_CABE) from exc
-    if documento.total != 1:
-        raise ValueError(AVISO_NO_CABE)
-
 
 class BarraPlanos(BarraAdaptable):
     """Barra adaptable de Planos con API compatible con `actions()` y `widgetForAction()`."""
@@ -162,6 +152,18 @@ class ControlesPlanos:
             prioridad=PRIORIDAD_BAJA,
             estilo_boton=Qt.ToolButtonStyle.ToolButtonTextBesideIcon,
             compacto="icono",
+        )
+
+        p.a_cortar_grafcet = QAction("Cortar", p)
+        p.a_cortar_grafcet.setCheckable(True)
+        p.a_cortar_grafcet.setToolTip("Cortar el GRAFCET en el enlace de una transición a una etapa")
+        p.a_cortar_grafcet.toggled.connect(p.corte.al_alternar)
+        p.barra.registrar_accion(
+            p.a_cortar_grafcet,
+            ident="cortar_grafcet",
+            prioridad=PRIORIDAD_MEDIA,
+            estilo_boton=Qt.ToolButtonStyle.ToolButtonTextOnly,
+            compacto="Cortar",
         )
 
         p.barra.agregar_espaciador(ancho_min=estilo.E2, peso=1)

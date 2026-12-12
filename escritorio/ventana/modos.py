@@ -518,6 +518,7 @@ class Modos:
                 self._sincronizar_boton_es()
                 return
             self.panel_planos.aplicar()
+            self.panel_planos.salir_del_lienzo()
         if destino == 1:
             self._escala_es()
         if destino==2:
@@ -528,6 +529,8 @@ class Modos:
         self.paginas_es.setCurrentIndex(destino)
         if destino != 0 and self._mensaje_es_seleccion:
             self.statusBar().clearMessage()
+        if destino == 2:
+            self.panel_planos.actualizar_aviso_desborde()
         if destino == 0 and anterior != 0:
             # El contenido oculto conserva geometrías viejas al cambiar de pantalla.
             # Restaurar el ancho del panel, o solo su pestaña si está plegado.
@@ -607,20 +610,23 @@ class Modos:
         if e is None or self.modo!='editar' or not e.sel:return
         self.panel_planos.aplicar()
         from ..hojas import CrearHoja
-        d=CrearHoja(e,self)
+        d = CrearHoja(e, self)
         try:
-            if not d.exec():return
-            ident=d.destino.currentData()
+            if not d.exec():
+                return
+            ident = d.destino.currentData()
+            refs = e.copiar_fragmento().selected
             if ident is None:
-                from ..hojas import dibujo_vinculado
-                from ..planos_controles import comprobar_cabe
                 cfg = d.configuracion or d.valores()
-                comprobar_cabe(dibujo_vinculado(e, e.copiar_fragmento().selected), cfg)
-                ident=e.ed.add_plan_page(None,d.configuracion or d.valores(),d.nombre.text().strip() or None)
-            e.cambia();self.panel_planos.mostrar(ident);self.panel_planos.insertar(e.copiar_fragmento().selected);self.mostrar_hoja(ident)
+                ident = e.ed.add_plan_page(None, cfg, d.nombre.text().strip() or None)
+            e.cambia()
+            self.panel_planos.mostrar(ident)
+            self.panel_planos.insertar(refs)
+            self.mostrar_hoja(ident)
         except (OSError, ValueError, RuntimeError) as exc:
             avisar(self, "Enviar a plano", str(exc))
-        finally:d.deleteLater()
+        finally:
+            d.deleteLater()
 
     def mostrar_hoja(self,ident):
         if self.modo == "simular":

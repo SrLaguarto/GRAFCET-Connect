@@ -13,15 +13,17 @@ from . import estilo
 from .bloques import FlowLayout
 from .componentes_comunes import MenuGrafcet
 from .dialogo_base import avisar
-from .laminas import DialogoLaminas, DocumentoHoja, DocumentoLaminas, exportar_pdf_documentos
+from .laminas import CapaHoja, DialogoLaminas, DocumentoHoja, exportar_pdf_documentos
 from .paneles import PestanaPanel
+from .planos_colocacion import AVISO_DESBORDE, calcular_encaje, posicion_inicial
 from .planos_controles import ControlesPlanos, AVISO_NO_CABE
+from .planos_corte import CortePlanos
+from .planos_vinculos import terminales_entre_hojas
 
 _ACTUAL = object()
 ROL_NUMERO = Qt.ItemDataRole.UserRole + 1
 ROL_FORMATO = Qt.ItemDataRole.UserRole + 2
 UMBRAL_PLEGADO_PLANOS = 1050
-PORCENTAJES_ENCAJE = (100.0, 90.0, 80.0, 75.0, 70.0, 65.0, 60.0, 55.0, 50.0)
 CAMPOS_PROYECTO = (
     "titulo",
     "proyecto",
@@ -184,7 +186,7 @@ class MesaVaciaPlanos(QWidget):
         raiz.addWidget(tarjeta, 0, Qt.AlignmentFlag.AlignCenter)
         raiz.addStretch(1)
 
-    def actualizar_resumen(self, info: dict | None, pct_a4: float | None = None, pct_a3: float | None = None) -> None:
+    def actualizar_resumen(self, info: dict | None) -> None:
         """Adapta la tarjeta vacía al proyecto abierto para crear hoja con GRAFCET en 1 clic."""
         self.etiqueta_titulo.setText(self._TITULO_DEFECTO)
         if not info or not info.get("etapas") or self._al_crear_con_grafcet is None:
@@ -203,20 +205,11 @@ class MesaVaciaPlanos(QWidget):
             f"«{titulo}» · {etapas} {sufijo}. Crea tu primera hoja con el GRAFCET ya colocado."
         )
         self.etiqueta_desc.setVisible(True)
-        if pct_a4 is not None:
-            self.b_crear_primera.setText(f"Crear hoja A4 con GRAFCET ({int(pct_a4)} %)")
-            self._accion_primaria = lambda: self._al_crear_con_grafcet("A4", "vertical")
-            if pct_a3 is not None:
-                self.b_crear_a3.setText(f"Crear hoja A3 horizontal ({int(pct_a3)} %)")
-                self._accion_a3 = lambda: self._al_crear_con_grafcet("A3", "horizontal")
-                self.b_crear_a3.show()
-            else:
-                self.b_crear_a3.hide()
-        else:
-            texto_a3 = f"Crear hoja A3 con GRAFCET ({int(pct_a3)} %)" if pct_a3 is not None else "Crear hoja A3"
-            self.b_crear_primera.setText(texto_a3)
-            self._accion_primaria = lambda: self._al_crear_con_grafcet("A3", "horizontal")
-            self.b_crear_a3.hide()
+        self.b_crear_primera.setText("Crear hoja A4 con GRAFCET (100 %)")
+        self._accion_primaria = lambda: self._al_crear_con_grafcet("A4", "vertical")
+        self.b_crear_a3.setText("Crear hoja A3 horizontal (100 %)")
+        self._accion_a3 = lambda: self._al_crear_con_grafcet("A3", "horizontal")
+        self.b_crear_a3.show()
         self.b_crear_vacia.show()
         self.escalar()
 
@@ -412,6 +405,7 @@ class PaginaPlanos(QWidget):
         self.dimension_timer=QTimer(self);self.dimension_timer.setSingleShot(True);self.dimension_timer.setInterval(0);self.dimension_timer.timeout.connect(self.dimensionar)
         self.guardar_timer=QTimer(self);self.guardar_timer.setSingleShot(True);self.guardar_timer.setInterval(400);self.guardar_timer.timeout.connect(self.aplicar)
         raiz=QVBoxLayout(self);raiz.setContentsMargins(estilo.E3,estilo.E2,estilo.E3,estilo.E3);raiz.setSpacing(estilo.E2)
+        self.corte = CortePlanos(self)
         self.controles = ControlesPlanos(self, raiz)
         self.titulo = QLabel("Planos"); self.titulo.hide()
         self._en_estrecho = None
@@ -586,6 +580,7 @@ class PaginaPlanos(QWidget):
         self._colocar_zoom()
 
     def liberar_editor(self):
+        self.corte.cancelar()
         if self.editor:
             self.caja_zoom.setParent(self)
             self.caja_zoom.hide()
@@ -733,6 +728,7 @@ class PaginaPlanos(QWidget):
         i = self.editor.vista.capa
         if not 0 <= i < len(self.graficos):
             return
+        self.corte.cancelar()
         self.aplicar()
         del self.graficos[i]
         self.editor.vista.seleccionado = False
@@ -752,7 +748,7 @@ class PaginaPlanos(QWidget):
         self.ventana._titulo_ventana()
         self.actualizar_acciones()
         self.actualizar_titulo()
-        self.miniatura()
+        self.miniatura(True)
 
     def mostrar(self, ident=_ACTUAL):
         if self.cargando:
@@ -879,26 +875,27 @@ class PaginaPlanos(QWidget):
         e.ed._txn("configurar hoja y cajetín", cambiar, view_only=True)
         return cambio_proy
 
-    def _actualizar_resumen_vacio(self) -> None:
+    def _actualizar_resumen_vacio(self):
+        from .hojas import catalogo_traer
         e = self.ventana.edicion
-        if e is None:
-            self.vacio.actualizar_resumen(None)
+        self.vacio.actualizar_resumen(catalogo_traer(e) if e is not None else None)
+
+    def actualizar_aviso_desborde(self):
+        if self.a_cortar_grafcet.isChecked() or self.ventana.paginas_es.currentIndex() != 2:
             return
-        from .hojas import catalogo_traer, dibujo_vinculado
-        info = catalogo_traer(e)
-        if not info["etapas"] or not info["todo"]:
-            self.vacio.actualizar_resumen(info)
-            return
-        modelo_vinc = dibujo_vinculado(e, info["todo"])
-        cfg_a4 = self._ajustes_formato(e, "A4", "vertical")
-        cfg_a3 = self._ajustes_formato(e, "A3", "horizontal")
-        res_a4 = self._calcular_encaje_modelo(modelo_vinc, cfg_a4)
-        res_a3 = self._calcular_encaje_modelo(modelo_vinc, cfg_a3)
-        self.vacio.actualizar_resumen(
-            info,
-            res_a4[0] if res_a4 is not None else None,
-            res_a3[0] if res_a3 is not None else None,
-        )
+        barra = self.ventana.statusBar()
+        doc = self.editor.documento if self.editor is not None else None
+        if doc is not None and doc.se_sale():
+            if barra.currentMessage() != AVISO_DESBORDE:
+                barra.showMessage(AVISO_DESBORDE)
+        elif barra.currentMessage() == AVISO_DESBORDE:
+            barra.clearMessage()
+
+    def salir_del_lienzo(self):
+        self.corte.cancelar()
+        barra = self.ventana.statusBar()
+        if barra.currentMessage() == AVISO_DESBORDE:
+            barra.clearMessage()
 
     def cargar(self, ident):
         self.aplicar()
@@ -912,6 +909,7 @@ class PaginaPlanos(QWidget):
             if e is None and v is None:
                 self._actualizar_resumen_vacio()
                 self.vacio.show()
+                self.actualizar_aviso_desborde()
                 return
             if ident is None:
                 self.graficos = []
@@ -919,6 +917,7 @@ class PaginaPlanos(QWidget):
                 self.vacio.setText("Todavía no hay hojas de plano")
                 self._actualizar_resumen_vacio()
                 self.vacio.show()
+                self.actualizar_aviso_desborde()
                 self.actualizar_acciones()
                 return
             hoja = next(h for h in e.ed.sheet_links() if h["id"] == ident)
@@ -943,6 +942,7 @@ class PaginaPlanos(QWidget):
             self.editor.documentos_proyecto = self.documentos_hojas
             self.editor.centrar = self.centrar_grafico
             self.editor.vista.colocar = self.colocar
+            self.editor.vista.al_mover_capa = self.actualizar_aviso_desborde
             self.editor.vista.elegir_capa = self.elegir_grafico
             self.editor.vista.eliminar_grafico = self.eliminar_grafico
             self.editor.vista.desplazar_grupo = self.desplazar_seleccion
@@ -981,6 +981,7 @@ class PaginaPlanos(QWidget):
             self._aplicar_compacto()
             self._aplicar_plegado_responsive()
             self.dimensionar()
+            self.actualizar_aviso_desborde()
             self.dimension_timer.start()
         except (ValueError,OSError,RuntimeError,StopIteration) as exc:
             self.vacio.setText(str(exc));self.vacio.show();self.actualizar_acciones()
@@ -988,7 +989,12 @@ class PaginaPlanos(QWidget):
 
     def cambiado(self):
         if self.cargando:return
-        self.navegacion();self.actualizar_acciones();self.actualizar_titulo();self.dimensionar();self.guardar_timer.start()
+        self.navegacion()
+        self.actualizar_acciones()
+        self.actualizar_titulo()
+        self.dimensionar()
+        self.actualizar_aviso_desborde()
+        self.guardar_timer.start()
 
     def aplicar(self):
         self.guardar_timer.stop()
@@ -1047,6 +1053,7 @@ class PaginaPlanos(QWidget):
             self.a_deshacer: bool(e is not None and editar and e.ed.undo_stack),
             self.a_rehacer: bool(e is not None and editar and e.ed.redo_stack),
             self.a_cortar: puede_copiar,
+            self.a_cortar_grafcet: con_doc and editar and bool(self.graficos) and not ed.editando_plantilla,
             self.a_copiar: puede_copiar,
             self.a_pegar: puede_pegar,
             self.a_borrar: hay_sel,
@@ -1059,6 +1066,8 @@ class PaginaPlanos(QWidget):
         self._habilitadas = {accion: bool(activo) for accion, activo in estado.items()}
         for control, activo in estado.items():
             control.setEnabled(bool(activo))
+        if not self.a_cortar_grafcet.isEnabled():
+            self.corte.cancelar()
         if ed is not None:
             ed.vista.editable = editar
         if self.ventana.panel_planos is self:
@@ -1066,8 +1075,9 @@ class PaginaPlanos(QWidget):
 
     def miniatura(self,todas=False):
         if not self.editor or not self.editor.documento or self.origen is not self.ventana.edicion:return
-        from .laminas import DocumentoHoja
-        hojas={h['id']:h for h in self.ventana.edicion.ed.sheet_links()}
+        orden = self.ventana.edicion.ed.sheet_links()
+        hojas = {h["id"]: h for h in orden}
+        vinculos = self.vinculos_hojas([self.graficos_hoja(h) for h in orden]) if todas else None
         for i in range(self.lista.count()):
             item=self.lista.item(i);ident=item.data(Qt.ItemDataRole.UserRole)
             if not todas and ident!=self.hoja_id:continue
@@ -1075,7 +1085,7 @@ class PaginaPlanos(QWidget):
                 h=hojas.get(ident)
                 if h is None:continue
                 d = self.editor.documento if ident == self.hoja_id else DocumentoHoja(
-                    self.modelo_hoja(h), self.editor.estado, h["ajustes"], False
+                    self.modelo_hoja(h, orden, vinculos), self.editor.estado, h["ajustes"], False
                 )
                 pix=QPixmap(116,82);pix.fill(QColor(estilo.MESA));p=QPainter(pix)
                 try:
@@ -1089,14 +1099,9 @@ class PaginaPlanos(QWidget):
         if not self.editor or not self.editor.documento:
             return self.factor_zoom
         if self.automatico:
-            d = self.editor.documento
-            v = self.editor.area.viewport()
-            if v.width() <= 24 or v.height() <= 24:
-                return self.factor_zoom
-            return max(
-                0.01,
-                min((v.width() - 24) / d.ancho, (v.height() - 24) / d.alto) / (96.0 / 25.4),
-            )
+            vista = self.editor.vista
+            if vista.width() > 24 and vista.height() > 24:
+                return max(0.01, vista._escala_hoja() / (96.0 / 25.4))
         return self.factor_zoom
 
     def _actualizar_etiqueta_zoom(self) -> None:
@@ -1160,10 +1165,8 @@ class PaginaPlanos(QWidget):
             if not self.editor or not self.editor.documento:
                 return
             vista = self.editor.vista
-            doc = self.editor.documento
-            k = min((vista.width() - 24) / doc.ancho, (vista.height() - 24) / doc.alto)
-            cx = (vista.width() - doc.ancho * k) / 2 + caja.center().x() * k
-            cy = (vista.height() - doc.alto * k) / 2 + caja.center().y() * k
+            k, origen = vista.transformacion_hoja()
+            cx, cy = (origen + caja.center() * k).toTuple()
             area = self.editor.area
             area.horizontalScrollBar().setValue(round(cx - area.viewport().width() / 2))
             area.verticalScrollBar().setValue(round(cy - area.viewport().height() / 2))
@@ -1176,14 +1179,16 @@ class PaginaPlanos(QWidget):
             return
         d = self.editor.documento
         v = self.editor.vista
+        v.limites_planos = d.limites_vista()
         pol = Qt.ScrollBarPolicy.ScrollBarAlwaysOff if self.automatico else Qt.ScrollBarPolicy.ScrollBarAsNeeded
         self.editor.area.setHorizontalScrollBarPolicy(pol)
         self.editor.area.setVerticalScrollBarPolicy(pol)
         if self.automatico:
             v.resize(self.editor.area.viewport().size())
         else:
-            v.resize(round(d.ancho * 96 / 25.4 * self.factor_zoom) + 24,
-                     round(d.alto * 96 / 25.4 * self.factor_zoom) + 24)
+            escala = 96 / 25.4 * self.factor_zoom
+            v.resize(min(16777215, round(v.limites_planos.width() * escala) + 24),
+                     min(16777215, round(v.limites_planos.height() * escala) + 24))
         self._actualizar_etiqueta_zoom()
         v.update()
         self._colocar_zoom()
@@ -1251,12 +1256,20 @@ class PaginaPlanos(QWidget):
             if obj is area.viewport():local=local-vista.pos()
             punto=vista.punto_hoja(local);pantalla=local+vista.pos()
             self.zoom(factor)
-            d=self.editor.documento;k=min((vista.width()-24)/d.ancho,(vista.height()-24)/d.alto)
-            nuevo=QPointF((vista.width()-d.ancho*k)/2+punto.x()*k,(vista.height()-d.alto*k)/2+punto.y()*k)
+            escala, origen = vista.transformacion_hoja()
+            nuevo = origen + punto * escala
             h,v=area.horizontalScrollBar(),area.verticalScrollBar();delta=nuevo+vista.pos()-pantalla
             h.setValue(round(h.value()+delta.x()));v.setValue(round(v.value()+delta.y()));return True
         if event.type()==QEvent.Type.NativeGesture and event.gestureType()==Qt.NativeGestureType.ZoomNativeGesture:
             self.zoom(max(.2,1+event.value()));return True  # el pellizco de un panel táctil (macOS, Linux)
+        if obj is self.editor.vista and self.a_cortar_grafcet.isChecked():
+            if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
+                self.corte.cancelar()
+                return True
+            if (event.type() == QEvent.Type.MouseButtonPress
+                    and event.button() == Qt.MouseButton.LeftButton):
+                self.corte.pulsar(obj.punto_hoja(event.position()))
+                return True
         if event.type()==QEvent.Type.MouseButtonPress and event.button()==Qt.MouseButton.LeftButton and obj is self.editor.vista:
             vista=self.editor.vista;t=vista.textos
             if vista.gesto_grupo(event):
@@ -1283,14 +1296,33 @@ class PaginaPlanos(QWidget):
         if 'grafcets' in hoja:return copy.deepcopy(hoja['grafcets'])
         return [{'refs':hoja['refs'],'porcentaje':max(50,min(200,100/float(hoja['ajustes']['escala']))),'offset_mm':[float(x) for x in hoja['ajustes']['offset_mm']]}] if hoja['refs'] else []
 
-    def modelo_hoja(self,hoja=None):
+    def vinculos_hojas(self, graficos_por_hoja):
+        return terminales_entre_hojas(self.ventana.edicion.M, graficos_por_hoja)
+
+    def modelo_capa(self, grafico, terminales):
         from .hojas import dibujo_vinculado
-        graficos=self.graficos if hoja is None else self.graficos_hoja(hoja)
-        refs=list(dict.fromkeys(r for g in graficos for r in g['refs']))
-        modelo=dibujo_vinculado(self.ventana.edicion,refs)
-        hojas=self.ventana.edicion.ed.sheet_links()
-        modelo['_numero_hoja']=next((i+1 for i,h in enumerate(hojas) if h['id']==(self.hoja_id if hoja is None else hoja['id'])),1);modelo['_total_hojas']=len(hojas)
-        modelo['_graficos']=[dict(g,modelo=dibujo_vinculado(self.ventana.edicion,g['refs'])) for g in graficos]
+        return dibujo_vinculado(self.ventana.edicion, grafico["refs"], terminales)
+
+    def modelo_hoja(self, hoja=None, hojas=None, vinculos=None):
+        from .hojas import dibujo_vinculado
+        graficos = self.graficos if hoja is None else self.graficos_hoja(hoja)
+        ident = self.hoja_id if hoja is None else hoja["id"]
+        if hojas is None:
+            hojas = self.ventana.edicion.ed.sheet_links()
+        numero, nombre = next(
+            ((i, h["nombre"]) for i, h in enumerate(hojas, 1) if h["id"] == ident),
+            (1, "Hoja 1"),
+        )
+        if vinculos is None:
+            vinculos = self.vinculos_hojas([
+                graficos if h["id"] == ident else self.graficos_hoja(h) for h in hojas
+            ])
+        refs = list(dict.fromkeys(r for g in graficos for r in g["refs"]))
+        modelo = dibujo_vinculado(self.ventana.edicion, refs)
+        modelo.update(_numero_hoja=numero, _nombre_hoja=nombre, _total_hojas=len(hojas))
+        modelo["_graficos"] = [
+            dict(g, modelo=self.modelo_capa(g, vinculos[numero, i])) for i, g in enumerate(graficos)
+        ]
         return modelo
 
     def navegacion(self):
@@ -1419,12 +1451,13 @@ class PaginaPlanos(QWidget):
             return [self.editor.documento] if self.editor and self.editor.documento else []
         estado = {} if self.ventana.modo == "editar" or self.ventana.v is None else self.ventana.v.state()
         docs = []
+        vinculos = self.vinculos_hojas([self.graficos_hoja(h) for h in hojas])
         for h in hojas:
             if self.editor and self.editor.documento and h["id"] == self.hoja_id:
                 docs.append(self.editor.documento)
                 continue
             try:
-                docs.append(DocumentoHoja(self.modelo_hoja(h), estado, h["ajustes"], False))
+                docs.append(DocumentoHoja(self.modelo_hoja(h, hojas, vinculos), estado, h["ajustes"], False))
             except ValueError as exc:
                 raise ValueError(f"La hoja «{h['nombre']}» no se puede exportar: {exc}") from exc
         return docs
@@ -1576,6 +1609,8 @@ class PaginaPlanos(QWidget):
         menu = MenuGrafcet(vista)
         a_centrar = menu.addAction("Centrar", self.centrar_grafico)
         a_centrar.setEnabled(self.editor.b_centrar.isEnabled())
+        a_cortar = menu.addAction("Cortar", lambda: self.corte.activar(capa))
+        a_cortar.setEnabled(self.a_cortar_grafcet.isEnabled())
         a_pegar = menu.addAction("Pegar", lambda: self.portapapeles_texto("pegar", punto))
         a_pegar.setEnabled(editable and self._portapapeles_texto is not None)
         objetivo = self._objetivo_dependencia_en(capa, punto)
@@ -1707,8 +1742,7 @@ class PaginaPlanos(QWidget):
             return
         for (tipo, i), delta in cambios.items():
             destino = cajas[tipo, i].translated(delta)
-            valido = documento.capas[i].posicion_valida(destino) if tipo == "grafcet" else hoja.contains(destino)
-            if not valido:
+            if tipo == "texto" and not hoja.contains(destino):
                 self.ventana.statusBar().showMessage("La selección no cabe en esa posición de la hoja.", 5000)
                 return
 
@@ -1730,23 +1764,20 @@ class PaginaPlanos(QWidget):
                 editor.modelo = self.modelo_hoja()
                 editor.textos_cambiados()
             else:
-                self.actualizar_grafico()
+                self.actualizar_posiciones()
             self.aplicar()
 
-    def cambiar_tamano(self,valor):
-        if not self.editor or not self.graficos:return
-        i=max(0,self.grafico_actual);anterior=self.graficos[i]['porcentaje'];self.graficos[i]['porcentaje']=valor
-        self.actualizar_grafico()
-        if self.editor.documento is None:
-            self.graficos[i]['porcentaje'] = anterior
-            self.actualizar_grafico()
-            self.elegir_grafico(i)
-            avisar(
-                self,
-                'Tamaño del GRAFCET',
-                'Ese tamaño no cabe en la zona de dibujo. Mueve el GRAFCET o elige una hoja mayor.',
-            )
+    def actualizar_posiciones(self):
+        self.editor.documento.actualizar_posiciones(self.graficos)
+        for modelo_capa, grafico in zip(self.editor.modelo["_graficos"], self.graficos):
+            modelo_capa.update(grafico)
+        self.cambiado()
+
+    def cambiar_tamano(self, valor):
+        if self.editor is None or self.editor.documento is None or not self.graficos:
             return
+        self.graficos[max(0, self.grafico_actual)]["porcentaje"] = valor
+        self.actualizar_posiciones()
         self.aplicar()
 
     def centrar_grafico(self):
@@ -1756,52 +1787,23 @@ class PaginaPlanos(QWidget):
         self.colocar([float(offset[0])+delta.x(),float(offset[1])+delta.y()])
 
     def colocar(self,offset):
-        if not self.graficos:return
-        self.graficos[max(0,self.editor.vista.capa)]['offset_mm']=offset;self.actualizar_grafico();self.aplicar()
-
-    @staticmethod
-    def _calcular_encaje_modelo(modelo_vinc: dict, cfg: dict, existentes: list[QRectF] = ()) -> tuple[float, list[float]] | None:
-        for pct in PORCENTAJES_ENCAJE:
-            cfg_p = copy.deepcopy(cfg)
-            cfg_p.update(
-                modo="escala",
-                escala=100.0 / pct,
-                unidad_mm=25.4 / 96,
-                offset_mm=[0.0, 0.0],
-                _interior_completo=True,
-            )
-            try:
-                d = DocumentoLaminas(modelo_vinc, {}, cfg_p, False)
-            except ValueError:
-                continue
-            if d.total != 1:
-                continue
-            r = d.destino(0)
-            if not existentes:
-                centrado = d.ajustar_posicion(r.translated(d.contenido.center() - r.center()), r)
-                if d.posicion_valida(centrado):
-                    return pct, [float(centrado.left() - r.left()), float(centrado.top() - r.top())]
-            max_y = max(1, int(d.contenido.height() - r.height()) + 1)
-            max_x = max(1, int(d.contenido.width() - r.width()) + 1)
-            for y in range(0, max_y, 5):
-                for x in range(0, max_x, 5):
-                    candidato = r.translated(x, y)
-                    if d.posicion_valida(candidato) and not any(c.intersects(candidato) for c in existentes):
-                        return pct, [float(x), float(y)]
-        return None
+        if not self.graficos or self.editor.documento is None:
+            return
+        grafico = self.graficos[max(0, self.editor.vista.capa)]
+        if grafico["offset_mm"] == offset:
+            return
+        grafico["offset_mm"] = offset
+        self.actualizar_posiciones()
+        self.aplicar()
 
     def encajar_grafico(self) -> None:
         """Ajusta la escala del GRAFCET seleccionado para que quepa y quede centrado en la zona útil."""
-        if not self.editor or not self.graficos:
-            return
-        from .hojas import dibujo_vinculado
-        e = self.ventana.edicion
-        if e is None:
+        if not self.editor or not self.editor.documento or not self.graficos:
             return
         i = max(0, min(self.grafico_actual, len(self.graficos) - 1))
         cfg = self.editor.valores()
-        modelo_vinc = dibujo_vinculado(e, self.graficos[i]["refs"])
-        encaje = self._calcular_encaje_modelo(modelo_vinc, cfg)
+        modelo_vinc = self.editor.documento.capas[i].modelo
+        encaje = calcular_encaje(modelo_vinc, cfg)
         if encaje is None:
             avisar(self, "Encajar GRAFCET", AVISO_NO_CABE)
             return
@@ -1811,11 +1813,11 @@ class PaginaPlanos(QWidget):
         self.tamano.blockSignals(True)
         self.tamano.setValue(pct)
         self.tamano.blockSignals(False)
-        self.actualizar_grafico()
+        self.actualizar_posiciones()
         self.aplicar()
 
     def crear_primera_con_grafcet(self, formato: str = "A4", orientacion: str = "vertical") -> None:
-        """Crea la primera hoja en el formato pedido y coloca el diagrama entero autoencajado."""
+        """Crea la primera hoja en el formato pedido y coloca el diagrama entero al 100 %."""
         e = self.ventana.edicion
         if e is None:
             return
@@ -1827,52 +1829,35 @@ class PaginaPlanos(QWidget):
         self._ocultar_deshacer_hoja()
         self.aplicar()
         cfg = self._ajustes_formato(e, formato, orientacion)
-        modelo_vinc = dibujo_vinculado(e, info["todo"])
-        encaje = self._calcular_encaje_modelo(modelo_vinc, cfg)
-        if encaje is None:
-            avisar(self, "Crear hoja", AVISO_NO_CABE)
-            return
-        pct, offset = encaje
+        capa = CapaHoja(dibujo_vinculado(e, info["todo"]), {}, cfg)
+        offset = posicion_inicial(capa, [])
         nombre = self._nombre_nueva_hoja(e.ed.sheet_links())
         ident = e.ed.add_plan_page(None, cfg, nombre)
-        e.ed.set_page_graphics(ident, [{"refs": info["todo"], "porcentaje": pct, "offset_mm": offset}])
+        e.ed.set_page_graphics(ident, [{"refs": info["todo"], "porcentaje": 100.0, "offset_mm": offset}])
         e.cambia()
         self.mostrar(ident)
-        if self.editor is not None and pct < 100.0:
-            self.editor._fijar_error(f"GRAFCET encajado al {int(pct)} % para caber en la hoja.")
 
     def insertar(self, refs):
-        from .hojas import dibujo_vinculado, expandir_recintos
+        from .hojas import expandir_recintos
         if not refs:
             raise ValueError("Selecciona elementos del GRAFCET")
         e = self.ventana.edicion
-        refs_exp = expandir_recintos(e, list(dict.fromkeys(refs)))
-        anterior = copy.deepcopy(self.graficos)
+        self.aplicar()
+        refs_exp = expandir_recintos(e, refs)
+        nuevo = {"refs": refs_exp, "porcentaje": 100.0, "offset_mm": [0.0, 0.0]}
+        graficos = [*self.graficos, nuevo]
+        hojas = e.ed.sheet_links()
+        numero = next(i for i, h in enumerate(hojas, 1) if h["id"] == self.hoja_id)
+        grupos = [graficos if h["id"] == self.hoja_id else self.graficos_hoja(h) for h in hojas]
+        vinculos = self.vinculos_hojas(grupos)
         cfg = self.editor.valores()
-        existentes = (
-            [c.destino(0).adjusted(-2, -2, 2, 2) for c in self.editor.documento.capas]
-            if self.editor.documento is not None and hasattr(self.editor.documento, "capas")
-            else []
-        )
-        modelo_vinc = dibujo_vinculado(e, refs_exp)
-        encaje = self._calcular_encaje_modelo(modelo_vinc, cfg, existentes)
-        if encaje is None:
-            if not existentes:
-                raise ValueError(AVISO_NO_CABE)
-            raise ValueError(
-                "No hay sitio libre para esta selección: no cabe ni encajándola al 50 %. "
-                "Añade otra hoja o mueve los GRAFCET existentes."
-            )
-        pct, sitio = encaje
-        nuevo = {"refs": refs_exp, "porcentaje": pct, "offset_mm": sitio}
-        self.graficos.append(nuevo)
-        try:
-            e.ed.set_page_graphics(self.hoja_id, self.graficos)
-            e.cambia()
-            self.mostrar(self.hoja_id)
-            self.elegir_grafico(len(self.graficos) - 1)
-            if self.editor is not None and pct < 100.0:
-                self.editor._fijar_error(f"GRAFCET encajado al {int(pct)} % para caber en la hoja.")
-        except (ValueError, RuntimeError):
-            self.graficos = anterior
-            raise
+        capas = [
+            CapaHoja(self.modelo_capa(g, vinculos[numero, i]), {}, cfg, g["porcentaje"], g["offset_mm"])
+            for i, g in enumerate(graficos)
+        ]
+        nuevo["offset_mm"] = posicion_inicial(capas[-1], [c.destino(0) for c in capas[:-1]])
+        e.ed.set_page_graphics(self.hoja_id, graficos)
+        self.graficos = graficos
+        e.cambia()
+        self.mostrar(self.hoja_id)
+        self.elegir_grafico(len(self.graficos) - 1)

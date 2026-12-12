@@ -1,5 +1,4 @@
 """SG1: remates de interfaz 1.1.1; ejecutable suelto con la raíz del repositorio en sys.path."""
-import copy
 import json
 from pathlib import Path
 import sys
@@ -24,7 +23,7 @@ if QT:
     from test_editor_cadenas import BaseQt
     from escritorio import carpetas, estilo, leyenda
     from escritorio.favoritos import LADO_MINI, PREDETERMINADOS, icono_mini
-    from escritorio.planos_controles import AVISO_NO_CABE
+    from escritorio.planos_colocacion import AVISO_DESBORDE
     from grafcet.laminas import ajustes_lamina
     from grafcet.plantillas_tecnicas import plantilla_tecnica
 else:
@@ -186,30 +185,33 @@ class Interfaz111(BaseQt):
         self.assertEqual(archivo.read_bytes(), b"contenido anterior")
         self.assertEqual(list(antigua.iterdir()), [archivo])
 
-    def test_SG106_traer_no_cabe_aviso_y_hoja_intacta(self):
-        """REQ-EDT-11: aviso con instrucciones, sin reducir el dibujo ni cambiar la hoja."""
+    def test_SG106_traer_fuera_de_la_hoja_al_100(self):
+        """REQ-EDT-11: Traer conserva la selección al 100 % y avisa si se sale."""
         w, e, p, hoja, a = self.plano()
         b = e.poner_etapa(QPointF(100, 5000))
         e.seleccionar([a, b])
-        antes = copy.deepcopy(e.ed.sheet_links())
         w.destino_traer = (e, hoja)
-        with mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:
-            w.confirmar_traer()
-        self.assertEqual(aviso.call_args.args[2], AVISO_NO_CABE)
-        self.assertEqual(e.ed.sheet_links(), antes)
+        w.confirmar_traer()
+        grafico = p.graficos[-1]
+        self.assertEqual(set(grafico["refs"]), {a, b})
+        self.assertEqual(grafico["porcentaje"], 100)
+        self.assertTrue(p.editor.documento.se_sale())
+        self.assertEqual(w.statusBar().currentMessage(), AVISO_DESBORDE)
 
-    def test_SG114_enviar_a_hoja_nueva_no_crea_hoja_si_no_cabe(self):
-        """REQ-EDT-11: la segunda ruta de entrada también rechaza antes de crear la hoja."""
+    def test_SG114_enviar_a_hoja_nueva_fuera_de_la_hoja_al_100(self):
+        """REQ-EDT-11: Enviar crea una hoja aunque la selección se salga al 100 %."""
         w, e = self.ventana()
         a = e.poner_etapa(QPointF(100, 60))
         b = e.poner_etapa(QPointF(100, 5000))
         e.seleccionar([a, b])
-        antes = copy.deepcopy(e.ed.sheet_links())
-        with mock.patch("escritorio.hojas.CrearHoja.exec", return_value=1), \
-                mock.patch("escritorio.ventana.QMessageBox.warning") as aviso:
+        with mock.patch("escritorio.hojas.CrearHoja.exec", return_value=1):
             w.enviar_seleccion_lamina()
-        self.assertEqual(aviso.call_args.args[2], AVISO_NO_CABE)
-        self.assertEqual(e.ed.sheet_links(), antes)
+        hoja, = e.ed.sheet_links()
+        grafico, = hoja["grafcets"]
+        self.assertEqual(set(grafico["refs"]), {a, b})
+        self.assertEqual(grafico["porcentaje"], 100)
+        self.assertTrue(w.panel_planos.editor.documento.se_sale())
+        self.assertEqual(w.statusBar().currentMessage(), AVISO_DESBORDE)
 
     def test_SG107_barra_una_fila_y_navegacion_por_miniaturas(self):
         """REQ-EDT-11: contenido/salida/vista, sin distintivo ni navegación inferior duplicados."""
@@ -222,7 +224,8 @@ class Interfaz111(BaseQt):
             self.bombear()
             acciones = p.barra.actions()
             visibles = [a for a in acciones if a.isVisible()]
-            self.assertEqual(visibles, [p.a_nueva, p.a_texto, p.a_centrar, p.a_imprimir, p.a_exportar])
+            esperadas = [p.a_nueva, p.a_texto, p.a_centrar, p.a_cortar_grafcet, p.a_imprimir, p.a_exportar]
+            self.assertEqual(visibles, esperadas)
             botones = [p.barra.widgetForAction(accion) for accion in visibles]
             self.assertEqual(len({b.y() for b in botones}), 1)
             for boton in botones:

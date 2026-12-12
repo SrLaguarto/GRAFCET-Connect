@@ -137,7 +137,7 @@ class PruebasF2bPlanos(BaseQt):
         self.assertTrue(w.aviso_traer.isVisible())
         w.cancelar_traer()
 
-    def test_SF2B_03_encaje_automatico_y_pantalla_vacia_inteligente(self):
+    def test_SF2B_03_crear_al_100_y_encajar_manualmente(self):
         """La pantalla vacía propone A4 autoencajado o A3 horizontal y los preajustes de escala funcionan."""
         w, e, s1 = self._preparar()
         # Diagrama alto (~1020 u ≈ 270 mm) que requiere encaje para caber en A4 vertical.
@@ -153,17 +153,17 @@ class PruebasF2bPlanos(BaseQt):
 
         self.assertIsNotNone(p.editor)
         self.assertEqual(p.lista.count(), 1)
-        pct = p.graficos[0]["porcentaje"]
-        self.assertGreaterEqual(pct, 50.0)
-        self.assertLess(pct, 100.0)
-        self.assertIn("encajado", p.editor.error.text().lower())
+        self.assertEqual(p.graficos[0]["porcentaje"], 100.0)
+        self.assertTrue(p.editor.documento.se_sale())
 
         p.b_tamano_50.click()
         QApplication.processEvents()
         self.assertEqual(p.graficos[0]["porcentaje"], 50.0)
         p.b_encajar_grafico.click()
         QApplication.processEvents()
-        self.assertEqual(p.graficos[0]["porcentaje"], pct)
+        self.assertGreaterEqual(p.graficos[0]["porcentaje"], 50.0)
+        self.assertLess(p.graficos[0]["porcentaje"], 100.0)
+        self.assertFalse(p.editor.documento.se_sale())
 
     def test_SF2B_04_escala_normalizada_y_margen_informativo(self):
         """La escala del cajetín ofrece S/E y normalizadas ISO y el margen es una ficha informativa."""

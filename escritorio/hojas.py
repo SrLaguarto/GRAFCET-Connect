@@ -226,7 +226,7 @@ def catalogo_traer(edicion) -> dict:
     }
 
 
-def dibujo_vinculado(edicion, refs):
+def dibujo_vinculado(edicion, refs, terminales=()):
     from .edicion import Edicion
     frag = edicion.copiar_fragmento(refs)
     elegidos = set(refs)
@@ -252,6 +252,8 @@ def dibujo_vinculado(edicion, refs):
     for bar in salida.get("bars", []):
         for k in ("arriba", "abajo"):
             bar[k] = [i for i in bar[k] if i in elegidos]
+    if terminales:
+        salida["_terminales"] = tuple(terminales)
     _comentarios_del_plano(salida)
     resolver(salida)  # los recorridos de lo que queda (los de la vista completa ya no valen: se filtraron las listas)
     return salida

@@ -152,11 +152,20 @@ class PlanosIntegrados(BaseQt):
         ruta=Path(self.tmp.name)/'hoja.svg';d.exportar_svg(ruta);svg=ruta.read_text(encoding='utf-8').lower();self.assertIn('segundo',svg);self.assertNotIn('#e5e0d8',svg);self.assertNotIn('#326dcb',svg)
         d.exportar_pdf(Path(self.tmp.name)/'hoja.pdf');self.assertGreater((Path(self.tmp.name)/'hoja.pdf').stat().st_size,1000)
 
-    def test_SPAG15_insertar_sin_sitio_no_cambia_hoja(self):
-        """REQ-EDT-11: una selección que no cabe se rechaza sin insertar parcialmente ni reducirla a escondidas."""
-        w,e,s=self.preparar();otro=e.ed.add_step('g','2',at=(0,3000));e.cambia();self.crear_hoja(e,[s]);p=self.pulsar_planos();antes=copy.deepcopy(e.ed.presentation)
-        with self.assertRaisesRegex(ValueError,'no cabe'):p.insertar([s,otro])
-        self.assertEqual(e.ed.presentation,antes);self.assertEqual(len(p.graficos),1)
+    def test_SPAG15_insertar_sin_sitio_coloca_debajo_al_100(self):
+        """REQ-EDT-11: una selección sin hueco se coloca al 100 % debajo de las anteriores."""
+        w, e, s = self.preparar()
+        otro = e.ed.add_step("g", "2", at=(0, 3000))
+        e.cambia()
+        self.crear_hoja(e, [s])
+        p = self.pulsar_planos()
+        antes = copy.deepcopy(p.graficos[0])
+        p.insertar([s, otro])
+        self.assertEqual(p.graficos[0], antes)
+        self.assertEqual(p.graficos[1]["porcentaje"], 100)
+        a, b = [c.destino(0) for c in p.editor.documento.capas]
+        self.assertGreaterEqual(b.top(), a.bottom())
+        self.assertTrue(p.editor.documento.se_sale())
 
     def test_SPAG16_enviar_a_hoja_existente_y_escalas_independientes(self):
         """REQ-EDT-11: Enviar a plano permite elegir una hoja existente y conserva el tamaño de sus otras selecciones."""
@@ -364,15 +373,18 @@ class PlanosIntegrados(BaseQt):
             self.app.sendEvent(v.viewport(),QContextMenuEvent(QContextMenuEvent.Reason.Mouse,p,v.viewport().mapToGlobal(p)))
         self.assertEqual(capturado[-1].text(),'Enviar a plano…');self.assertTrue(capturado[-2].isSeparator());self.assertEqual(sum(a.text()=='Enviar a plano…' for a in capturado),1)
 
-    def test_SPAG31_marco_completo_sin_invadir_cajetin_con_raton(self):
-        """REQ-EDT-05, REQ-EDT-11: se puede colocar a la izquierda del cajetín, pero no encima, y deshacer el arrastre."""
+    def test_SPAG31_marco_completo_al_mover_sobre_cajetin_con_raton(self):
+        """REQ-EDT-05, REQ-EDT-11: el arrastre sobre el cajetín marca el GRAFCET y se puede deshacer."""
         from grafcet.plantillas_tecnicas import plantilla_tecnica
         from PySide6.QtCore import QRectF
         w,e,s=self.preparar();self.crear_hoja(e,[s]);p=self.pulsar_planos();p.editor.establecer_plantilla(plantilla_tecnica(420,297));p.aplicar();p.editor.vista.capa=0;p.colocar([20,250]);QApplication.processEvents()
         d=p.editor.documento;rect=d.capas[0].destino(0);caja=QRectF(*d.plantilla.p['title_box']);self.assertGreater(rect.bottom(),caja.top());self.assertLess(rect.right(),caja.left());self.assertFalse(rect.intersects(caja));antes=p.graficos[0]['offset_mm'][:]
         v=p.editor.vista;a=self.punto_mm(v,rect.center().x(),rect.center().y());b=self.punto_mm(v,caja.center().x(),caja.center().y())
         QTest.mousePress(v,Qt.MouseButton.LeftButton,pos=a);QTest.mouseMove(v,b);QTest.mouseRelease(v,Qt.MouseButton.LeftButton,pos=b)
-        self.assertFalse(p.editor.documento.capas[0].destino(0).intersects(caja));w.a_deshacer.trigger();self.assertEqual(p.graficos[0]['offset_mm'],antes)
+        self.assertTrue(p.editor.documento.capas[0].destino(0).intersects(caja))
+        self.assertTrue(p.editor.documento.se_sale())
+        w.a_deshacer.trigger()
+        self.assertEqual(p.graficos[0]["offset_mm"], antes)
         p.colocar([20,20]);p.editor.editor_textos.poner_zona([30,30,90,100]);self.assertEqual(p.editor.documento.contenido.getRect(),(30,30,90,100))
 
     def test_SPAG32_miniaturas_todas_zoom_y_anadir_al_final(self):

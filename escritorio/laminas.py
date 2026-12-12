@@ -7,7 +7,9 @@ from pathlib import Path
 import tempfile
 import xml.etree.ElementTree as ET
 from PySide6.QtCore import QEvent,Qt,QRectF,QRect,QSize,QSizeF,QMarginsF,QPointF,QByteArray,QBuffer,QIODevice,Signal
-from PySide6.QtGui import (QPainter,QPen,QColor,QFont,QPdfWriter,QPageSize,QPageLayout,QTextLayout,QTextOption)
+from PySide6.QtGui import (
+    QColor, QFont, QPageLayout, QPageSize, QPainter, QPainterPath, QPdfWriter, QPen, QTextLayout, QTextOption,
+)
 from PySide6.QtSvg import QSvgGenerator
 from .paneles import ComboElidido
 from PySide6.QtPrintSupport import QPrinter,QPrintDialog
@@ -25,6 +27,7 @@ from .diagrama import COL, DATO_COMENTARIO, H, dibujar, Z_EDIT, Z_STEP
 from .dialogo_base import DialogoBase, avisar, confirmar, pedir_entero
 from .geometria.marcos import _dependencias_recinto
 from .guias_planos import GuiasPlanos
+from .planos_vinculos import dibujar_terminales
 
 ORDEN_FORMATOS = ("A5", "A4", "A3", "A2", "A1", "A0")
 ESCALAS_ISO = (
@@ -100,12 +103,14 @@ def _tramos(inicio,fin,capacidad,protegidos):
 
 
 class DocumentoLaminas:
-    def __init__(self,modelo,estado,ajustes,dependencias=False):
+    def __init__(self,modelo,estado,ajustes,dependencias=False, *, paginar=True):
         self.ajustes=ajustes_lamina(ajustes);self.modelo=copy.deepcopy(modelo)
         self.estado=copy.deepcopy(estado) if self.ajustes['con_estado'] else {}
         self.escena=QGraphicsScene();dibujar(self.escena,self.modelo,self.estado,dependencias=dependencias)
         for item in list(self.escena.items()):
             if item.zValue()>=Z_EDIT:self.escena.removeItem(item)
+        if not paginar:
+            dibujar_terminales(self.escena, self.modelo)
         limites=self.escena.itemsBoundingRect()
         self.limites=limites.adjusted(-4,-4,4,4) if not limites.isEmpty() else QRectF(0,0,1,1)
         plantilla=self.ajustes['plantilla']
@@ -131,20 +136,35 @@ class DocumentoLaminas:
             unidad=self.ajustes['unidad_mm']
             if unidad is None:raise ValueError('Elige la referencia física para la escala fija')
             self.factor=unidad/self.ajustes['escala']
-            protegidos=[]
-            for item in self.escena.items():
-                if isinstance(item,(QGraphicsTextItem,QGraphicsPixmapItem)) or (isinstance(item,(QGraphicsRectItem,QGraphicsPathItem)) and (item.zValue()>=Z_STEP-.1 or item.zValue()==.2)):
-                    r=item.sceneBoundingRect()
-                    if not r.isEmpty():protegidos.append(r)
-            self.xs=_tramos(self.limites.left(),self.limites.right(),self.contenido.width()/self.factor,[(r.left(),r.right()) for r in protegidos])
-            self.ys=_tramos(self.limites.top(),self.limites.bottom(),self.contenido.height()/self.factor,[(r.top(),r.bottom()) for r in protegidos])
+            self.xs, self.ys = self._paginas() if paginar else (
+                [(self.limites.left(), self.limites.right())], [(self.limites.top(), self.limites.bottom())]
+            )
         self.total=len(self.xs)*len(self.ys)
-        if self.total>400:raise ValueError('El dibujo requiere más de 400 hojas; reduce la escala')
+        if self.total > 400:
+            raise ValueError('El dibujo requiere más de 400 hojas; reduce la escala')
         for i in range(self.total):self.destino(i)
         if self.ajustes.get('mostrar_comentarios') is False:
             for item in self.escena.items():
                 if item.data(DATO_COMENTARIO):
                     item.hide()
+
+    def _paginas(self):
+        protegidos = []
+        for item in self.escena.items():
+            es_texto_o_imagen = isinstance(item, (QGraphicsTextItem, QGraphicsPixmapItem))
+            es_simbolo = isinstance(item, (QGraphicsRectItem, QGraphicsPathItem)) and (
+                item.zValue() >= Z_STEP - .1 or item.zValue() == .2
+            )
+            if es_texto_o_imagen or es_simbolo:
+                r = item.sceneBoundingRect()
+                if not r.isEmpty():
+                    protegidos.append(r)
+        xs = _tramos(self.limites.left(), self.limites.right(), self.contenido.width() / self.factor,
+                     [(r.left(), r.right()) for r in protegidos])
+        ys = _tramos(self.limites.top(), self.limites.bottom(), self.contenido.height() / self.factor,
+                     [(r.top(), r.bottom()) for r in protegidos])
+        return xs, ys
+
 
     @property
     def escala_rotulo(self):
@@ -196,11 +216,21 @@ class DocumentoLaminas:
         if self.total>1:self._continuaciones(p,indice)
 
     def pintar(self,p,indice):
-        if not 0<=indice<self.total:raise IndexError('Hoja inexistente')
-        p.save();p.setRenderHints(QPainter.RenderHint.Antialiasing|QPainter.RenderHint.TextAntialiasing|QPainter.RenderHint.SmoothPixmapTransform)
-        p.setClipRect(QRectF(0,0,self.ancho,self.alto),Qt.ClipOperation.IntersectClip)
-        p.fillRect(QRectF(0,0,self.ancho,self.alto),QColor('white'))
-        self._fondo_plantilla(p,indice);self._dibujo(p,indice);self._decoracion(p,indice)
+        self._pintar(p, indice, recortar_papel=True)
+
+    def _pintar(self, p, indice, *, recortar_papel):
+        if not 0 <= indice < self.total:
+            raise IndexError("Hoja inexistente")
+        p.save()
+        p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing
+                         | QPainter.RenderHint.SmoothPixmapTransform)
+        papel = QRectF(0, 0, self.ancho, self.alto)
+        if recortar_papel:
+            p.setClipRect(papel, Qt.ClipOperation.IntersectClip)
+        p.fillRect(papel, QColor("white"))
+        self._fondo_plantilla(p, indice)
+        self._dibujo(p, indice)
+        self._decoracion(p, indice)
         p.restore()
 
     def _continuaciones(self,p,indice):
@@ -304,6 +334,20 @@ class DocumentoLaminas:
         self.pintar_dispositivo(printer,range(desde,hasta));return True
 
 
+class CapaHoja(DocumentoLaminas):
+    """Una colocación de Planos con una única escena y escala física fija."""
+
+    def __init__(self, modelo, estado, ajustes, porcentaje=100.0, offset_mm=(0.0, 0.0)):
+        cfg = dict(ajustes, modo="escala", escala=100 / porcentaje, unidad_mm=25.4 / 96,
+                   offset_mm=list(offset_mm), _interior_completo=True)
+        super().__init__(modelo, estado, cfg, False, paginar=False)
+
+    def destino(self, indice):
+        rect = QRectF(self.contenido.topLeft(), self.limites.size() * self.factor)
+        rect.translate(*self.ajustes["offset_mm"])
+        return rect
+
+
 class DocumentoHoja(DocumentoLaminas):
     """Una hoja física con varias selecciones vinculadas, cada una a escala propia."""
 
@@ -314,24 +358,81 @@ class DocumentoHoja(DocumentoLaminas):
         vacio.pop("_graficos", None)
         cfg = copy.deepcopy(ajustes)
         cfg.update(modo="escala", escala=1.0, unidad_mm=25.4 / 96, offset_mm=[0.0, 0.0], _interior_completo=True)
+        self.nombre = modelo.get("_nombre_hoja", "Hoja 1")
         self.numero = modelo.get("_numero_hoja", 1)
         self.hojas = modelo.get("_total_hojas", 1)
         self.capas = []
         super().__init__(vacio, estado, cfg, False)
         for g in modelo["_graficos"]:
-            c = copy.deepcopy(cfg)
-            c["escala"] = 100 / g["porcentaje"]
-            c["offset_mm"] = g["offset_mm"]
-            d = DocumentoLaminas(g["modelo"], estado, c, False)
-            if d.total != 1:
-                from .planos_controles import AVISO_NO_CABE
-                raise ValueError(AVISO_NO_CABE)
-            self.capas.append(d)
+            self.capas.append(CapaHoja(g["modelo"], estado, cfg, g["porcentaje"], g["offset_mm"]))
         self.total = 1
+        self._actualizar_dependencias(dependencias)
+
+    def _actualizar_dependencias(self, dependencias=False):
         mostrar_dep = bool(self.ajustes.get("mostrar_dependencias", dependencias))
         raw_exc = self.ajustes.get("dependencias_excepciones") or {}
         excepciones = {str(k): v for k, v in raw_exc.items() if v in ("mostrar", "ocultar")}
-        self._lineas_dependencia = self._construir_lineas_dependencia(mostrar_dep, excepciones)
+        activas = mostrar_dep or "mostrar" in excepciones.values()
+        self._lineas_dependencia = self._construir_lineas_dependencia(mostrar_dep, excepciones) if activas else []
+
+    def actualizar_posiciones(self, graficos):
+        for capa, g in zip(self.capas, graficos):
+            capa.ajustes["escala"] = 100 / g["porcentaje"]
+            capa.ajustes["offset_mm"] = list(g["offset_mm"])
+            capa.factor = capa.ajustes["unidad_mm"] / capa.ajustes["escala"]
+        self._actualizar_dependencias()
+
+    def rectangulos_fuera(self):
+        for capa in self.capas:
+            rect = capa.destino(0)
+            if not self.posicion_valida(rect):
+                yield rect
+
+    def se_sale(self):
+        return next(self.rectangulos_fuera(), None) is not None
+
+    def comprobar_salida(self):
+        if self.se_sale():
+            raise ValueError(
+                f"La hoja «{self.nombre}» tiene un GRAFCET que se sale: córtalo o redúcelo antes de exportar"
+            )
+
+    def exportar_pdf(self, ruta):
+        self.comprobar_salida()
+        return super().exportar_pdf(ruta)
+
+    def exportar_svg(self, ruta):
+        self.comprobar_salida()
+        return super().exportar_svg(ruta)
+
+    def imprimir(self, parent=None):
+        self.comprobar_salida()
+        return super().imprimir(parent)
+
+    def limites_vista(self):
+        rect = QRectF(0, 0, self.ancho, self.alto)
+        for capa in self.capas:
+            rect = rect.united(capa.destino(0))
+        return rect
+
+    def pintar_vista(self, p, indice):
+        self._pintar(p, indice, recortar_papel=False)
+        fuera = list(self.rectangulos_fuera())
+        if not fuera:
+            return
+        permitido = QPainterPath()
+        permitido.addRect(self.contenido)
+        for exclusion in self.exclusiones:
+            zona = QPainterPath()
+            zona.addRect(exclusion)
+            permitido = permitido.subtracted(zona)
+        marca = QPainterPath()
+        marca.setFillRule(Qt.FillRule.WindingFill)
+        for rect in fuera:
+            marca.addRect(rect)
+        rojo = QColor(estilo.ERROR)
+        rojo.setAlpha(72)
+        p.fillPath(marca.subtracted(permitido), rojo)
 
     @staticmethod
     def _punto_mm(capa, x: float, y: float) -> tuple[float, float]:
@@ -462,6 +563,9 @@ def exportar_pdf_documentos(documentos, ruta, titulo=""):
     """Exporta una lista de documentos de hoja en un único archivo PDF multipágina."""
     if not documentos:
         raise ValueError("No hay hojas para exportar")
+    for doc in documentos:
+        if isinstance(doc, DocumentoHoja):
+            doc.comprobar_salida()
 
     def escribir(tmp):
         writer = QPdfWriter(tmp)
@@ -558,6 +662,8 @@ class VistaLamina(QWidget):
         self.menu_contextual = None
         self.accion_portapapeles = None
         self.deseleccionar_todo = None
+        self.limites_planos = None
+        self.al_mover_capa = None
 
     def paintEvent(self, event):
         self._pintar_hoja()
@@ -574,10 +680,13 @@ class VistaLamina(QWidget):
         d = self.documento
         if d is None:
             return
-        escala = self._escala_hoja()
-        p.translate((self.width() - d.ancho * escala) / 2, (self.height() - d.alto * escala) / 2)
+        escala, origen = self.transformacion_hoja()
+        p.translate(origen)
         p.scale(escala, escala)
-        d.pintar(p, self.indice)
+        if isinstance(d, DocumentoHoja):
+            d.pintar_vista(p, self.indice)
+        else:
+            d.pintar(p, self.indice)
         if self.textos and self.textos.actual:
             p.save()
             item = self.textos.actual
@@ -619,18 +728,21 @@ class VistaLamina(QWidget):
         if self.guias is not None:
             self.guias.pintar(p, d.ancho, d.alto)
 
-    def _escala_hoja(self):
+    def transformacion_hoja(self):
         d = self.documento
-        return min((self.width() - 24) / d.ancho, (self.height() - 24) / d.alto)
+        r = self.limites_planos or QRectF(0, 0, d.ancho, d.alto)
+        escala = min((self.width() - 24) / r.width(), (self.height() - 24) / r.height())
+        centro = QPointF(self.width() / 2, self.height() / 2)
+        return escala, centro - r.center() * escala
+
+    def _escala_hoja(self):
+        return self.transformacion_hoja()[0]
 
     def punto_hoja(self, punto):
-        d = self.documento
-        if d is None:
+        if self.documento is None:
             return QPointF(-1e9, -1e9)
-        escala = self._escala_hoja()
-        ox = (self.width() - d.ancho * escala) / 2
-        oy = (self.height() - d.alto * escala) / 2
-        return QPointF((punto.x() - ox) / escala, (punto.y() - oy) / escala)
+        escala, origen = self.transformacion_hoja()
+        return (QPointF(punto) - origen) / escala
 
     def cajas_elementos(self):
         cajas = {
@@ -833,12 +945,17 @@ class VistaLamina(QWidget):
             if hasattr(d, "capas"):
                 d = d.capas[self.capa]
             delta = self.punto_hoja(event.position()) - p
-            dx = max(d.contenido.left() - r.left(), min(delta.x(), d.contenido.right() - r.right()))
-            dy = max(d.contenido.top() - r.top(), min(delta.y(), d.contenido.bottom() - r.bottom()))
-            nuevo = d.ajustar_posicion(r.translated(dx, dy), r)
-            nuevo = self._ajustar_guias(event, nuevo, delta, d.posicion_valida)
+            if isinstance(d, CapaHoja):
+                nuevo = self._ajustar_guias(event, r.translated(delta), delta)
+            else:
+                dx = max(d.contenido.left() - r.left(), min(delta.x(), d.contenido.right() - r.right()))
+                dy = max(d.contenido.top() - r.top(), min(delta.y(), d.contenido.bottom() - r.bottom()))
+                nuevo = d.ajustar_posicion(r.translated(dx, dy), r)
+                nuevo = self._ajustar_guias(event, nuevo, delta, d.posicion_valida)
             delta = nuevo.topLeft() - r.topLeft()
             d.ajustes["offset_mm"] = [offset[0] + delta.x(), offset[1] + delta.y()]
+            if self.al_mover_capa is not None:
+                self.al_mover_capa()
             self.update()
             return
         super().mouseMoveEvent(event)
@@ -1563,6 +1680,12 @@ class DialogoLaminas(DialogoBase):
         d = self.documento
         if d is None:
             return
+        if isinstance(d, DocumentoHoja):
+            try:
+                d.comprobar_salida()
+            except ValueError as exc:
+                avisar(self, "Exportar plano", str(exc))
+                return
         from .carpetas import asegurar_carpetas, directorios
         try:
             inicial = str(asegurar_carpetas()["laminas"] / "plano.pdf")
