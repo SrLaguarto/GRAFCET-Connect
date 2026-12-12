@@ -146,8 +146,8 @@ CAPABILITIES: dict[str, Capability] = {c.id: c for c in [
        "provisional", "I (U-01), documento 06 y LOC tabla 9; P-IMP-23", "REQ-JER-02", "REQ-JER-03"),
     _c("jerarquia.macroetapas", "Macroetapas: llegar activa la entrada; salir exige la salida; XM por la expansión",
        "provisional", "I (U-01), documento 06 y LOC tabla 11; P-IMP-23", "REQ-JER-04"),
-    _c("jerarquia.forzado-momento", "Orden que entra en vigor cuando su destino franquea: el destino evoluciona y el "
-       "forzado se aplica en la evolución siguiente", "provisional", "decisión del responsable, chat 27-10-2026, 7.2 B (coherente con 4.3 A y 7.6 B; cierra H-18)",
+    _c("jerarquia.forzado-momento", "Orden que entra en vigor cuando su destino franquea: el forzado se aplica en esa "
+       "misma evolución y gana", "provisional", "decisión del responsable, 12-dic-2026, N-109 (antes 7.2 B; cierra H-18)",
        "REQ-JER-06"),
     _c("jerarquia.forzado-tiempo", "Temporizadores de un parcial forzado: siguen contando", "provisional", "decisión del responsable, comparador 27-10-2026, 7.3 A",
        "REQ-JER-06"),
@@ -243,7 +243,7 @@ SEMANTIC_OPTIONS: dict[str, dict[str, Any]] = {
         "detener": _STOP, "A": "No compila", "B": "Se permite y no tiene efecto"}),
     "3.4": _opt("A", "U-04/U-08: encapsulante activada y desactivada a la vez", {
         "detener": _STOP, "A": "Su contenido se mantiene", "B": "Su contenido se reinicia con las etapas de activación"}),
-    "7.2": _opt("B", "U-08 (H-18): orden que entra en vigor cuando su destino podría evolucionar", {
+    "7.2": _opt("A", "U-08 (H-18): orden que entra en vigor cuando su destino podría evolucionar", {
         "detener": _STOP, "A": "El forzado se aplica en esa misma evolución y gana",
         "B": "El destino evoluciona y el forzado se aplica en la evolución siguiente"}),
     "7.3": _opt("A", "U-08: temporizadores de un parcial forzado", {
