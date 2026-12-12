@@ -54,6 +54,8 @@ class HierarchyInfo:
     enclosures: dict[str, list[EnclosureInfo]] = field(default_factory=dict)  # por encapsulante
     forces: list[ForceInfo] = field(default_factory=list)
     partial_steps: dict[str, frozenset[str]] = field(default_factory=dict)
+    force_partials: dict[str, frozenset[str]] = field(default_factory=dict)
+    force_steps: dict[str, frozenset[str]] = field(default_factory=dict)
     macro_steps: dict[str, frozenset[str]] = field(default_factory=dict)  # expansión, con anidadas
     content: dict[str, frozenset[str]] = field(default_factory=dict)  # todo lo que contiene cada encapsulante
     content_partials: dict[str, frozenset[str]] = field(default_factory=dict)
@@ -113,6 +115,15 @@ def build(partial_steps: dict[str, frozenset[str]], initial: dict[str, frozenset
             parts |= p
         h.content[owner] = frozenset(steps)
         h.content_partials[owner] = frozenset(parts)
+    for target in {f.target for f in h.forces}:
+        parts = {target}
+        pending = [target]
+        while pending:
+            for m in macros_in.get(pending.pop(), ()):
+                parts.add(m.expansion)
+                pending.append(m.expansion)
+        h.force_partials[target] = frozenset(parts)
+        h.force_steps[target] = frozenset().union(*(partial_steps[p] for p in parts))
     return h
 
 
@@ -135,38 +146,45 @@ class Step:
 
 def _target(h: HierarchyInfo, f: ForceInfo, situation: frozenset[str]) -> frozenset[str]:
     if f.kind == "explicit":
-        return f.steps
+        return frozenset(h.macros[sid].entry if sid in h.macros else sid for sid in f.steps)
     if f.kind == "empty":
         return frozenset()
     if f.kind == "initial":
         return h.initial.get(f.target, frozenset())
-    return situation & h.partial_steps.get(f.target, frozenset())  # actual: captura
+    return situation & h.force_steps[f.target]  # actual: captura
 
 
 def register(h: HierarchyInfo, forces: dict[str, frozenset[str]], situation: frozenset[str], cm: Any, now: int,
-             frozen: dict[str, int], o: dict[str, str], out: Step) -> None:
+             frozen: dict[str, int], o: dict[str, str], out: Step, *, capture: frozenset[str] | None = None) -> None:
     """Pone en vigor las órdenes cuyo origen está activo y aún no lo estaban (captura de «actual»)."""
     for f in h.forces:
         if f.source in situation and f.id not in forces:
-            forces[f.id] = _target(h, f, situation)
+            forces[f.id] = _target(h, f, situation if capture is None else capture)
             out.events.append({"order": f.id, "event": "entra", "source": f.source, "target": f.target,
                                "steps": sorted(forces[f.id])})
-            if _has_timing(h, cm, f.target) and f.target not in frozen:
+            if o["7.3"] != "A" and _has_timing(h, cm, f.target) and f.target not in frozen:
                 if o["7.3"] == "detener":
                     raise HierarchyBlocked(blocked("jerarquia.forzado-tiempo", f"el parcial forzado {f.target} tiene "
                                            "temporizadores: ¿siguen contando o se congelan? (7.3)", f.id))
                 if o["7.3"] == "B":
-                    frozen[f.target] = now
+                    for partial in h.force_partials[f.target]:
+                        frozen.setdefault(partial, now)
 
 
 def retire(h: HierarchyInfo, forces: dict[str, frozenset[str]], situation: frozenset[str], out: Step,
-           unfreeze: Callable[[str], None]) -> None:
+           unfreeze: Callable[[set[str]], None]) -> None:
+    released: set[str] = set()
     for f in h.forces:
         if f.id in forces and f.source not in situation:
             del forces[f.id]
             out.events.append({"order": f.id, "event": "retira", "source": f.source, "target": f.target})
-            if not any(g.target == f.target and g.id in forces for g in h.forces):
-                unfreeze(f.target)
+            released.update(h.force_partials[f.target])
+    if released:
+        unfreeze(released - _forced_partials(h, forces))
+
+
+def _forced_partials(h: HierarchyInfo, forces: dict[str, frozenset[str]]) -> set[str]:
+    return {p for f in h.forces if f.id in forces for p in h.force_partials[f.target]}
 
 
 def imposed(h: HierarchyInfo, forces: dict[str, frozenset[str]]) -> dict[str, frozenset[str]]:
@@ -187,7 +205,7 @@ def imposed(h: HierarchyInfo, forces: dict[str, frozenset[str]]) -> dict[str, fr
 
 
 def _has_timing(h: HierarchyInfo, cm: Any, partial: str) -> bool:
-    steps = h.partial_steps.get(partial, frozenset())
+    steps = h.force_steps[partial]
     return any(
         (ts.base_kind == "active" and ts.base_step in steps)
         or (ts.base_kind == "general" and bool(ts.base_steps & steps))
@@ -204,7 +222,7 @@ class HierarchyBlocked(Exception):
 def prune_fire(h: HierarchyInfo, cm: Any, s: frozenset[str], fire: list[str], forces: dict[str, frozenset[str]],
                o: dict[str, str]) -> list[str]:
     """Quita del conjunto propuesto lo que la jerarquía impide (forzado vigente, lecturas 7.2 y 7.6)."""
-    forced = {f.target for f in h.forces if f.id in forces}
+    forced = _forced_partials(h, forces)
     fire = [t for t in fire if cm.transitions[t].partial not in forced]
     for _ in range(len(fire) + 1):
         ts = [cm.transitions[t] for t in fire]
@@ -216,7 +234,8 @@ def prune_fire(h: HierarchyInfo, cm: Any, s: frozenset[str], fire: list[str], fo
         if o["7.2"] != "B":
             for f in h.forces:
                 if f.source in new_s and f.id not in forces:
-                    inside = [t for t in fire if cm.transitions[t].partial == f.target]
+                    parts = h.force_partials[f.target]
+                    inside = [t for t in fire if cm.transitions[t].partial in parts]
                     if inside and o["7.2"] == "detener":
                         raise HierarchyBlocked(blocked("jerarquia.forzado-momento", f"la orden {f.id} entra en vigor en la "
                                                f"misma evolución en que {f.target} franquea {inside} (7.2, H-18)", f.id))
@@ -239,7 +258,7 @@ def prune_fire(h: HierarchyInfo, cm: Any, s: frozenset[str], fire: list[str], fo
 
 def close(h: HierarchyInfo, cm: Any, s: frozenset[str], fired: list[str], d: frozenset[str], a: frozenset[str],
           new_s: frozenset[str], forces: dict[str, frozenset[str]], frozen: dict[str, int], now: int,
-          o: dict[str, str], unfreeze: Callable[[str], None]) -> tuple[frozenset[str], Step]:
+          o: dict[str, str], unfreeze: Callable[[set[str]], None]) -> tuple[frozenset[str], Step]:
     """Cierre jerárquico de una evolución: salidas de macroetapa, encapsulación y forzado."""
     out = Step()
     ns = set(new_s)
@@ -262,7 +281,30 @@ def close(h: HierarchyInfo, cm: Any, s: frozenset[str], fired: list[str], d: fro
     retire(h, forces, frozenset(ns), out, unfreeze)
     if o["7.2"] != "B":
         register(h, forces, frozenset(ns), cm, now, frozen, o, out)
+    _impose(h, ns, forces, o, out)
+    return frozenset(ns), out
+
+
+def start_forcing(h: HierarchyInfo, cm: Any, situation: frozenset[str], forces: dict[str, frozenset[str]],
+                  frozen: dict[str, int], o: dict[str, str], out: Step) -> frozenset[str]:
+    effective = situation
+    # Una etapa inicial anulada tampoco emite órdenes. Cada pasada parte de la situación declarada.
+    for _ in range(len(h.forces) + 1):
+        register(h, forces, effective, cm, 0, frozen, o, out, capture=situation)
+        ns = set(situation)
+        _impose(h, ns, forces, o, out)
+        if all((f.source in ns) == (f.id in forces) for f in h.forces):
+            return frozenset(ns)
+        effective = frozenset(ns)
+        forces.clear()
+        frozen.clear()
+        out.events.clear()
+    raise DiagnosticError(Diagnostic("D-LIM-EVOL", "Las órdenes iniciales no alcanzan una situación estable."))
+
+
+def _impose(h: HierarchyInfo, ns: set[str], forces: dict[str, frozenset[str]], o: dict[str, str], out: Step) -> None:
     before = frozenset(ns)
+    applied: dict[str, frozenset[str]] = {}
     for g, target in imposed(h, forces).items():
         owner = h.enclosure_owner.get(g)
         if owner is not None and owner not in ns and target:
@@ -280,12 +322,21 @@ def close(h: HierarchyInfo, cm: Any, s: frozenset[str], fired: list[str], d: fro
                 raise HierarchyBlocked(blocked(
                     "jerarquia.forzado-recinto",
                     f"La orden impone una situación vacía a {g} con su encapsulante {owner} activa (U-08).", g))
-        ns = (ns - h.partial_steps.get(g, frozenset())) | target
+        applied[g] = target
+        ns.difference_update(h.force_steps[g])
+        ns.update(target)
+    for g, target in applied.items():
+        expansions = h.force_partials[g] - {g}
+        for part in sorted(expansions & applied.keys()):
+            if target & h.force_steps[part] != applied[part]:
+                raise DiagnosticError(Diagnostic(
+                    "D-FORZADO-CONFLICTO",
+                    f"Las órdenes vigentes sobre {g} y su expansión {part} imponen situaciones distintas.",
+                    element=part))
     out.forced_on, out.forced_off = set(ns - before), set(before - ns)
     if out.forced_on or out.forced_off:
         # El forzado puede activar o desactivar encapsulantes del destino
         _enclose(h, before, frozenset(out.forced_off), frozenset(out.forced_on), ns, o, out)
-    return frozenset(ns), out
 
 
 def _enclose(h: HierarchyInfo, s: frozenset[str], d: frozenset[str], a: frozenset[str], ns: set[str],
@@ -333,6 +384,6 @@ def forcing_change(h: HierarchyInfo, s: frozenset[str], forces: dict[str, frozen
         owner = h.enclosure_owner.get(g)
         if o["7.4"] == "C" and owner is not None and owner not in s and t:
             continue  # 7.4 C: forzado ignorado mientras la encapsulante esté inactiva
-        if s & h.partial_steps.get(g, frozenset()) != t:
+        if s & h.force_steps[g] != t:
             return True
     return False

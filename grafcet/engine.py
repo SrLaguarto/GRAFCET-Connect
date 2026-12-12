@@ -352,7 +352,18 @@ def _edge_values(edges: list[ex.Node], env: _Env) -> dict[str, bool]:
     return {n.key: _edge_value(n, env) for n in edges}
 
 
-def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
+def _quiet_forced_actions(cm: CompiledModel, on: set[str], off: set[str], o: dict[str, str]) -> frozenset[str]:
+    if o["7.8"] == "detener":
+        acted = sorted({sid for sid in on if cm.stored_by_step.get((sid, "activation"))}
+                       | {sid for sid in off if cm.stored_by_step.get((sid, "deactivation"))})
+        if acted:
+            raise Blocked(blocked("jerarquia.forzado-acciones",
+                                  f"El forzado cambia la actividad de estas etapas: {', '.join(acted)}. "
+                                  "Las etapas tienen acciones al activar o desactivar.", acted[0]))
+    return frozenset(on | off) if o["7.8"] == "B" else frozenset()
+
+
+def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control, startup: hierarchy.Step | None = None
                 ) -> Generator[tuple[str, Any], None, Outcome]:
     """Procesa un estímulo hasta su cierre causal. Produce ("propuesta", E), ("aplicada", registro) y
     ("limite", k); devuelve el resultado. El estado z no se modifica: se trabaja sobre una copia."""
@@ -456,9 +467,12 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 out.append(entry)
             return out
 
-        if stim.kind == "inicio" and o["1.1"] == "A":
-            # 1.1 A: las acciones «al activar» de las etapas iniciales se ejecutan al arrancar (evolución 0)
-            initial_actions = [a for sid in sorted(prior_s) for a in cm.stored_by_step.get((sid, "activation"), [])]
+        if stim.kind == "inicio":
+            forced_on = startup.forced_on if startup else set()
+            quiet = _quiet_forced_actions(cm, forced_on, set(), o)
+            # 1.1 rige las iniciales que subsisten y 7.8 las incorporadas por el forzado.
+            actuating = (prior_s if o["1.1"] == "A" else prior_s & forced_on) - quiet
+            initial_actions = [a for sid in sorted(actuating) for a in cm.stored_by_step.get((sid, "activation"), [])]
             if initial_actions:
                 assignments = apply(initial_actions, _Env(cm, w, None, o))
                 rec0 = {"kind": "evolucion", "timeUs": str(w.time), "evolutionIndex": 0, "validated": [], "receptivity": {},
@@ -470,27 +484,29 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
         before_general_restart: dict[str, TState] = {}
         old = z.values if o["2.3"] == "B" else None  # 2.3 B: las receptividades ven el valor de antes del instante
         hier = cm.hier
-        hier_events: list[dict[str, Any]] = []
+        hier_events = list(startup.events) if startup else []
 
-        def unfreeze(g: str) -> None:
-            """Fin de un forzado con congelación (7.3 B): lo que no corrió mientras duró se desplaza."""
-            t0 = w.frozen.pop(g, None)
-            if t0 is None:
+        def unfreeze(parts: set[str]) -> None:
+            """Fin de la congelación (7.3 B): se desplaza el reloj solo el tiempo en que estuvo congelado."""
+            thawed = parts & w.frozen.keys()
+            if not thawed:
                 return
-            steps = hier.partial_steps.get(g, frozenset())
-            for sid in steps & w.situation:
-                w.since[sid] += w.time - max(t0, w.since[sid])
+            for partial in thawed:
+                for sid in hier.partial_steps[partial] & w.situation:
+                    w.since[sid] += w.time - max(w.frozen[partial], w.since[sid])
             for key, spec in cm.temporals.items():
                 st = w.temporal[key]
-                en_congelado = bool(spec.base_steps) and (
-                    (spec.base_kind == "active" and spec.base_step in steps)
-                    or (spec.base_kind == "general" and spec.base_steps <= steps)
-                )
-                if en_congelado and st.start is not None:
+                if st.start is None:
+                    continue
+                base_parts = {cm.steps[sid].partial for sid in spec.base_steps}
+                if base_parts & thawed and base_parts <= w.frozen.keys():
+                    t0 = max(w.frozen[partial] for partial in base_parts)
                     shift = w.time - max(t0, st.start)
                     st.start += shift
                     if st.deadline is not None:
                         st.deadline = st.deadline + shift if st.deadline + shift <= MAX_US else None
+            for partial in thawed:
+                del w.frozen[partial]
         prev_s = prior_s
         k = 0
         inert_fire: list[str] = []
@@ -606,15 +622,7 @@ def run_context(cm: CompiledModel, z: State, stim: Stimulus, ctl: Control
                 new_s, hstep = hierarchy.close(hier, cm, s, fire, d_set - maintained, a_set, new_s, w.forces,
                                                w.frozen, w.time, o, unfreeze)
                 hier_events.extend(hstep.events)
-                changed = hstep.forced_on | hstep.forced_off
-                acted = sorted({sid for sid in hstep.forced_on if cm.stored_by_step.get((sid, "activation"))}
-                               | {sid for sid in hstep.forced_off if cm.stored_by_step.get((sid, "deactivation"))})
-                if acted and o["7.8"] == "detener":
-                    raise Blocked(blocked("jerarquia.forzado-acciones",
-                                          f"El forzado cambia la actividad de estas etapas: {', '.join(acted)}. "
-                                          "Las etapas tienen acciones al activar o desactivar.", acted[0]))
-                if o["7.8"] == "B":
-                    quiet = frozenset(changed)
+                quiet = _quiet_forced_actions(cm, hstep.forced_on, hstep.forced_off, o)
             activated, deactivated = new_s - s, s - new_s
             permanent, reactivated = (d_set & a_set) & new_s, ((a_set & s) - d_set) & new_s
             # Activadas por un franqueamiento y retiradas por la jerarquía en la misma evolución (7.5 A, 7.6 B): actúan
@@ -752,8 +760,8 @@ def run_full(cm: CompiledModel, z: State, stim: Stimulus, budget: int = DEFAULT_
 
 # --- Inicialización ------------------------------------------------------------------
 
-def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str] | None = None
-                  ) -> tuple[State | None, list[Diagnostic]]:
+def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str] | None = None,
+                  startup: hierarchy.Step | None = None) -> tuple[State | None, list[Diagnostic]]:
     """Situación inicial elegida (REQ-SEM-01), antes de su cierre causal en τ=0.
 
     Respuestas de la hoja 08 (U-09): las memorizadas empiezan en 0 (1.5); las condiciones temporales que ya son
@@ -778,7 +786,17 @@ def initial_state(cm: CompiledModel, scenario: Scenario, options: dict[str, str]
                 values[v.id] = scenario.initial[v.id]
         else:
             values[v.id] = v.initial if o["1.5"] == "B" else zero(v.type)
-    w = State(s0, values, {}, {}, {}, {sid: 0 for sid in s0}, 0, 0, 0)
+    w = State(s0, values, {}, {}, {}, {}, 0, 0, 0)
+    if cm.hier.forces:
+        out = hierarchy.Step() if startup is None else startup
+        try:
+            s0 = hierarchy.start_forcing(cm.hier, cm, s0, w.forces, w.frozen, o, out)
+        except hierarchy.HierarchyBlocked as exc:
+            return None, [exc.diag]
+        except DiagnosticError as exc:
+            return None, list(exc.diagnostics)
+        w.situation = s0
+    w.since = {sid: 0 for sid in s0}
     for key, spec in sorted(cm.temporals.items()):
         if spec.base_kind == "general":
             w.temporal[key] = TState()
@@ -879,7 +897,8 @@ class Session:
     def start(self) -> list[Diagnostic]:
         if self.status != "preparada":
             raise RuntimeError("la sesión ya se inició")
-        z, diags = initial_state(self.cm, self.scenario, self.options)
+        startup = hierarchy.Step()
+        z, diags = initial_state(self.cm, self.scenario, self.options, startup)
         if z is None:
             self.status, self.diagnostics = "error", diags
             self._log("fallo", timeUs="0", diagnostics=[d.to_dict() for d in diags])
@@ -888,7 +907,7 @@ class Session:
         self.z = z
         self._log("inicio", timeUs="0", origin=z.origin, mode="inicio", situation=sorted(z.situation))
         self._stim = Stimulus("inicio", 0)
-        self._gen = run_context(self.cm, z, self._stim, self.ctl)
+        self._gen = run_context(self.cm, z, self._stim, self.ctl, startup)
         self._work, self._flushed = None, 0
         self.status = "ejecutando"
         self._pump()

@@ -1004,6 +1004,7 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
     # Forzado: relación superior → inferior acíclica (D-JERARQUIA-CICLO); conflicto posible
     fgraph: dict[str, set[str]] = {}
     by_target: dict[str, list[dict[str, Any]]] = {}
+    macro_partials = {m["id"]: m["partialRef"] for m in macros}
     for f in forces:
         src, dst = f["sourceStepRef"], f["targetPartialRef"]
         if src not in steps:
@@ -1019,8 +1020,10 @@ def _validate_hierarchy(v: _V, partials: dict[str, Any], steps: dict[str, Any], 
             v.add("D-FORMATO", "Indica el conjunto de etapas solo en una orden de forzado a etapas concretas.", f["id"])
             continue
         for ts in f.get("targetSteps", []):
-            if ts not in steps or steps[ts]["partialRef"] != dst:
-                v.add("D-REF", "La orden de forzado contiene una etapa que no pertenece al parcial de destino.",
+            partial = steps[ts]["partialRef"] if ts in steps else macro_partials.get(ts)
+            if partial != dst:
+                v.add("D-REF",
+                      "La orden de forzado contiene una etapa o macroetapa que no pertenece al parcial de destino.",
                       f["id"])
         fgraph.setdefault(steps[src]["partialRef"], set()).add(dst)
         by_target.setdefault(dst, []).append(f)
