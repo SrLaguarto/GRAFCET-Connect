@@ -46,7 +46,7 @@ from .paneles import EtiquetaGrupos, TituloSeccion
 from .acciones import CajaFormula, PanelAccion
 from .bloques import FlowLayout, Programador
 from .remates_propiedades import FilaAvisoFormula, RematesAccion
-from .partes_propiedades import CampoComentario, CampoEtiquetaTransicion
+from .partes_propiedades import CampoComentario, CampoEtiquetaTransicion, PiePropiedades
 from .paneles import PilaActual, PilaActualSolo
 from .diagrama import ACT_MIN, COL, H, MARK, TB, VACIO_H, VACIO_W, _html
 from .edicion import COLOCACIONES, CONTINUAS, Parpadeo
@@ -459,7 +459,7 @@ class PanelPropiedades(QWidget):
         self.accion.escalar()
         for ficha in (self.ficha_izq, self.ficha_etapa):
             ficha.escalar()
-        for campo in (self.s_comentario, self.m_comentario, self.t_comentario):
+        for campo in (self.s_comentario, self.m_comentario, self.t_comentario, self.a_comentario):
             campo.escalar()
         self.t_crear.setMinimumHeight(estilo.ALTO_CONTROL_COMPACTO)
 
@@ -530,6 +530,16 @@ class PanelPropiedades(QWidget):
         self.accion = PanelAccion()  # 3
         self.izq.addWidget(self.accion)
         self._remates_accion = RematesAccion(self, lay, ANCHO_COLUMNA)
+        self.a_comentario = CampoComentario()
+        self.a_comentario.setAccessibleName("Comentario de la acción")
+        self.a_comentario.setPlaceholderText("sin comentario")
+        self.a_comentario.setToolTip("Comentario de la acción: se dibuja entre comillas a su derecha")
+        self.a_comentario.editingFinished.connect(lambda: self._comentar(self.a_comentario))
+        self.a_comentario.alto_cambiado.connect(self.alto_cambiado)
+        self.pie_accion = PiePropiedades()
+        self.pie_accion.poner(None, None, self.a_comentario)
+        lay.addWidget(self.pie_accion)
+        self.pie_accion.hide()
         self.ficha_izq = FichaJerarquia()  # 4: macroetapa, recinto, expansión u orden de forzado
         pagina = QWidget()
         lh = QVBoxLayout(pagina)
@@ -925,7 +935,8 @@ class PanelPropiedades(QWidget):
         if e is not self.accion.e or accion != self.accion.aid:
             self.accion.terminar_campos(False)
         if e is not None and (n := e.anotacion(vivo)):
-            for campo in (self.s_etiqueta, self.s_comentario, self.t_etiqueta, self.t_comentario):
+            self.pie_accion.hide()
+            for campo in (self.s_etiqueta, self.s_comentario, self.t_etiqueta, self.t_comentario, self.a_comentario):
                 campo.blockSignals(True)
                 campo.clearFocus()
                 campo.blockSignals(False)
@@ -952,13 +963,17 @@ class PanelPropiedades(QWidget):
         ident = aid if kind == "accion" else vivo if kind else None
         if (kind, ident) != (getattr(self, "_mostrado", None)):  # otro elemento: lo escrito sin confirmar se descarta
             for campo in (self.s_etiqueta, self.s_comentario, self.t_etiqueta, self.t_comentario,
-                          self.m_etiqueta, self.m_comentario):
+                          self.m_etiqueta, self.m_comentario, self.a_comentario):
                 campo.blockSignals(True)
                 campo.clearFocus()
                 campo.blockSignals(False)
             self.t_etiqueta.bloquear()
         self._mostrado = (kind, ident)
         self.ident = ident
+        admite_comentario_accion = kind == "accion" and e.admite_comentario_accion(aid)
+        self.pie_accion.setVisible(admite_comentario_accion)
+        if admite_comentario_accion:
+            self._poner(self.a_comentario, e.comentario(aid))
         self.m_formulario.setVisible(kind == "macro")
         if kind == "macro":
             self._poner(self.m_etiqueta, e.nombres[vivo])
@@ -1179,10 +1194,15 @@ class PanelPropiedades(QWidget):
                 self.m_tipo.setCurrentIndex(max(0, self.m_tipo.findData("Macroetapa")))
                 self.m_tipo.blockSignals(False)
 
-    def _comentar(self, campo: QLineEdit) -> None:
-        """El comentario de la etapa o transición mostrada: una operación de deshacer al confirmar."""
-        if self.ident is None or self.e is None or self.e.sel != [self.ident] or self.ident not in self.e.nombres:
-            return  # (el editingFinished puede llegar tarde: el elemento ya no es el mostrado, o ya no existe)
+    def _comentar(self, campo: CampoComentario) -> None:
+        """Guarda el comentario del elemento que sigue seleccionado al confirmar."""
+        if self.ident is None or self.e is None:
+            return
+        if campo is self.a_comentario:
+            if self.e.accion_activa() != self.ident or not self.e.admite_comentario_accion(self.ident):
+                return
+        elif self.e.sel != [self.ident] or self.ident not in self.e.nombres:
+            return
         self.e.poner_comentario(self.ident, campo.text())
 
     def _renombrar(self, campo: QLineEdit) -> None:

@@ -94,9 +94,11 @@ def _ajustar_enlaces(M: dict[str, Any], base: list[dict[str, Any]]) -> list[dict
     if not comentarios:
         return out
     reservas = IndiceFilas[Rect]()
-    for s in M["steps"]:
-        if s["id"] in comentarios:
-            r = comentarios[s["id"]].adjusted(-3, -3, 3, 3)
+    ids = [s["id"] for s in M["steps"]]
+    ids.extend(M.get("actionComments", {}))
+    for ident in ids:
+        if ident in comentarios:
+            r = comentarios[ident].adjusted(-3, -3, 3, 3)
             reservas.agregar(r.top(), r.bottom(), r)
     return [_rodear_comentarios(e, reservas) for e in out]
 

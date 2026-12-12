@@ -182,11 +182,11 @@ def _despejar(candidatos, dx: float) -> float:
 class _IndiceReservas:
     """Cruces con las cajas reservadas por los comentarios de etapa."""
 
-    def __init__(self, notas: dict[str, Rect]) -> None:
+    def __init__(self, notas: dict[str, Rect], duenos: dict[str, str]) -> None:
         self._indice = IndiceFilas()
         for i, nota in notas.items():
             ampliada = _alrededor(nota).limites()
-            self._indice.agregar(ampliada[1], ampliada[3], (i, nota.limites(), ampliada))
+            self._indice.agregar(ampliada[1], ampliada[3], (duenos.get(i, i), nota.limites(), ampliada))
 
     def cruces(self, cajas):
         for ident, rects in cajas.items():
@@ -216,13 +216,16 @@ class _Disposicion:
 
     def __init__(self, M: dict[str, Any], medir: MedirTexto, medir_comentario: MedirComentario) -> None:
         candidatos = dict(textos._candidatos_comentarios(M, medir, medir_comentario))
-        self.notas = {s["id"]: candidatos[s["id"]] for s in M["steps"] if s.get("comment")}
-        self.transiciones = {i: r for i, r in candidatos.items() if i not in self.notas}
+        self.duenos = textos.duenos_comentarios(M)
+        transiciones = {t["id"] for t in M["transitions"] if t.get("comment")}
+        self.notas = {i: r for i, r in candidatos.items() if i not in transiciones}
+        self.transiciones = {i: r for i, r in candidatos.items() if i in transiciones}
+        self._rects_notas = {id(r) for r in self.notas.values()}
         self._cajas: dict[str, list[Rect]] = defaultdict(list)
         for i, r in textos._obstaculos_etiquetas_comentarios(M, medir):
             self._cajas[i].append(r)
         for i, r in self.notas.items():
-            self._cajas[i].append(r)
+            self._cajas[self.duenos.get(i, i)].append(r)
         self._centros = _centros(M)
         self._l1, self._l2, self._l3 = _jerarquia_columnas(M, self._cajas, self._centros)
         self._l1_de = {i: n1 for n1, b in enumerate(self._l1) for i in b}
@@ -234,9 +237,12 @@ class _Disposicion:
             for n1 in self._l2[n2]
             for i in self._l1[n1]
         }
-        self._reservas = _IndiceReservas(self.notas)
+        self._reservas = _IndiceReservas(self.notas, self.duenos)
         self._cruces = set(self._reservas.cruces(self._cajas))
         self._libre = self._reservas.admite(self._cajas) and self._reservas.admite(self.moviles({}, {}))
+
+    def es_nota(self, r: Rect) -> bool:
+        return id(r) in self._rects_notas
 
     def moviles(self, extras: dict[str, list[Rect]], derechas: dict[str, float]) -> dict[str, list[Rect]]:
         cajas = {i: [textos.junto_a_capsula(r, derechas.get(i, 0))] for i, r in self.transiciones.items()}
@@ -289,28 +295,29 @@ def _desplazamientos(
     disposicion: _Disposicion, moviles: dict[str, list[Rect]],
 ) -> tuple[dict[str, float], dict[str, Rect]]:
     cajas, grupos = disposicion.para_distribuir(moviles)
-    notas = disposicion.notas
-    reservas: dict[str, Rect] = {}
     dxs: dict[str, float] = {}
     fijos = IndiceFilas()
     for grupo in grupos:
-        rects = [(r, r is notas.get(i)) for i in grupo for r in cajas[i]]
+        rects = [(r, disposicion.es_nota(r)) for i in grupo for r in cajas[i]]
         dx = _separacion(rects, fijos)
         if dx:
             dxs.update((i, dx) for i in grupo)
-        reservas.update((i, _corrida(notas[i], dx)) for i in grupo if i in notas)
         for r, nota in rects:
             original = _alrededor(r)
             fija = _corrida(original, dx)
             if fija.w and fija.h:
                 fijos.agregar(fija.top(), fija.bottom(), (fija.limites(), original.limites(), nota, dx))
+    reservas = {
+        i: _corrida(r, dxs.get(disposicion.duenos.get(i, i), 0.0))
+        for i, r in disposicion.notas.items()
+    }
     return dxs, reservas
 
 
 def _necesita_distribucion(M: dict[str, Any]) -> bool:
     if "_reservas_comentarios" in M:
         return False
-    return any(s.get("comment") for s in M["steps"]) or len(M.get("partials") or ()) >= 2
+    return textos.hay_comentarios_anclados(M) or len(M.get("partials") or ()) >= 2
 
 
 _CACHE_DISTRIBUIR: OrderedDict[tuple[Any, ...], tuple[Any, ...]] = OrderedDict()
@@ -359,6 +366,7 @@ def _firma_distribuir(
     return (
         medir, medir_comentario, frozenset(ignorar_marcos),
         pasos, trans, macros, barras, notas, parciales,
+        tuple(M.get("actionComments", {}).items()),
         _congelar_com(M.get("draftActions")) if M.get("draftActions") else (),
         _congelar_com(M.get("linkStyles")) if M.get("linkStyles") else (),
         _congelar_com(M.get("actionOrder")) if M.get("actionOrder") else (),
@@ -390,8 +398,8 @@ def distribuir(
     """Aplica los desplazamientos por comentarios y separación de recuadros sin escribir en la presentación."""
     if not _necesita_distribucion(M):
         return M
-    hay_com_etapa = any(s.get("comment") for s in M["steps"])
-    usar_cache = not extras and not derechas and hay_com_etapa and _MAX_CACHE_DISTRIBUIR > 0
+    hay_anclados = textos.hay_comentarios_anclados(M)
+    usar_cache = not extras and not derechas and hay_anclados and _MAX_CACHE_DISTRIBUIR > 0
     firma: tuple[Any, ...] | None = None
     if usar_cache:
         firma = _firma_distribuir(M, medir, medir_comentario, ignorar_marcos)
@@ -399,7 +407,7 @@ def distribuir(
         if plan is not None:
             _CACHE_DISTRIBUIR.move_to_end(firma)
             return _aplicar_plan_distribuir(M, plan, medir, medir_comentario)
-    if hay_com_etapa:
+    if hay_anclados:
         disposicion = _Disposicion(M, medir, medir_comentario)
         dxs, reservas = _desplazamientos(disposicion, disposicion.moviles(extras or {}, derechas or {}))
     else:
@@ -520,8 +528,11 @@ def _aplicar_marcos(
             else:
                 nueva[clave] = [_mover(n, dx_elems.get(n["id"], 0.0)) for n in vista[clave]]
     if vista.get("draftActions"):
+        sueltas_con_nota = set(textos.duenos_comentarios(vista).values())
+        dx_grupos = {g: dx_elems[g] for g in sueltas_con_nota if g in dx_elems}
         nueva["draftActions"] = [
-            _mover(a, dx_parcial.get(a.get("partial", ""), 0.0)) if not a.get("etapa") else a
+            _mover(a, dx_grupos.get(a.get("grupo") or a["id"], dx_parcial.get(a.get("partial", ""), 0.0)))
+            if not a.get("etapa") else a
             for a in vista["draftActions"]
         ]
     if vista.get("partials"):
@@ -531,9 +542,9 @@ def _aplicar_marcos(
         ]
     reservas = vista.get("_reservas_comentarios", {})
     if reservas:
+        duenos = textos.duenos_comentarios(vista)
         nueva["_reservas_comentarios"] = {
-            sid: _corrida(r, dx_elems[sid]) if sid in dx_elems else r
-            for sid, r in reservas.items()
+            i: _corrida(r, dx_elems.get(duenos.get(i, i), 0.0)) for i, r in reservas.items()
         }
     recalc = nueva.pop("_recalcular_links", False)
     if "links" in vista or recalc:
@@ -563,8 +574,8 @@ def _aplicar_con_marcos_y_plan(
 ) -> tuple[dict[str, Any], tuple[Any, ...]]:
     vista = _aplicar(M, dxs, reservas)
     hay_trans = any(t.get("comment") for t in vista["transitions"])
-    hay_etapas = any(s.get("comment") for s in vista["steps"])
-    rects_com = textos.rects_comentarios(vista, medir, medir_comentario) if (hay_trans or hay_etapas) else []
+    hay_anclados = textos.hay_comentarios_anclados(vista)
+    rects_com = textos.rects_comentarios(vista, medir, medir_comentario) if (hay_trans or hay_anclados) else []
     _fijar_rects_comentarios(vista, rects_com, medir, medir_comentario)
     if len(vista.get("partials") or ()) < 2:
         rects_t = tuple(rects_com)

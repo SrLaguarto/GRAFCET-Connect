@@ -476,12 +476,17 @@ class _Modelo:
         return None
 
     def comentario(self, ident: str) -> str:
-        """El comentario de una etapa o transición (vacío si no tiene)."""
+        """El comentario de un elemento (vacío si no tiene)."""
         return self.ed.comments().get(ident, "")
 
+    def admite_comentario_accion(self, ident: str) -> bool:
+        return any(a["id"] == ident for a in self.ed.model["actions"])
+
     def poner_comentario(self, ident: str, texto: str) -> None:
-        """Pone el comentario de una etapa o transición (vacío lo quita): una operación de vista, que se deshace."""
-        if texto.strip() == self.comentario(ident) or ident not in self.nombres:
+        """Pone el comentario de un elemento (vacío lo quita) como operación de vista que se deshace."""
+        if texto.strip() == self.comentario(ident):
+            return
+        if ident not in self.nombres and not self.admite_comentario_accion(ident):
             return
         es_trans_h = any(
             t["id"] == ident and orientacion(t) in EVOLUCION_HORIZONTAL

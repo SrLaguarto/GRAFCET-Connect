@@ -9,7 +9,7 @@ from .base import BARRA_GROSOR, H, MARGEN_MARCO_X, MARGEN_MARCO_Y, SIMUL, SX, TB
 from .base import MedirComentario, MedirTexto, Punto, Rect, barra, posiciones
 from .choques import MARGEN_SOLAPE
 from .enlaces import _vigentes, enlaces, simul_d
-from .textos import MARGEN_COMENTARIO, rects_comentarios, rects_textos_t
+from .textos import MARGEN_COMENTARIO, hay_comentarios_anclados, rects_comentarios, rects_textos_t
 
 
 def _anotar_enlaces_parciales(
@@ -108,7 +108,7 @@ def _contenido_parciales(
     if comentarios is None and medir_comentario is not None:
         comentarios = _comentarios_vigentes(M, medir, medir_comentario)
         if comentarios is None and (
-            any(s.get("comment") for s in M["steps"]) or any(t.get("comment") for t in M["transitions"])
+            hay_comentarios_anclados(M) or any(t.get("comment") for t in M["transitions"])
         ):
             comentarios = rects_comentarios(M, medir, medir_comentario)
     if comentarios:
@@ -151,9 +151,11 @@ def firma_comentarios_modelo(
         for t in M.get("transitions", ())
         if t.get("comment")
     )
+    notas_acciones = M.get("actionComments", {})
+    etapas_con_nota = {sid for sid, _ in notas_acciones.values()}
     pasos = []
     for s in M.get("steps", ()):
-        if not s.get("comment"):
+        if not s.get("comment") and s["id"] not in etapas_con_nota:
             continue
         sid = s["id"]
         extras = tuple(_firma_accion_marco(d) for d in borradores if d.get("etapa") == sid)
@@ -161,13 +163,13 @@ def firma_comentarios_modelo(
             sid,
             s["x"],
             s["y"],
-            s["comment"],
+            s.get("comment"),
             s.get("actionLayout", "fila"),
             tuple(_firma_accion_marco(a) for a in s.get("actions", ())),
             extras,
             tuple(orden_acc.get(sid, ())),
         ))
-    return (medir, medir_comentario, trans, tuple(pasos))
+    return (medir, medir_comentario, trans, tuple(pasos), tuple(notas_acciones.items()))
 
 
 def _comentarios_vigentes(
@@ -313,6 +315,7 @@ def _firma_cajas_parciales(
     return (
         medir, medir_comentario, parciales, tuple(pasos), tuple(macros),
         tuple(trans), barras, borradores, ordenes, enls,
+        tuple(M.get("actionComments", {}).items()) if medir_comentario is not None else (),
     )
 
 

@@ -854,7 +854,7 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
     marcos = _marcos(pt, M, pos, dependencias, roles, pintura=pintura)
     hay_comentarios = (
         any(t.get("comment") for t in M["transitions"])
-        or any(s.get("comment") for s in M["steps"])
+        or geo_textos.hay_comentarios_anclados(M)
     )
     pos_com = {}
     if hay_comentarios:
@@ -984,6 +984,12 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         if s.get("comment"):  # a la derecha de la etapa, o de su última acción si las tiene
             pt.entrar(("comentario", s["id"]))
             pt.comentario(*pos_com[s["id"]], s["comment"], Z_STEP)
+    for aid, (sid, texto) in M.get("actionComments", {}).items():
+        if aid in pos_com:
+            pt.elementos = (aid,)
+            pt.parcial = pertenencia.get(sid) or "g"
+            pt.entrar(("comentario", aid))
+            pt.comentario(*pos_com[aid], texto, Z_STEP)
     if pe is not None:
         pe.podar(
             {t["id"] for t in M["transitions"]},

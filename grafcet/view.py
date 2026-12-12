@@ -576,6 +576,13 @@ class Vista:
             self.names.update({b["id"]: b["label"] for b in self.model["bars"]})  # «Simultaneidad 1», no el ID de la barra
             from .annotations import visual_notes
             self.model["annotations"] = visual_notes(presentation or {})
+            if self.comments:
+                action_comments = {
+                    a["id"]: (a["stepRef"], self.comments[a["id"]])
+                    for a in doc["actions"] if a["id"] in self.comments
+                }
+                if action_comments:
+                    self.model["actionComments"] = action_comments
             self.model["linkStyles"] = styles
             self.model["draftActions"] = self.draft_actions
             self.model["actionLayouts"] = self.action_layouts  # colocación de las acciones de cada etapa o grupo suelto

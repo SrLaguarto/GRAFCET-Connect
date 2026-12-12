@@ -134,7 +134,7 @@ function segText(parent, x, y, segs, cls, anchor="start", truth={}) {
 }
 
 // Nombre visible de una variable, etapa, parcial, macroetapa o transición: los ID internos del editor no se muestran
-// Comentario de una etapa o transición: entre comillas tipográficas, en cursiva y discreto, a la derecha de x, centrado
+// Comentario entre comillas tipográficas, en cursiva y discreto, a la derecha de x, centrado
 // en yc y ajustado a líneas de como mucho ANCHO_COMENTARIO (igual que escritorio/diagrama.py)
 const ANCHO_COMENTARIO = 190;
 function prepararComentario(g, texto) {
@@ -322,7 +322,7 @@ function columnasComentario(M, cajas, notas) {
   const nodos = new Map([...M.steps, ...(M.macros || []), ...M.transitions].map(n => [n.id, n.x + SX]));
   const {bloquesL1, bloquesL2, bloquesL3, l1De, l2De, l3De} = jerarquiaColumnas(M, cajas.keys(), nodos);
   const partidasL3 = new Set(), partidasL2 = new Set(), partidasL1 = new Set();
-  for (const [a, nota] of notas.entries()) {
+  for (const [a, nota] of notas) {
     const margen = alrededorComentario(nota);
     const a3 = l3De.get(a), a2 = l2De.get(a), a1 = l1De.get(a);
     for (const [b, rects] of cajas.entries()) {
@@ -369,7 +369,14 @@ function columnasComentario(M, cajas, notas) {
 }
 
 function priorizarNotas(grupos, cajas, notas) {
-  const reservas = grupos.map(g => g.filter(id => notas.has(id)).map(id => alrededorComentario(notas.get(id))));
+  const porDueno = new Map();
+  for (const [id, rect] of notas) {
+    if (!porDueno.has(id)) {
+      porDueno.set(id, []);
+    }
+    porDueno.get(id).push(alrededorComentario(rect));
+  }
+  const reservas = grupos.map(g => aplanar(g, id => porDueno.get(id) || []));
   const elementos = grupos.map(g => {
     const rects = [];
     g.forEach(id => rects.push(...cajas.get(id)));
@@ -423,11 +430,12 @@ function desplazarPorComentarios(M, candidatos, obstaculos) {
     }
     cajas.get(dueno).push(rect);
   }
-  const notas = new Map(candidatos.filter(c => c.etapa).map(c => [c.ident, c.rect]));
+  const notas = candidatos.filter(c => c.etapa).map(c => [c.ident, c.rect]);
+  const rectsNotas = new Set(notas.map(([, rect]) => rect));
   for (const grupo of columnasComentario(M, cajas, notas)) {
     const rects = [];
     for (const id of grupo) {
-      rects.push(...cajas.get(id).map(r => [r, r === notas.get(id)]));
+      rects.push(...cajas.get(id).map(r => [r, rectsNotas.has(r)]));
     }
     const dx = separacionComentario(rects, fijos);
     if (dx) {
@@ -441,6 +449,33 @@ function desplazarPorComentarios(M, candidatos, obstaculos) {
     }
   }
   return dxs;
+}
+
+function despejarComentario(rect, obstaculos) {
+  const ordenados = [...obstaculos].sort((a, b) => a[0] - b[0]);
+  for (const caja of ordenados) {
+    if (rectIntersects(rect, alrededorComentario(caja))) {
+      rect[0] = caja[0] + caja[2] + MARGEN_COMENTARIO;
+    }
+  }
+}
+
+function comentariosAcciones(g, s, notas, cajas, obstaculos) {
+  const candidatos = [];
+  for (const a of s.actions) {
+    if (!Object.prototype.hasOwnProperty.call(notas, a.id) || !cajas.has(a.id)) {
+      continue;
+    }
+    const [x, cy, w] = cajas.get(a.id);
+    const item = prepararComentario(g, notas[a.id][1]);
+    const rect = [x + w + 10, cy - item.h / 2, item.w, item.h];
+    despejarComentario(rect, obstaculos);
+    colocarComentario(item, rect[0], cy);
+    const cajaTexto = cajaTextoComentario(item.t, rect);
+    candidatos.push({ident: s.id, etapa: true, rect: cajaTexto});
+    obstaculos.push(cajaTexto);
+  }
+  return candidatos;
 }
 
 function resolverComentarios(candidatos) {
@@ -891,7 +926,9 @@ function dibujarDiagrama(svg, M, S, opciones, fase) {
   });
   const roles = coloresElementos(M,S);
   const geo = {trans: {}, acc: {}};  // lo que ocupa cada transición (con sus textos) y las acciones de cada etapa: lo piden los marcos
-  const hayComentariosEtapa = M.steps.some(s => s.comment);
+  const notasAcciones = M.actionComments || {};
+  const etapasConNotaAccion = new Set(Object.values(notasAcciones).map(([sid]) => sid));
+  const hayComentariosEtapa = etapasConNotaAccion.size > 0 || M.steps.some(s => s.comment);
   M.transitions.forEach(t => {
     parcialDeDibujo = t.partial;
     const tx = t.x + SX, ty = t.y, ob = (S.transitions||{})[t.id] || {}, rol = roles[t.id] || "";
@@ -1004,15 +1041,23 @@ function dibujarDiagrama(svg, M, S, opciones, fase) {
     if (stale) txt(g, p.x, p.y+H+13, "último estable", {"text-anchor":"middle", class:"tag stag"});
     if (cand) txt(g, p.x, p.y+H+13, "alcanzada, sin confirmar", {"text-anchor":"middle", class:"tag ctag"});
     obstaculosCom.push({dueno: s.id, rect: [p.x - H, p.y - H, 2 * H, 2 * H]});
+    const cajasAcciones = etapasConNotaAccion.has(s.id) ? new Map() : null;
+    const inicio = obstaculosCom.length;
     const xr = drawActions(g, Object.assign({id:s.id},p), s.actions, S, s.actionLayout, geo.acc[s.id] = [], obstaculosCom,
-      lecturas);
+      lecturas, cajasAcciones);
+    const notas = cajasAcciones
+      ? comentariosAcciones(g, s, notasAcciones, cajasAcciones, obstaculosCom.slice(inicio).map(o => o.rect))
+      : [];
     if (s.comment) {
       const xc = (xr ?? p.x + H) + 10;
       const item = prepararComentario(g, s.comment);
-      colocarComentario(item, xc, p.y);
-      const rect = cajaTextoComentario(item.t, [xc, p.y - item.h / 2, item.w, item.h]);
+      const posicion = [xc, p.y - item.h / 2, item.w, item.h];
+      despejarComentario(posicion, notas.map(n => n.rect));
+      colocarComentario(item, posicion[0], p.y);
+      const rect = cajaTextoComentario(item.t, posicion);
       candidatosCom.push({ident: s.id, etapa: true, rect});
     }
+    candidatosCom.push(...notas);
   });
   (M.macros || []).forEach(m => {  // macroetapa: divisiones horizontales superior e inferior
     parcialDeDibujo = m.partial || "g";
@@ -1497,11 +1542,18 @@ function drawAction(g, ax, cy, a, S, lecturas = new Map()) {
 // común a su izquierda con una derivación a cada fila: la de la segunda columna pasa por debajo de la caja de la primera y
 // sube a la suya) y "columna" (una debajo de otra, unidas por una línea vertical que sale de la etapa). En `rects` anota
 // ([x0, y0, x1, y1]) lo que ocupa cada caja con sus marcas y los puntos de los trazos que las unen: lo piden los marcos
-function drawActions(g, p, actions, S, layout = "fila", rects = [], obstaculos = null, lecturas = new Map()) {
+function drawActions(g, p, actions, S, layout = "fila", rects = [], obstaculos = null,
+                     lecturas = new Map(), cajas = null) {
   if (!actions.length) return;
   let ax = p.x + H + ACT_LINK;
   const punto = (x, y) => rects.push([x, y, x, y]);
-  const caja = (x, cy, w, a) => { const [arriba, abajo] = actionExtra(a); rects.push([x, cy - H - arriba, x + w, cy + H + abajo]); };
+  const caja = (x, cy, w, a) => {
+    const [arriba, abajo] = actionExtra(a);
+    rects.push([x, cy - H - arriba, x + w, cy + H + abajo]);
+    if (cajas) {
+      cajas.set(a.id, [x, cy, w]);
+    }
+  };
   const anotarObst = (x, cy, w, c) => {
     if (!obstaculos) return;
     obstaculos.push({dueno: p.id, rect: [x, cy - H, w, 2 * H]});

@@ -4381,8 +4381,7 @@ class Interfaz(unittest.TestCase):
     def test_SEDI107_comentarios_en_la_presentacion_guardar_deshacer_y_borrar(self):
         """REQ-DAT-01, REQ-EDT-14: el comentario de una etapa o transición se guarda en `presentation.notes`
         ({id, elementRef, text, kind: comment}); no cambia la revisión semántica, ni los diagnósticos, ni la simulación;
-        se guarda, se abre y se deshace; vacío lo quita; se va con su elemento y vuelve con deshacer; una acción no lleva
-        comentario."""
+        se guarda, se abre y se deshace; vacío lo quita; se va con su elemento y vuelve con deshacer."""
         from escritorio.edicion import Edicion
         w = self.w
         e, ids, ts = self._etapa_con_dos_acciones()
@@ -4407,9 +4406,9 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(w.v.model["steps"][1]["comment"], "Dosificar producto A")
         self.assertIsNotNone(w.v.s)
         w.cambiar_modo("editar")
-        # una acción no lleva comentario
+        # Un ID inexistente sigue siendo inválido.
         with self.assertRaises(DiagnosticError):
-            e.ed.set_comment(e.acciones(s1)[0]["id"], "no")
+            e.ed.set_comment("accion-inexistente", "no")
         # guardar y abrir
         destino = Path(self.tmp.name) / "con-comentarios"
         e.guardar(destino)

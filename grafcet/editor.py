@@ -1157,17 +1157,19 @@ class Editor:
             if not visual_notes({"notes":[n]}):raise DiagnosticError(Diagnostic("D-FORMATO","texto o imagen no válidos",element=ident))
         self._txn("editar texto o imagen",fn,view_only=True)
 
-    # Comentarios de etapas y transiciones (presentación, `presentation.notes` con `kind: "comment"`): texto asociado
-    # por ID que nunca es fuente de significado (documento 03, tabla 7 [30]; documento 09). No cambia la revisión.
+    # Comentarios asociados por ID en `presentation.notes` (tabla 7 [30]). El motor no los lee.
     def comments(self) -> dict[str, str]:
-        """{ID de etapa o transición: comentario}."""
+        """Devuelve los comentarios por ID de elemento."""
         notas = self.presentation.get("notes", [])
         return {n["elementRef"]: n["text"] for n in notas if isinstance(n, dict) and n.get("kind") == "comment"
                 and isinstance(n.get("elementRef"), str) and isinstance(n.get("text"), str) and n["text"]}
 
     def set_comment(self, ident: str, text: str) -> None:
-        """Pone o quita el comentario de una etapa, transición o macroetapa. Solo presentación."""
-        entidades = self.model["steps"] + self.model["transitions"] + self.model["hierarchy"]["macros"]
+        """Pone o quita un comentario de un elemento gráfico. Solo presentación."""
+        entidades = (
+            self.model["steps"] + self.model["transitions"] + self.model["hierarchy"]["macros"]
+            + self.model["actions"]
+        )
         if not any(x["id"] == ident for x in entidades):
             raise DiagnosticError(Diagnostic("D-REF", "Este elemento no admite comentarios.", element=ident))
         text = text.strip()

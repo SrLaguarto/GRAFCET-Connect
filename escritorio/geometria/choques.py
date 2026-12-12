@@ -8,7 +8,7 @@ from typing import Any, NamedTuple
 from .acciones import acciones_etapa, colocadas, extra, geometria_acciones, grupos_sueltos, situacion
 from .base import ACT_MIN, EVOLUCION_HORIZONTAL, H, REJILLA, SX, TB, VACIO_H, VACIO_W
 from .base import Rect, ajustar, barra, caja_barra, caja_etapa, cruza, orientaciones, posiciones, rect_marco
-from .textos import rects_comentarios, rects_textos_t, textos_transiciones
+from .textos import hay_comentarios_anclados, rects_comentarios, rects_textos_t, textos_transiciones
 
 MARGEN_SOLAPE = 8
 BARRA_ALTO_MIN = 4
@@ -212,7 +212,7 @@ def _obstaculos_en_zona(
         for r in rects_textos_t(t, tx, ty, medir):
             if r is not None and cruza(r.limites(), zona):
                 obstaculos.append((r, tx, tx - TB))
-    hay_com = any(s.get("comment") for s in M["steps"]) or any(t.get("comment") for t in M["transitions"])
+    hay_com = hay_comentarios_anclados(M) or any(t.get("comment") for t in M["transitions"])
     if hay_com:
         from .marcos import _comentarios_vigentes
 

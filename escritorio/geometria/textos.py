@@ -98,13 +98,45 @@ def junto_a_capsula(rect: Rect, derecha: float) -> Rect:
     return rect._replace(x=max(rect.x, derecha + 8)) if derecha else rect
 
 
+def hay_comentarios_anclados(M: dict[str, Any]) -> bool:
+    return bool(M.get("actionComments")) or any(s.get("comment") for s in M["steps"])
+
+
+def duenos_comentarios(M: dict[str, Any]) -> dict[str, str]:
+    return {aid: sid for aid, (sid, _) in M.get("actionComments", {}).items()}
+
+
+def _despejar_comentario(rect: Rect, obstaculos: list[Rect]) -> Rect:
+    """Desplaza el comentario a la derecha de las cajas que cruzan su altura."""
+    m = MARGEN_COMENTARIO
+    for caja in sorted(obstaculos, key=Rect.left):
+        if rect.intersects(caja.adjusted(-m, -m, m, m)):
+            rect = rect._replace(x=caja.right() + m)
+    return rect
+
+
+def _comentarios_acciones(cajas, notas, medir, medir_comentario) -> list[tuple[str, Rect]]:
+    obstaculos = [Rect(ax, cy - H, w, 2 * H) for _, ax, cy, w in cajas]
+    obstaculos.extend(
+        marca for a, ax, cy, _ in cajas if (marca := rect_marca_accion(ax, cy, a, medir)) is not None
+    )
+    comentarios = []
+    for a, ax, cy, w in cajas:
+        if a["id"] in notas:
+            cw, ch = medir_comentario(notas[a["id"]][1])
+            r = _despejar_comentario(Rect(ax + w + 10, cy - ch / 2, cw, ch), obstaculos)
+            comentarios.append((a["id"], r))
+            obstaculos.append(r)
+    return comentarios
+
+
 def _candidatos_comentarios(
     M: dict[str, Any],
     medir: MedirTexto,
     medir_comentario: MedirComentario,
     derechas: dict[str, float] | None = None,
 ) -> list[tuple[str, Rect]]:
-    """Rectángulos iniciales de cada comentario de transición y etapa, a su altura exacta."""
+    """Rectángulos iniciales de los comentarios, centrados a la altura de su elemento."""
     derechas = derechas or {}
     out: list[tuple[str, Rect]] = []
     for t in M.get("transitions", []):
@@ -113,14 +145,29 @@ def _candidatos_comentarios(
             x, yc = pos_comentario_t(t, t["x"] + SX, t["y"], w, derechas.get(t["id"], 0.0))
             cw, ch = medir_comentario(t["comment"])
             out.append((t["id"], Rect(x, yc - ch / 2, cw, ch)))
+    notas = M.get("actionComments", {})
+    etapas_con_nota = {sid for sid, _ in notas.values()}
     for s in M.get("steps", []):
+        sid = s["id"]
+        if not s.get("comment") and sid not in etapas_con_nota:
+            continue
+        x, y = s["x"] + SX, s["y"]
+        cajas = geometria_acciones(x, y, acciones_etapa(M, s), s.get("actionLayout", "fila"), medir=medir)[0]
+        comentarios = _comentarios_acciones(cajas, notas, medir, medir_comentario) if sid in etapas_con_nota else []
         if s.get("comment"):
-            x = s["x"] + SX
-            y = s["y"]
-            cajas = geometria_acciones(x, y, acciones_etapa(M, s), s.get("actionLayout", "fila"), medir=medir)[0]
             xc, yc = pos_comentario_e(x, y, max([ax + w for _, ax, _, w in cajas] + [x + H]))
             cw, ch = medir_comentario(s["comment"])
-            out.append((s["id"], Rect(xc, yc - ch / 2, cw, ch)))
+            rect = _despejar_comentario(Rect(xc, yc - ch / 2, cw, ch), [r for _, r in comentarios])
+            out.append((sid, rect))
+        out.extend(comentarios)
+    grupos_con_nota = etapas_con_nota - {s["id"] for s in M.get("steps", [])}
+    if grupos_con_nota:
+        for g, miembros in grupos_sueltos(M).items():
+            if g in grupos_con_nota:
+                disp = (M.get("actionLayouts") or {}).get(g, "fila")
+                x, y = miembros[0]["x"] + SX, miembros[0]["y"]
+                cajas = geometria_acciones(x, y, miembros, disp, True, medir=medir)[0]
+                out.extend(_comentarios_acciones(cajas, notas, medir, medir_comentario))
     return out
 
 
@@ -129,9 +176,9 @@ class ColocacionComentarios:
 
     def __init__(self, M: dict[str, Any], medir: MedirTexto, medir_comentario: MedirComentario) -> None:
         self._candidatos = _candidatos_comentarios(M, medir, medir_comentario)
-        etapas = {s["id"] for s in M["steps"]}
-        self._etapas = {i: r for i, r in self._candidatos if i in etapas}
-        self._transiciones = {i: r for i, r in self._candidatos if i not in etapas}
+        transiciones = {t["id"] for t in M["transitions"] if t.get("comment")}
+        self._anclados = {i: r for i, r in self._candidatos if i not in transiciones}
+        self._transiciones = {i: r for i, r in self._candidatos if i in transiciones}
 
     def firma(self, derechas: dict[str, float], capsulas: list[Rect]) -> tuple:
         if not self._transiciones:
@@ -143,7 +190,7 @@ class ColocacionComentarios:
         transiciones, _ = firma
         if not transiciones:
             return self._candidatos
-        colocados = self._etapas.copy()
+        colocados = self._anclados.copy()
         for i, r in transiciones:
             colocados[i] = r
         return [(i, colocados[i]) for i, _ in self._candidatos]
@@ -171,10 +218,11 @@ def rects_comentarios(
     medir: MedirTexto,
     medir_comentario: MedirComentario,
 ) -> list[tuple[str, Rect]]:
-    """El rectángulo de cada comentario de etapa y de transición según el modelo y sin dibujar, con el ID de su elemento
-    (un comentario se mueve con él): lo que cuenta como obstáculo al colocar otras cosas (AB2)."""
+    """Cajas de los comentarios con el ID del elemento que las desplaza, como obstáculos al colocar (AB2)."""
     colocacion = ColocacionComentarios(M, medir, medir_comentario)
-    return colocacion.rects(colocacion.firma({}, []), MARGEN_COMENTARIO)
+    rects = colocacion.rects(colocacion.firma({}, []), MARGEN_COMENTARIO)
+    duenos = duenos_comentarios(M)
+    return [(duenos.get(i, i), r) for i, r in rects] if duenos else rects
 
 
 def textos_transiciones(M, medir) -> list[tuple[Rect, str]]:

@@ -417,7 +417,10 @@ class VentanaFlotante(QFrame):
         self.conmutadores: dict[PanelInterior, ConmutadorPartes] = {self.condicion: self.conmutador}
         self.condicion.conmutador = self.conmutador
         self.accion.conmutador = self.conmutador
-        fila_cuerpo.addWidget(self.columna, 1)
+        self.editores = QBoxLayout(QBoxLayout.Direction.TopToBottom)
+        self.editores.setSpacing(0)
+        self.editores.addWidget(self.columna, 1)
+        fila_cuerpo.addLayout(self.editores, 1)
 
         self.pie = PiePropiedades()
         self.accion.lay_cuerpo.addWidget(self.pie)
@@ -528,6 +531,7 @@ class GestorFlotantes(QObject):
         self.principal.accion.lay_cuerpo.insertWidget(0, self.panel, 1)
         self._adoptar_etiquetas()
         self.principal.pie.poner(None, None, self.panel.t_comentario)
+        self.principal.editores.addWidget(self.panel.pie_accion)
         self.panel.accion._variable_adoptada = True
         self.principal.poner_variable_destino(self.panel.accion.variable)
         self.panel.show()
@@ -770,8 +774,9 @@ class GestorFlotantes(QObject):
         if self._escala != (w._hoja_escala, estilo.ESCALA):
             self._escala = (w._hoja_escala, estilo.ESCALA)
             self.panel.escalar(w._hoja_escala)
-            self.principal.pie.setStyleSheet(w._hoja_escala + estilo.campos_compactos() + self.principal.pie._hoja())
-            self.principal.pie.escalar()
+            for pie in (self.principal.pie, self.panel.pie_accion):
+                pie.setStyleSheet(w._hoja_escala + estilo.campos_compactos() + pie._hoja())
+                pie.escalar()
             self.principal.escalar()
         self.panel_actual()
         p, v = self.panel, self.principal
@@ -993,7 +998,12 @@ class GestorFlotantes(QObject):
         """Alto fijo fuera del editor central (cabecera, lupa, subcabecera y pie)."""
         v = self.principal
         sub = max(v.subcabecera.height(), v.subcabecera.sizeHint().height()) if not v.subcabecera.isHidden() else 0
-        return v.cabecera.height() + 1 + self._franja + sub + v.pie_dialogo.height() + 2 * MARCO
+        comentario = self._alto_comentario_accion() if v.editores.direction() == QBoxLayout.Direction.TopToBottom else 0
+        return v.cabecera.height() + 1 + self._franja + sub + comentario + v.pie_dialogo.height() + 2 * MARCO
+
+    def _alto_comentario_accion(self) -> int:
+        pie = self.panel.pie_accion
+        return 0 if pie.isHidden() else max(pie.alto_nominal(), pie.sizeHint().height())
 
     def _disposicion(self, alto_franja: int) -> None:
         """La vista previa arriba, en franja de ancho completo, y debajo el editor."""
@@ -1016,6 +1026,10 @@ class GestorFlotantes(QObject):
             and self.panel.accion.clave_tipo in ("activacion", "desactivacion")
             and not self.panel.accion.caja_numerica.isVisibleTo(self.panel.accion.caja_valor)
         )
+        v = self.principal
+        direccion = QBoxLayout.Direction.LeftToRight if es_bool_simple else QBoxLayout.Direction.TopToBottom
+        v.editores.setDirection(direccion)
+        v.editores.setStretchFactor(self.panel.pie_accion, int(es_bool_simple))
         es_editor = (
             self.panel.pagina == "transicion"
             or (self.panel.pagina == "accion" and not es_continua and not es_bool_simple)
@@ -1035,7 +1049,8 @@ class GestorFlotantes(QObject):
             self._tamano = QSize(ancho_comun, min(disponible.height(), alto_objetivo))
         elif es_bool_simple:
             self._contexto_tamano_editor = None
-            alto_cuerpo = max(84, self.panel.accion.panel_booleano.sizeHint().height() + 2)
+            alto_cuerpo = max(84, self.panel.accion.panel_booleano.sizeHint().height() + 2,
+                              self._alto_comentario_accion())
             alto_objetivo = self._marco_ventana() + alto_cuerpo
             self._tamano = QSize(ancho_comun, min(disponible.height(), alto_objetivo))
         else:

@@ -252,8 +252,28 @@ def dibujo_vinculado(edicion, refs):
     for bar in salida.get("bars", []):
         for k in ("arriba", "abajo"):
             bar[k] = [i for i in bar[k] if i in elegidos]
+    _comentarios_del_plano(salida)
     resolver(salida)  # los recorridos de lo que queda (los de la vista completa ya no valen: se filtraron las listas)
     return salida
+
+
+def _comentarios_del_plano(modelo):
+    """Una acción enviada sola al plano conserva la nota al dibujarse suelta."""
+    notas = modelo.get("actionComments")
+    if not notas:
+        return
+    sueltas = {
+        a["id"]: a.get("grupo") or a["id"]
+        for a in modelo["draftActions"] if not a.get("etapa")
+    }
+    etapas = {s["id"] for s in modelo["steps"]}
+    modelo["actionComments"] = {
+        aid: (sueltas.get(aid, sid), texto)
+        for aid, (sid, texto) in notas.items()
+        if sid in etapas or aid in sueltas
+    }
+    for clave in ("_reservas_comentarios", "_rects_comentarios", "_rects_comentarios_de"):
+        modelo.pop(clave, None)
 
 
 class CrearHoja(DialogoBase):
