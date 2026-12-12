@@ -970,9 +970,10 @@ class PanelPropiedades(QWidget):
         self._mostrado = (kind, ident)
         self.ident = ident
         admite_comentario_accion = kind == "accion" and e.admite_comentario_accion(aid)
-        self.pie_accion.setVisible(admite_comentario_accion)
-        if admite_comentario_accion:
-            self._poner(self.a_comentario, e.comentario(aid))
+        if kind == "accion":
+            self._poner(self.a_comentario, e.comentario(aid) if admite_comentario_accion else "")
+            self.a_comentario.setEnabled(admite_comentario_accion)
+        self.pie_accion.setVisible(kind == "accion")
         self.m_formulario.setVisible(kind == "macro")
         if kind == "macro":
             self._poner(self.m_etiqueta, e.nombres[vivo])
