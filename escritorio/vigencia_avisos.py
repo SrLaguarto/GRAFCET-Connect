@@ -30,6 +30,11 @@ def texto_seleccion(edicion):
     if len(ids) != 1:
         return "Selección: " + ", ".join(edicion.nombre(i) for i in ids)
     ident = ids[0]
+    recintos = [p for p in edicion.M.get("partials", []) if p.get("ownerStep") == ident]
+    if len(recintos) == 1 and recintos[0].get("vacio"):
+        nombre = recintos[0]["label"]
+        return (f"Encapsulante {edicion.nombre(ident)} con su recinto {nombre}: "
+                "suelta etapas dentro de su marco para rellenarlo.")
     descripcion = edicion.descripcion_jerarquia(ident)
     if descripcion:
         if edicion._es_parcial_suelto(ident):

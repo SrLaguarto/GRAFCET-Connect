@@ -322,9 +322,12 @@ class EditorDeJerarquias(unittest.TestCase):
         mio = corrida(ed.model, guion)
         self.assertEqual(mio, corrida(m.doc, guion))
         self.assertEqual(situaciones(mio[0]), [["Z"], ["H", "K", "L", "N"], ["Z"]])
-        # una etapa que no está en un recinto no lleva enlace de activación; devolver a ordinaria exige borrar antes
+        # una etapa que no está en un recinto no lleva enlace de activación
         self.rechaza(ed, "D-REF", ed.set_activation, z)
-        self.rechaza(ed, "D-FORMATO", ed.set_step_kind, h, "ordinary")
+        ed.set_step_kind(h, "ordinary")
+        roles = ed.partial_roles()
+        self.assertEqual([roles[r.partial]["kind"] for r in (r1, r2)], ["root", "root"])
+        self.assertEqual(roles[r3.partial]["activation"], [n])
         # un recinto sin etapa inicial con la encapsulante inicial: lo informa validate(), no lo rechaza la operación
         ed2 = nuevo()
         i = ed2.add_step("g", "I", True)
@@ -369,7 +372,6 @@ class EditorDeJerarquias(unittest.TestCase):
         r("D-JERARQUIA-CICLO", ed.add_enclosure, kr, "g")  # ni indirectamente: g contiene a R y R a g
         r("D-REF", ed.add_enclosure, h2, otro, [i])  # el enlace de activación es de etapas del recinto
         r("D-FORMATO", ed.add_enclosure, x, rec.partial)  # el parcial ya está dentro de g, y X está en Otro
-        r("D-FORMATO", ed.set_step_kind, h, "ordinary")  # con recintos
         r("D-FORMATO", ed.set_step_kind, mac.entry, "enclosing")
         r("D-FORMATO", ed.set_step_kind, a, "entry")
         r("D-REF", ed.set_activation, a)

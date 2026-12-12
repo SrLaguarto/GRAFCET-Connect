@@ -143,19 +143,14 @@ class TipoDeEtapaEnElNucleo(unittest.TestCase):
         self.assertIsNotNone(despues_de_macro)
 
     def test_SMTP03_rechazos_al_convertir_en_macroetapa(self):
-        """REQ-JER-04, REQ-JER-05, REQ-MOD-07: una encapsulante con recintos, una etapa inicial, una con acciones
-        sin completar unidas o la entrada y la salida de una expansión no pasan a macroetapa; una con acciones se
-        rechaza con un texto claro. Nada cambia ni entra en el historial."""
+        """REQ-JER-04, REQ-JER-05, REQ-MOD-07: una etapa inicial, una con acciones sin completar unidas o la
+        entrada y la salida de una expansión no pasan a macroetapa. El rechazo explica qué hay que cambiar."""
         ed = nuevo()
         ed.add_variable("Q", "output", {"kind": "bool"})
         ini = ed.add_step("g", "I", True, at=(160, 60))
-        h = ed.add_step("g", "H", at=(160, 180))
-        ed.set_step_kind(h, "enclosing")
-        ed.new_enclosure(h, "R")
         c = ed.add_step("g", "C", at=(160, 300))
         v = ed.add_step("g", "V", at=(160, 420))
         otro = ed.add_macro("g", "Z", at=(400, 60))
-        self.assertIn("recinto", self.rechaza(ed, "D-FORMATO", ed.set_step_kind, h, "macro"))
         self.assertIn("inicial", self.rechaza(ed, "D-FORMATO", ed.set_step_kind, ini, "macro"))
         self.rechaza(ed, "D-FORMATO", ed.set_step_kind, otro.entry, "macro")
         self.rechaza(ed, "D-FORMATO", ed.set_step_kind, otro.exit, "ordinary")
@@ -454,7 +449,7 @@ class SubmenusDeTipo(BaseQt):
         self.assertTrue(e.mensaje_info and "macroetapa" in e.mensaje)
         self.assertEqual([x["id"] for x in e.M["macros"]], [s], "el dibujo la recibe")
         elige(s, "Encapsulante")  # macroetapa -> encapsulante: la expansión, vacía, se borra
-        self.assertEqual((kind(), e.ed.model["hierarchy"]["macros"], len(e.ed.model["partials"])), ("enclosing", [], 1))
+        self.assertEqual((kind(), e.ed.model["hierarchy"]["macros"], len(e.ed.model["partials"])), ("enclosing", [], 2))
         elige(s, "Macroetapa")  # encapsulante -> macroetapa
         elige(s, "Etapa")  # macroetapa -> etapa ordinaria
         self.assertEqual((kind(), e.ed.model["hierarchy"], len(e.ed.model["partials"])),
@@ -467,13 +462,13 @@ class SubmenusDeTipo(BaseQt):
         self.assertEqual([d for d in e.ed.validate().diagnostics if d.code in ("D-REF", "D-PROPIETARIO", "D-ID")], [])
 
     def test_SMTP22_rechazos_del_tipo_de_etapa_se_muestran_en_rojo_y_no_cambian_nada(self):
-        """REQ-JER-04, REQ-JER-05, REQ-EDT-09: una encapsulante con recintos no vuelve a etapa ni pasa a macroetapa;
-        una macroetapa con contenido en la expansión no vuelve a etapa («vacíe la expansión antes»); la entrada y
+        """REQ-JER-04, REQ-JER-05, REQ-EDT-09: una macroetapa con contenido en la expansión no vuelve
+        a etapa («vacíe la expansión antes»); la entrada y
         la salida no cambian; una etapa inicial no pasa a macroetapa; con acciones, la validación del modelo
         decide. Cada rechazo es el aviso en rojo, el parpadeo del elemento y ningún cambio."""
-        w, e, d = self.con_recinto()
+        w, e = self.vacio()
         e.pedir_accion = lambda *a: None
-        e0, h = d["e0"], d["h"]
+        h = e.poner_etapa(QPointF(260, 60))
 
         def rechazado(ident, tipo, texto):
             antes, n = self.estado(e), len(e.ed.undo_stack)
@@ -485,8 +480,6 @@ class SubmenusDeTipo(BaseQt):
             self.assertIn(texto, e.mensaje)
             self.assertEqual(e.parpadeo.ids, {ident})
             e.parpadeo.parar()
-        rechazado(e0, "macro", "recinto")
-        rechazado(e0, "ordinary", "recinto")
         e.tipo_etapa(h, True)
         rechazado(h, "macro", "inicial")
         e.tipo_etapa(h, False)

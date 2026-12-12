@@ -128,10 +128,9 @@ AYUDAS = {"etapa": "Etapa: arrástrala al dibujo", "transicion": "Transición: a
                         "expansión para rellenarla; botón derecho en la macroetapa, «Encuadrar la expansión», para verla "
                         "(«Mostrar dependencias», en la barra de herramientas, dibuja los trazos que la unen a la macroetapa)",
           "encapsulante": "Etapa encapsulante: arrástrala al dibujo, o convierte una etapa con el botón "
-                          "derecho, «Tipo de etapa». Botón derecho en la encapsulante, «Añadir recinto…», crea un "
-                          "recinto; se rellena soltando "
-                          "etapas dentro de su marco, y «Enlace de activación» en una de ellas la marca (*); «Encuadrar el "
-                          "recinto» lo muestra",
+                          "derecho, «Tipo de etapa». Se crea con un recinto: suelta etapas dentro de su marco y usa "
+                          "«Enlace de activación» en una de ellas para marcarla (*). «Añadir recinto…» crea otro y "
+                          "«Encuadrar el recinto» lo muestra",
           "parcial": "Grafcet parcial: arrástralo a un hueco del dibujo y crea un grafcet parcial "
                      "vacío, con nombre propio (G1, G2…) y un marco vacío. Suelta etapas y transiciones dentro de su marco "
                      "para rellenarlo; «Renombrar…» (botón derecho o doble clic en su marco) le cambia el nombre, y una orden "

@@ -136,35 +136,58 @@ class _Jerarquia:
         """Si el ID es el de un parcial que no es el raíz, ni un recinto, ni una expansión: un grafcet parcial suelto."""
         return ident != self.raiz and self.ed.partial_roles().get(ident, {}).get("kind") == "root"
 
+    def _recintos_de(self, sid: str) -> dict[str, str]:
+        ids = {r["partialRef"] for r in self.ed.model["hierarchy"]["enclosures"] if r["ownerStepRef"] == sid}
+        return {p["id"]: p["label"] for p in self.ed.model["partials"] if p["id"] in ids}
+
+    def _resultado_recintos(self, recintos: dict[str, str]) -> str:
+        vivos = {p["id"] for p in self.ed.model["partials"]}
+        return "".join(
+            f"; el recinto {nombre} queda como grafcet parcial suelto" if pid in vivos
+            else f"; su recinto vacío {nombre} se borró"
+            for pid, nombre in recintos.items()
+        )
+
     def tipo_encapsulante(self, sid: str, encapsulante: bool = True) -> None:
-        """«Encapsulante» (esquinas cortadas en el dibujo) o «Etapa» (si no tiene recintos) del submenú «Tipo de etapa»:
-        `set_step_kind`, una operación de deshacer. El núcleo rechaza lo demás (la entrada o la salida de una
-        expansión, o una encapsulante con recintos): el aviso en rojo y el parpadeo de la etapa."""
-        motivo = self._atomico("convertir en encapsulante" if encapsulante else "devolver a ordinaria",
-                               lambda: self.ed.set_step_kind(sid, "enclosing" if encapsulante else "ordinary"))
+        """Cambia el tipo y crea el primer recinto o separa los existentes en una operación de deshacer."""
+        tipo = "enclosing" if encapsulante else "ordinary"
+        actual = next((s["kind"] for s in self.ed.model["steps"] if s["id"] == sid), None)
+        if actual == tipo:
+            self.cambiado.emit()
+            return
+        separados = self._recintos_de(sid)
+        nombre = ""
+
+        def hacer() -> None:
+            nonlocal nombre
+            self.ed.set_step_kind(sid, tipo)
+            if encapsulante:
+                self.reconstruir()
+                nombre = self._nombre_recinto_libre()
+                self._crear_recinto(sid, nombre)
+
+        etiqueta = "convertir en encapsulante" if encapsulante else "devolver a ordinaria"
+        motivo = self._atomico(etiqueta, hacer, hueco=False, emitir=False)
         if motivo:
             self.rechazar(motivo, sid)
         elif encapsulante:
-            self.informar(f"La etapa {self._nom(sid)} es ahora una encapsulante: botón derecho, "
-                          "«Añadir recinto…», para darle recintos.")
+            self.informar(self._aviso_primer_recinto(sid, nombre))
+        else:
+            self.informar(f"La etapa {self._nom(sid)} es ahora ordinaria" + self._resultado_recintos(separados))
         self.cambiado.emit()
 
     def cambiar_tipo_etapa(self, ident: str, tipo: str) -> None:
-        """«Tipo de etapa» (el submenú del botón derecho y las casillas del panel): `tipo` es «ordinary», «enclosing» o
-        «macro». Entre etapa ordinaria y encapsulante, `tipo_encapsulante`. A macroetapa: `set_step_kind` crea la
-        expansión con su entrada y su salida, que se colocan a la derecha como las de la ficha «Macroetapa»
-        (`poner_macro`); de macroetapa a etapa, la expansión solo puede tener su entrada y su salida (si no, se
-        rechaza: «vacíe la expansión antes»). El elemento conserva su ID, su nombre y su lugar. Una sola operación de
-        deshacer; un rechazo del núcleo es el aviso en rojo y el parpadeo del elemento, y no cambia nada."""
+        """Cambia el tipo desde el menú o Propiedades, conservando el ID, el nombre y la posición."""
         m = self.ed.model
         es_macro = any(x["id"] == ident for x in m["hierarchy"]["macros"])
         actual = "macro" if es_macro else next((s["kind"] for s in m["steps"] if s["id"] == ident), None)
         if actual == tipo:
             self.cambiado.emit()
             return
-        if actual in ("ordinary", "enclosing") and tipo != "macro":
+        if tipo == "enclosing" or (actual in ("ordinary", "enclosing") and tipo == "ordinary"):
             self.tipo_encapsulante(ident, tipo == "enclosing")
             return
+        separados = self._recintos_de(ident)
         x = y = xe = 0
         if tipo == "macro":
             px, py = posiciones(self.M)[ident]
@@ -192,10 +215,10 @@ class _Jerarquia:
             info = self.ed.macro_info(ident)
             self.informar(f"La etapa {self._nom(ident)} es ahora una macroetapa con su expansión a la derecha: de la "
                           f"entrada {self.nombres.get(info.entry, '?')} a la salida "
-                          f"{self.nombres.get(info.exit, '?')}.")
+                          f"{self.nombres.get(info.exit, '?')}" + self._resultado_recintos(separados) + ".")
         else:
-            clase = "encapsulante" if tipo == "enclosing" else "ordinaria"
-            self.informar(f"La macroetapa {self._nom(ident)} es ahora una etapa {clase}; su expansión vacía se borró.")
+            self.informar(f"La macroetapa {self._nom(ident)} es ahora una etapa ordinaria; "
+                          "su expansión vacía se borró.")
         self.cambiado.emit()
 
     def _sitio_recinto(self, sid: str) -> tuple[int, int]:
@@ -209,6 +232,21 @@ class _Jerarquia:
                 return x0, y0
         return ajustar(ox + RECINTO_DX - SX), y0
 
+    def _nombre_recinto_libre(self) -> str:
+        m = self.ed.model
+        usadas = {label_key(a["label"]) for a in m["hierarchy"]["macros"] + m["partials"]}
+        return self._etiqueta_libre("G", usadas)
+
+    def _crear_recinto(self, sid: str, nombre: str) -> str:
+        x, y = self._sitio_recinto(sid)
+        recinto = self.ed.new_enclosure(sid, nombre)
+        self.ed.move(recinto.partial, x, y)
+        return recinto.partial
+
+    def _aviso_primer_recinto(self, sid: str, nombre: str) -> str:
+        return (f"La etapa {self._nom(sid)} es ahora una encapsulante con su recinto {nombre}: "
+                "suelta etapas dentro de su marco para rellenarlo.")
+
     def anadir_recinto(self, sid: str) -> str | None:
         """«Añadir recinto…» en una encapsulante: pide el nombre (G1, G2… propuesto: el primero libre entre los parciales y las
         macroetapas, como el de un grafcet parcial suelto) y crea el recinto (`new_enclosure`): un
@@ -217,29 +255,22 @@ class _Jerarquia:
         Una sola operación de deshacer. Devuelve el ID del parcial del recinto, o None (cancelado o rechazado)."""
         if not any(s["id"] == sid for s in self.ed.model["steps"]):
             return None
-        m = self.ed.model
-        usadas = {label_key(a["label"]) for a in m["hierarchy"]["macros"] + m["partials"]}
         nombre = self.pedir_texto("Añadir recinto", f"Nombre del recinto de la encapsulante {self._nom(sid)}:",
-                                  self._etiqueta_libre("G", usadas))
+                                  self._nombre_recinto_libre())
         if nombre is None:
             return None
-        nombre, hecho = nombre.strip(), []
-        x, y = self._sitio_recinto(sid)
-
-        def hacer() -> None:
-            ids = self.ed.new_enclosure(sid, nombre)
-            self.ed.move(ids.partial, x, y)
-            hecho.append(ids)
-        motivo = self._atomico("añadir recinto", hacer)
+        nombre = nombre.strip()
+        hecho: list[str] = []
+        motivo = self._atomico("añadir recinto", lambda: hecho.append(self._crear_recinto(sid, nombre)))
         if motivo:
             self.rechazar(motivo, sid)
             self.cambiado.emit()
             return None
-        self.sel, self.accion = [hecho[0].partial], None
+        self.sel, self.accion = [hecho[0]], None
         self.informar(f"Recinto {nombre} de la encapsulante {self._nom(sid)}: suelta etapas dentro de su marco "
                       "para rellenarlo; botón derecho en una etapa suya, «Enlace de activación», la marca (*).")
         self.cambiado.emit()
-        return hecho[0].partial
+        return hecho[0]
 
     def enlace_activacion(self, sid: str, marcar: bool | None = None) -> None:
         """Marca o desmarca (sin `marcar`, alterna) el enlace de activación de una etapa de un recinto (el «*» del dibujo):

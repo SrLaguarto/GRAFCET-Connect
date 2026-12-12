@@ -679,8 +679,9 @@ class BaseQt(unittest.TestCase):
         h = e.sel[0]
         e.colocar("encapsulante", QPointF(260, 300))
         e0 = e.sel[0]
-        e.pedir_texto = lambda *a: "R"
-        r = e.anadir_recinto(e0)
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
+        e.ed.rename(r, "R")
+        e.cambia()
         c = cajas_parciales(e.M)[r]
         e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2))
         a = e.sel[0]
@@ -821,7 +822,7 @@ class MoverVarios(BaseQt):
         self.assertEqual(len(e._ids_grupo(g1)), 2)
         e.colocar("encapsulante", QPointF(900, 300))
         enc = e.sel[0]
-        marco = e.anadir_recinto(enc)
+        marco = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         w.resize(1360, 860)
         w.show()
         self.app.processEvents()
@@ -1888,7 +1889,7 @@ class EncuadrarYDependencias(BaseQt):
         mid = e.poner_macro(QPointF(260, 220))
         e.colocar("encapsulante", QPointF(900, 60))
         enc = e.sel[0]
-        r = e.anadir_recinto(enc)
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         e.seleccionar([mid])
         self.app.processEvents()
         self.assertEqual(len(self.rayas(w)), 4, "por defecto, dependencias visibles")
@@ -2614,8 +2615,8 @@ class AvisosConNombres(BaseQt):
         e.pedir_texto = lambda titulo, etiqueta, actual: preguntas.append(actual) or actual
         e.colocar("encapsulante", QPointF(260, 60))
         enc = e.sel[0]
-        r1 = e.anadir_recinto(enc)
-        self.assertEqual((preguntas, e.nombres[r1]), (["G1"], "G1"))
+        r1 = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
+        self.assertEqual((preguntas, e.nombres[r1]), ([], "G1"))
         g = e.poner_parcial(QPointF(900, 400))
         self.assertEqual(e.nombres[g], "G2", "un parcial suelto sigue la misma cuenta")
         r3 = e.anadir_recinto(enc)

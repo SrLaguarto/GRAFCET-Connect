@@ -220,8 +220,8 @@ class _Modelo:
         etapas: aquí se anota en `M["partials"]` con `vacio`, para que el dibujo le ponga un marco vacío que se vea, se
         seleccione y reciba lo que se suelte dentro. Su esquina superior izquierda es la que se guardó en la presentación al
         crearlo (la posición del ID del parcial); sin ella, queda a la derecha de su encapsulante. Lo mismo para un grafcet
-        parcial suelto sin etapas (el que crea la ficha «Grafcet parcial»), que no es recinto ni expansión: su marco es el
-        redondeado de los parciales, en la posición guardada (sin ella, no se dibuja). Solo lo hace el editor: el banco y el
+        parcial suelto sin etapas, que lleva el marco redondeado de los parciales. Si solo tiene transiciones, estas
+        delimitan su marco. Si está vacío, el marco usa la posición guardada. Solo lo hace el editor: el banco y el
         simulador no dibujan un parcial sin etapas."""
         m = self.ed.model
         puestos = {p["id"] for p in self.M.get("partials", [])}
@@ -229,7 +229,6 @@ class _Modelo:
                        | {x["partialRef"] for x in m["hierarchy"]["expansions"]})
         hay_sueltos = any(
             parte["id"] != self.raiz and parte["id"] not in puestos and parte["id"] not in jerarquicos
-            and not parte["stepRefs"] and not parte["transitionRefs"]
             for parte in m["partials"]
         )
         hay_recintos = any(e["partialRef"] not in puestos for e in m["hierarchy"]["enclosures"])
@@ -237,13 +236,17 @@ class _Modelo:
             return
         pos = posiciones(self.M)
         lay = self.layout() if lay is None else lay
-        for parte in m["partials"]:  # un parcial suelto sin etapas, ni transiciones, ni recinto o expansión: su marco redondeado
+        for parte in m["partials"]:
             pid = parte["id"]
-            if pid != self.raiz and pid not in puestos and pid not in jerarquicos and pid in lay \
-                    and not parte["stepRefs"] and not parte["transitionRefs"]:
+            if pid == self.raiz or pid in puestos or pid in jerarquicos:
+                continue
+            if pid not in lay and not parte["transitionRefs"]:
+                continue
+            marco = {"id": pid, "label": parte["label"], "owner": parte.get("ownerRef"), "kind": "partial"}
+            if pid in lay:
                 x, y = lay[pid]
-                self.M.setdefault("partials", []).append({"id": pid, "label": parte["label"], "owner": parte.get("ownerRef"),
-                                                          "kind": "partial", "vacio": True, "x": x, "y": y})
+                marco.update(vacio=True, x=x, y=y)
+            self.M.setdefault("partials", []).append(marco)
         huecos: dict[str, int] = {}
         for e in m["hierarchy"]["enclosures"]:
             pid, dueno = e["partialRef"], e["ownerStepRef"]
@@ -403,9 +406,18 @@ class _Modelo:
         """Una etapa (o, con `tipo` «enclosing», una encapsulante) en el punto dado, en el parcial de su marco."""
         parcial = self.parcial_en(p)
         etiqueta = etiqueta_etapa_nueva(self.ed.model, self._referencia_etapa_en(p, parcial))
-        sid = self.ed.add_step(parcial, etiqueta, inicial, tipo, at=self._modelo_en(p, parcial))
+        nombre = ""
+        with self.ed.group("colocar encapsulante"):
+            sid = self.ed.add_step(parcial, etiqueta, inicial, tipo, at=self._modelo_en(p, parcial))
+            if tipo == "enclosing":
+                self.reconstruir()
+                nombre = self._nombre_recinto_libre()
+                self._crear_recinto(sid, nombre)
         self.sel = [sid]
-        self.cambia()
+        self.cambia(emitir=not nombre)
+        if nombre:
+            self.informar(self._aviso_primer_recinto(sid, nombre))
+            self.cambiado.emit()
         return sid
 
     def poner_transicion(self, p: QPointF, pedir: bool = False) -> str:

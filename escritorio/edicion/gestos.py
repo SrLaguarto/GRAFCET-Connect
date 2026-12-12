@@ -42,7 +42,10 @@ class _Gestos:
                     nuevo = self.poner_transicion(p)
                 else:
                     nuevo = self.poner_etapa(p, inicial=tipo == "etapa_inicial", tipo="enclosing" if tipo == "encapsulante" else "ordinary")
+                aviso = self._mensaje if self.mensaje_info else ""  # p. ej. «con su recinto G1»: es de esta operación
                 unido = self._unir_cercanos({nuevo}, vista_actual=True, alinear=True)
+            if aviso and not self._mensaje:
+                self.informar(aviso)
             if unido:
                 self.cambia()
         elif tipo == "macroetapa":

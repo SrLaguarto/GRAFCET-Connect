@@ -6065,17 +6065,17 @@ class Interfaz(unittest.TestCase):
         n = len(e.ed.undo_stack)
         antes = self.estado(e)
         r = e.anadir_recinto(h)
-        self.assertEqual(preguntas, [("Añadir recinto", "Nombre del recinto de la encapsulante 0:", "G1")])
+        self.assertEqual(preguntas, [("Añadir recinto", "Nombre del recinto de la encapsulante 0:", "G2")])
         self.assertEqual(len(e.ed.undo_stack), n + 1, "una sola operación de deshacer (recinto y posición del marco)")
         m = e.ed.model
-        (rec,) = m["hierarchy"]["enclosures"]
+        rec = next(rec for rec in m["hierarchy"]["enclosures"] if rec["partialRef"] == r)
         parte = next(p for p in m["partials"] if p["id"] == r)
         self.assertEqual((rec["ownerStepRef"], rec["partialRef"], rec["activationRefs"]), (h, r, []))
         self.assertEqual((parte["label"], parte["ownerRef"], parte["stepRefs"]), ("Recinto A", "g", []))
         self.assertEqual((e.sel, e.nombre(r), self.sin_ids(e.mensaje), e.mensaje_info), ([r], "recinto Recinto A", True, True))
         self.assertIn("Selección: recinto Recinto A", w.l_sel.text())
         # sin etapas, Vista no lo lleva: el editor lo anota para que se dibuje un marco vacío mínimo
-        (p,) = e.M["partials"]
+        p = next(p for p in e.M["partials"] if p["id"] == r)
         self.assertEqual((p["kind"], p["vacio"], p["label"], p["ownerStep"]), ("enclosure", True, "Recinto A", h))
         caja = cajas_parciales(e.M)[r]
         self.assertEqual((caja["x1"] - caja["x0"], caja["y1"] - caja["y0"]), (180.0, 120.0))
@@ -6110,7 +6110,8 @@ class Interfaz(unittest.TestCase):
         listo = self.estado(e)
         for _ in range(3):
             e.deshacer()
-        self.assertEqual((self.estado(e), e.M["partials"]), (antes, []))
+        self.assertEqual(self.estado(e), antes)
+        self.assertEqual([p["label"] for p in e.M["partials"]], ["G1"])
         for _ in range(3):
             e.rehacer()
         self.assertEqual(self.estado(e), listo)
@@ -6127,12 +6128,12 @@ class Interfaz(unittest.TestCase):
             self.assertTrue(e.mensaje and not e.mensaje_info and self.sin_ids(e.mensaje), e.mensaje)
             self.assertEqual(e.parpadeo.ids, {h})
         e.parpadeo.parar()
-        # un segundo recinto de la misma encapsulante: otro marco, a su lado
+        # otro recinto de la misma encapsulante: otro marco, a su lado
         e.pedir_texto = lambda *a: "Recinto B"
         r2 = e.anadir_recinto(h)
         c1, c2 = (cajas_parciales(e.M)[p] for p in (r, r2))
         self.assertTrue(c1["x1"] < c2["x0"] or c2["x1"] < c1["x0"], "los marcos no se montan")
-        self.assertEqual([x["ownerStepRef"] for x in e.ed.model["hierarchy"]["enclosures"]], [h, h])
+        self.assertEqual([x["ownerStepRef"] for x in e.ed.model["hierarchy"]["enclosures"]], [h, h, h])
         # una encapsulante inicial con un recinto sin etapa inicial: el diagnóstico señala la encapsulante, con nombres
         e.tipo_etapa(h, True)
         d = next(d for d in e.diagnosticos() if d["code"] == "D-JERARQUIA-INICIAL")
@@ -6159,26 +6160,17 @@ class Interfaz(unittest.TestCase):
         self.assertEqual([x["kind"] for x in e.M["steps"]], ["enclosing"], "el dibujo recibe el tipo")
         opciones = e.menu(centro(e.M, s))
         self.assertEqual([t for t, _ in opciones][1:],
-                         ["Tipo de etapa", "Añadir recinto…", "-", "Propiedades…", "Eliminar"])
-        # con un recinto ya no se ofrece volver a ordinaria; si se fuerza, el núcleo lo rechaza y no cambia nada
-        e.anadir_recinto(s)
-        self.assertEqual([t for t, _ in e.menu(centro(e.M, s))][1:],
                          ["Tipo de etapa", "Añadir recinto…", "Encuadrar el recinto", "Forzar un parcial…",
                           "-", "Propiedades…", "Eliminar"])
+        recinto = e.ed.model["hierarchy"]["enclosures"][0]
+        self.assertEqual(e.ed.get(recinto["partialRef"])["label"], "G1")
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        e.parpadeo.parar()
-        e.tipo_encapsulante(s, False)
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
-        self.assertTrue(e.mensaje and not e.mensaje_info and self.sin_ids(e.mensaje) and "recinto" in e.mensaje, e.mensaje)
-        self.assertEqual(e.parpadeo.ids, {s})
-        e.parpadeo.parar()
-        # sin recintos, vuelve a ser una etapa ordinaria; deshacer y rehacer
-        e.deshacer()
+        self.tipo_etapa_menu(opciones)["Etapa"]()
+        self.assertEqual((tipo(), len(e.ed.undo_stack)), ("ordinary", n + 1))
         self.assertEqual(e.ed.model["hierarchy"]["enclosures"], [])
-        self.tipo_etapa_menu(e.menu(centro(e.M, s)))["Etapa"]()
-        self.assertEqual(tipo(), "ordinary")
+        self.assertIn("su recinto vacío G1 se borró", e.mensaje)
         e.deshacer()
-        self.assertEqual(tipo(), "enclosing")
+        self.assertEqual(self.estado(e), antes)
         e.rehacer()
         self.assertEqual(tipo(), "ordinary")
         # la entrada y la salida de una expansión no cambian de tipo, y el botón derecho no lo ofrece
@@ -6200,7 +6192,7 @@ class Interfaz(unittest.TestCase):
         w, e = self.vacio()
         self.soltar_ficha("encapsulante", QPointF(260, 60))
         h = e.sel[0]
-        r = e.anadir_recinto(h)
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         caja = cajas_parciales(e.M)[r]
         self.soltar_ficha("etapa", QPointF((caja["x0"] + caja["x1"]) / 2, (caja["y0"] + caja["y1"]) / 2))
         i = e.sel[0]
@@ -6340,7 +6332,7 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         # un recinto vacío seleccionado por su marco se borra como cualquier elemento (y se deshace)
         self.soltar_ficha("encapsulante", QPointF(260, 700))
-        r = e.anadir_recinto(e.sel[0])
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         listo = self.estado(e)
         e.sel = [r]
         self.assertTrue(e.borrar())
@@ -6367,9 +6359,9 @@ class Interfaz(unittest.TestCase):
         paso(lambda: e.colocar("etapa", QPointF(540, 380)))
         paso(lambda: e.colocar("encapsulante", QPointF(260, 620)))
         h = e.sel[0]
-        e.pedir_texto = lambda *a: "Recinto"
-        paso(lambda: e.anadir_recinto(h))
-        r = e.sel[0]
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
+        paso(lambda: e.ed.rename(r, "Recinto"))
+        e.cambia()
         c = cajas_parciales(e.M)[r]
         paso(lambda: e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2)))
         i = e.sel[0]
@@ -6468,7 +6460,7 @@ class Interfaz(unittest.TestCase):
         self.assertNotIn("vacio", js, "el banco no sabe de marcos vacíos: solo los pone el editor")
         w, e = self.vacio()
         self.soltar_ficha("encapsulante", QPointF(260, 60))
-        r = e.anadir_recinto(e.sel[0])
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         self.assertEqual([p["id"] for p in e.M["partials"]], [r], "lo de Vista más lo que anota el editor")
         pura = Vista("x", "t", "", lambda: (e.ed.model, e.layout()), e.opciones)
         self.assertEqual(pura.model["partials"], [], "Vista no lleva el recinto vacío")
@@ -6557,8 +6549,9 @@ class Interfaz(unittest.TestCase):
         h = e.sel[0]
         e.colocar("encapsulante", QPointF(260, 300))
         e0 = e.sel[0]
-        e.pedir_texto = lambda *a: nombre
-        r = e.anadir_recinto(e0)
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
+        e.ed.rename(r, nombre)
+        e.cambia()
         c = cajas_parciales(e.M)[r]
         e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2))
         a = e.sel[0]
@@ -6917,7 +6910,7 @@ class Interfaz(unittest.TestCase):
         w, e = self.vacio()
         self.soltar_ficha("encapsulante", QPointF(260, 60))
         h = e.sel[0]
-        r = e.anadir_recinto(h)
+        r = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
         c0 = cajas_parciales(e.M)[r]
         # un clic sin mover: selecciona, y no cambia nada
         borde = QPointF(c0["x0"], c0["y0"] + 60)
@@ -6993,7 +6986,8 @@ class Interfaz(unittest.TestCase):
         zs = []
         for y in (60, 500):
             e.colocar("encapsulante", QPointF(260, y))
-            r = e.anadir_recinto(e.sel[0])
+            sid = e.sel[0]
+            r = next(x["partialRef"] for x in e.ed.model["hierarchy"]["enclosures"] if x["ownerStepRef"] == sid)
             c = cajas_parciales(e.M)[r]
             e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2))
             zs.append((e.sel[0], r))
@@ -7034,7 +7028,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI190_el_ejemplo_forzado_construido_solo_con_gestos_simula_como_el_del_constructor(self):
         """REQ-JER-02, REQ-EDT-02, REQ-SIM-03: el ejemplo «forzado» rehecho con gestos del editor (fichas, enlaces,
-        «Añadir debajo», recinto con «Añadir recinto…», «Forzar un parcial…»; sin llamar a add_force) simula igual, paso a
+        «Añadir debajo», recinto automático, «Forzar un parcial…»; sin llamar a add_force) simula igual, paso a
         paso, que el del constructor: mientras H está activa, el parcial G no evoluciona aunque se pulsen a, b o c; al quitar f
         se retira la orden y G sigue desde B."""
         from escritorio.diagrama import anclas, cajas_parciales
@@ -7065,7 +7059,9 @@ class Interfaz(unittest.TestCase):
         e.colocar("encapsulante", QPointF(260, 460))
         e0 = e.sel[0]
         e.tipo_etapa(e0, True)
-        g = e.anadir_recinto(e0)
+        g = e.ed.model["hierarchy"]["enclosures"][0]["partialRef"]
+        e.ed.rename(g, "G")
+        e.cambia()
         c = cajas_parciales(e.M)[g]
         e.colocar("etapa", QPointF((c["x0"] + c["x1"]) / 2, (c["y0"] + c["y1"]) / 2))
         a = e.sel[0]

@@ -1606,7 +1606,7 @@ class Editor:
 
     def set_step_kind(self, step: str, kind: str) -> None:
         """Cambia el tipo de una etapa: «ordinary», «enclosing» (encapsulante) o «macro» (macroetapa). Una encapsulante
-        con recintos no vuelve a ordinaria ni pasa a macroetapa hasta que se borran; la entrada y la salida de una
+        suelta sus recintos con contenido y borra los vacíos al pasar a otro tipo. La entrada y la salida de una
         expansión no cambian de tipo. Una etapa que pasa a macroetapa conserva su ID, su nombre, su posición y sus
         enlaces, y recibe su expansión con su entrada y su salida como en `add_macro`; no puede ser inicial ni tener
         acciones unidas sin completar (lo demás que una macroetapa no admita, como las acciones, lo rechaza
@@ -1627,26 +1627,41 @@ class Editor:
                 "Las etapas de entrada y salida tienen un tipo fijo.", element=step))
         if st["kind"] == kind:
             return
-        recintos = [x["id"] for x in self.model["hierarchy"]["enclosures"] if x["ownerStepRef"] == step]
-        if kind == "ordinary" and recintos:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{st['label']}» tiene recintos. Elimínalos antes de "
-                                             "convertirla en etapa ordinaria.", element=step))
         if kind == "macro":
-            self._etapa_a_macro(st, recintos)
+            self._etapa_a_macro(st)
             return
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
+            self._soltar_recintos(m, p, step)
             self._find(m["steps"], step, "la etapa")["kind"] = kind
         self._txn("convertir en encapsulante" if kind == "enclosing" else "devolver a ordinaria", fn)
 
-    def _etapa_a_macro(self, st: dict[str, Any], recintos: list[str]) -> None:
+    def _soltar_recintos(self, m: dict[str, Any], p: dict[str, Any], step: str) -> None:
+        recintos = [r for r in m["hierarchy"]["enclosures"] if r["ownerStepRef"] == step]
+        if not recintos:
+            return
+        partes = {q["id"]: q for q in m["partials"]}
+        ocupados = {q.get("ownerRef") for q in partes.values()}
+        ocupados.update(q["partialRef"] for q in m["hierarchy"]["macros"])
+        ocupados.update(n.get("partialRef") for n in self.annotations())
+        vacios = []
+        for r in recintos:
+            pid = r["partialRef"]
+            parte = partes[pid]
+            if parte["stepRefs"] or parte["transitionRefs"] or pid in ocupados:
+                parte.pop("ownerRef", None)
+                m["hierarchy"]["enclosures"].remove(r)
+            else:
+                vacios.append(pid)
+        if vacios:
+            plan = self.plan_delete(vacios)
+            self._borrar_elementos(m, p, set(plan["elements"]), keep_dangling=False)
+
+    def _etapa_a_macro(self, st: dict[str, Any]) -> None:
         """Una etapa pasa a macroetapa con su ID, su nombre y su posición (los enlaces con las transiciones, las barras
         y los enlaces en borrador siguen valiendo, porque se refieren por ID); la expansión se crea como en
         `add_macro`."""
         step, label = st["id"], st["label"]
-        if recintos:
-            raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» tiene recintos. Elimínalos antes de convertirla "
-                                             "en macroetapa.", element=step))
         if st["initial"]:
             raise DiagnosticError(Diagnostic("D-FORMATO", f"«{label}» es una etapa inicial. Quita la marca de etapa "
                                              "inicial antes de convertirla en macroetapa.",
@@ -1669,6 +1684,7 @@ class Editor:
                 "Sepáralas de la etapa o elimínalas antes de convertirla en macroetapa.", element=step))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> None:
+            self._soltar_recintos(m, p, step)
             antes = self._estructurales(m)
             s = self._find(m["steps"], step, "la etapa")
             m["steps"] = [x for x in m["steps"] if x is not s]
@@ -1942,67 +1958,75 @@ class Editor:
                     f"«{name_of(x['ownerMacroRef'])}». Elimina la macroetapa entera.", element=sueltas[0]))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> dict[str, list[str]]:
-            for coll in ("partials", "steps", "transitions", "actions", "forces", "draftLinks"):
-                m[coll] = [x for x in m[coll] if x["id"] not in doomed]
-            for coll in ("macros", "expansions", "enclosures"):
-                m["hierarchy"][coll] = [x for x in m["hierarchy"][coll] if x["id"] not in doomed]
-            for x in m["hierarchy"]["enclosures"]:  # el enlace de activación de una etapa borrada desaparece con ella
-                x["activationRefs"] = [s for s in x["activationRefs"] if s not in doomed]
-            for f in m["forces"]:
-                if "targetSteps" in f:
-                    f["targetSteps"] = [s for s in f["targetSteps"] if s not in doomed]
-            for pt in m["partials"]:
-                pt["stepRefs"] = [s for s in pt["stepRefs"] if s not in doomed]
-                pt["transitionRefs"] = [t for t in pt["transitionRefs"] if t not in doomed]
-            for st in m["steps"]:  # una acción borrada sola deja de figurar en su etapa
-                st["actionRefs"] = [a for a in st["actionRefs"] if a not in doomed]
-            if not keep_dangling:
-                for t in m["transitions"]:
-                    t["preRefs"] = [s for s in t["preRefs"] if s not in doomed]
-                    t["postRefs"] = [s for s in t["postRefs"] if s not in doomed]
-            used = {t["conditionRef"] for t in m["transitions"]}
-            for a in m["actions"]:
-                used |= {a.get("conditionRef"), a.get("valueRef"), (a.get("trigger") or {}).get("expressionRef")}
-            m["expressions"] = [e for e in m["expressions"] if e["id"] in used]
-            p["elementLayouts"] = [l for l in p["elementLayouts"] if l["elementRef"] not in doomed]
-            if "notes" in p:  # el comentario se va con su elemento
-                p["notes"] = [n for n in p["notes"] if not (isinstance(n, dict) and (n.get("elementRef") in doomed or n.get("id") in doomed))]
-            for b in p.get("barras", []):
-                b["arriba"] = [x for x in b["arriba"] if x not in doomed]
-                b["abajo"] = [x for x in b["abajo"] if x not in doomed]
-            huerfanas: dict[str, list[dict[str, Any]]] = {}
-            for d in p.get("draftActions", []):  # una acción sin completar unida a una etapa borrada queda suelta
-                if d.get("etapa") in doomed:
-                    huerfanas.setdefault(d.pop("etapa"), []).append(d)
-            for d in p.get("draftActions", []):  # una orden sin completar pierde el destino y las etapas que se borran
-                if d.get("destino") in doomed:
-                    d.pop("destino", None)
-                    d.pop("etapas", None)  # (eran etapas del destino que ya no está)
-                elif d.get("etapas"):
-                    quedan = [i for i in d["etapas"] if i not in doomed]
-                    if quedan:
-                        d["etapas"] = quedan
-                    else:
-                        d.pop("etapas")
-            for sid, ds in huerfanas.items():  # las de una misma etapa quedan juntas, con la colocación que tenían
-                if len(ds) > 1:
-                    gid = self.ids.new("grupo")
-                    ds.sort(key=lambda d: d.get("orden", 0))
-                    for i, d in enumerate(ds):
-                        d.update(grupo=gid, orden=i, x=ds[0]["x"], y=ds[0]["y"])
-                    previa = (p.get("actionLayouts") or {}).get(sid) if isinstance(p.get("actionLayouts"), dict) else None
-                    if previa:
-                        p["actionLayouts"] = {**p["actionLayouts"], gid: previa}
-            if isinstance(p.get("actionLayouts"), dict):  # la colocación de las acciones de una etapa borrada
-                p["actionLayouts"] = {k: v for k, v in p["actionLayouts"].items() if k not in doomed}
-                if not p["actionLayouts"]:
-                    del p["actionLayouts"]
-            if isinstance(p.get("transitionOrientations"), dict):
-                p["transitionOrientations"] = {k: v for k, v in p["transitionOrientations"].items() if k not in doomed}
-                if not p["transitionOrientations"]:
-                    del p["transitionOrientations"]
+            self._borrar_elementos(m, p, doomed, keep_dangling)
             return plan
         return self._txn("borrar", fn)
+
+    def _borrar_elementos(
+        self, m: dict[str, Any], p: dict[str, Any], doomed: set[str], keep_dangling: bool,
+    ) -> None:
+        for coll in ("partials", "steps", "transitions", "actions", "forces", "draftLinks"):
+            m[coll] = [x for x in m[coll] if x["id"] not in doomed]
+        for coll in ("macros", "expansions", "enclosures"):
+            m["hierarchy"][coll] = [x for x in m["hierarchy"][coll] if x["id"] not in doomed]
+        for x in m["hierarchy"]["enclosures"]:  # el enlace de activación de una etapa borrada desaparece con ella
+            x["activationRefs"] = [s for s in x["activationRefs"] if s not in doomed]
+        for f in m["forces"]:
+            if "targetSteps" in f:
+                f["targetSteps"] = [s for s in f["targetSteps"] if s not in doomed]
+        for pt in m["partials"]:
+            pt["stepRefs"] = [s for s in pt["stepRefs"] if s not in doomed]
+            pt["transitionRefs"] = [t for t in pt["transitionRefs"] if t not in doomed]
+        for st in m["steps"]:  # una acción borrada sola deja de figurar en su etapa
+            st["actionRefs"] = [a for a in st["actionRefs"] if a not in doomed]
+        if not keep_dangling:
+            for t in m["transitions"]:
+                t["preRefs"] = [s for s in t["preRefs"] if s not in doomed]
+                t["postRefs"] = [s for s in t["postRefs"] if s not in doomed]
+        used = {t["conditionRef"] for t in m["transitions"]}
+        for a in m["actions"]:
+            used |= {a.get("conditionRef"), a.get("valueRef"), (a.get("trigger") or {}).get("expressionRef")}
+        m["expressions"] = [e for e in m["expressions"] if e["id"] in used]
+        p["elementLayouts"] = [l for l in p["elementLayouts"] if l["elementRef"] not in doomed]
+        if "notes" in p:  # el comentario se va con su elemento
+            p["notes"] = [
+                n for n in p["notes"]
+                if not (isinstance(n, dict) and (n.get("elementRef") in doomed or n.get("id") in doomed))
+            ]
+        for b in p.get("barras", []):
+            b["arriba"] = [x for x in b["arriba"] if x not in doomed]
+            b["abajo"] = [x for x in b["abajo"] if x not in doomed]
+        huerfanas: dict[str, list[dict[str, Any]]] = {}
+        for d in p.get("draftActions", []):  # una acción sin completar unida a una etapa borrada queda suelta
+            if d.get("etapa") in doomed:
+                huerfanas.setdefault(d.pop("etapa"), []).append(d)
+        for d in p.get("draftActions", []):  # una orden sin completar pierde el destino y las etapas que se borran
+            if d.get("destino") in doomed:
+                d.pop("destino", None)
+                d.pop("etapas", None)  # (eran etapas del destino que ya no está)
+            elif d.get("etapas"):
+                quedan = [i for i in d["etapas"] if i not in doomed]
+                if quedan:
+                    d["etapas"] = quedan
+                else:
+                    d.pop("etapas")
+        for sid, ds in huerfanas.items():  # las de una misma etapa quedan juntas, con la colocación que tenían
+            if len(ds) > 1:
+                gid = self.ids.new("grupo")
+                ds.sort(key=lambda d: d.get("orden", 0))
+                for i, d in enumerate(ds):
+                    d.update(grupo=gid, orden=i, x=ds[0]["x"], y=ds[0]["y"])
+                previa = (p.get("actionLayouts") or {}).get(sid) if isinstance(p.get("actionLayouts"), dict) else None
+                if previa:
+                    p["actionLayouts"] = {**p["actionLayouts"], gid: previa}
+        if isinstance(p.get("actionLayouts"), dict):  # la colocación de las acciones de una etapa borrada
+            p["actionLayouts"] = {k: v for k, v in p["actionLayouts"].items() if k not in doomed}
+            if not p["actionLayouts"]:
+                del p["actionLayouts"]
+        if isinstance(p.get("transitionOrientations"), dict):
+            p["transitionOrientations"] = {k: v for k, v in p["transitionOrientations"].items() if k not in doomed}
+            if not p["transitionOrientations"]:
+                del p["transitionOrientations"]
 
     def move_to_partial(
         self, ids: Iterable[str], partial: str, *,
