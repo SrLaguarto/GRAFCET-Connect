@@ -200,7 +200,7 @@ class InterfazZ(unittest.TestCase):
             self.assertTrue(all(p.parent == destino / "Ejemplos" for p in archivos))
             self.assertTrue(all(not sello_valido(p.read_bytes(), sello.CLAVE) for p in archivos))
             with patch("escritorio.ventana.QMessageBox.information"):
-                self.assertTrue(c.w.abrir_ruta(destino / "Ejemplos" / "Ejemplo - Marcha y paro.grafnet"))
+                self.assertTrue(c.w.abrir_ruta(destino / "Ejemplos" / "Ejemplo - Marcha y paro.gcnet"))
             condiciones = {x["id"]: x["text"] for x in c.w.edicion.ed.model["expressions"]}
             receptividades = {t["id"]: condiciones[t["conditionRef"]] for t in c.w.edicion.ed.model["transitions"]}
             self.assertEqual(receptividades, {"t1": "marcha AND paro", "t2": "NOT paro"})
@@ -217,7 +217,7 @@ class InterfazZ(unittest.TestCase):
             datos["ejemplo-nuevo"] = ("Ejemplo nuevo de prueba", *datos["aula_marcha"][1:])
             with patch.object(ejemplos_archivos, "EJEMPLOS", datos):
                 nuevos = instalar_ejemplos(destino, c.w.ajustes)
-                self.assertEqual([p.name for p in nuevos], ["Ejemplo - Ejemplo nuevo de prueba.grafnet"])
+                self.assertEqual([p.name for p in nuevos], ["Ejemplo - Ejemplo nuevo de prueba.gcnet"])
             self.assertEqual(archivos[0].read_bytes(), b"editado")
             self.assertFalse(archivos[1].exists())
 

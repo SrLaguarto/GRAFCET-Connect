@@ -5,7 +5,7 @@ Abrir: doble clic en «GRAFCET Connect.exe». No necesita instalación ni conexi
 programa: puede copiarse a otro sitio o a un USB, pero «GRAFCET Connect.exe» no funciona separado de ella.
 
 Instalador (alternativa): «GRAFCET-Connect-1.2.5-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
-acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .grafnet si lo dejas marcado y se desinstala desde
+acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .gcnet y .grafnet si lo dejas marcado y se desinstala desde
 Configuración > Aplicaciones. Contiene la misma carpeta que la versión portable (P-IMP-103).
 
 Novedades 1.2.5
@@ -68,7 +68,7 @@ Novedades 1.1.7
 - Corregidos: parpadeo naranja al añadir acciones, cajas y textos que desaparecían, fichas de entrada que se movían al simular.
 
 Novedades 1.1.6
-- Ejemplos. Se instalan 23 archivos .grafnet editables en Documentos\GRAFCET Connect\GRAFCET\Ejemplos. Ábrelos con Proyecto > Abrir…
+- Ejemplos. Se instalan 23 archivos .gcnet editables en Documentos\GRAFCET Connect\GRAFCET\Ejemplos. Ábrelos con Proyecto > Abrir…
 - Propiedades es solo una ventana flotante (se retiran «Abajo» y «Panel inferior» de Ver). Intro o clic fuera confirman y cierran; Esc descarta los cambios. Con una lista desplegable abierta, el primer clic fuera, Intro o Esc actúa solo sobre la lista.
 - Se retira el panel de elementos (Ver › Panel de elementos y Ctrl+L). Las quince fichas se arrastran desde la barra de favoritos, que es fija.
 - Ver ya no ofrece «Barra de favoritos» ni «Panel derecho». Variables se pliega con su flecha o con Ctrl+B.
@@ -82,7 +82,7 @@ Novedades 1.1.5
 - Se retira «Ajustes de simulación»: el cambio de una entrada vale de uno en uno.
 
 Qué hace
-- Simula los ejemplos y los proyectos guardados (Proyecto > Abrir…): un archivo .grafnet. Los ejemplos son archivos en Documentos\GRAFCET Connect\GRAFCET\Ejemplos.
+- Simula los ejemplos y los proyectos guardados (Proyecto > Abrir…): un archivo .gcnet (los .grafnet de versiones anteriores se siguen abriendo sin cambios). Los ejemplos son archivos en Documentos\GRAFCET Connect\GRAFCET\Ejemplos.
   Para simular «Marcha y paro» o «Encapsulación», pon paro a 1 antes de dar marcha. El contacto se abre al pulsar (paro = 0).
 - Dibuja el grafcet con la notación de la norma y muestra la evolución: etapas activas e inestables,
   transiciones validadas y franqueables, acciones, salidas, variables, temporizadores y traza.
@@ -100,9 +100,9 @@ Qué hace
   la entrada sale marcada mientras se ve, y Esc la cierra.
 - Panel derecho de Variables: en ventanas estrechas se abrevia el papel («Entr.», por ejemplo) y se lee el tipo completo.
 - Zoom del dibujo: «−», «+», «Centrar todo» (Ctrl+0; en simulación, también doble clic; menú Ver → «Centrar todo el dibujo»), Ctrl+rueda (anclada al puntero), Ctrl+= y Ctrl+−; la rueda sola desplaza en vertical y Mayús+rueda en horizontal y el gesto de dos dedos de un panel táctil, en los dos ejes; el pellizco del panel táctil hace zoom; el zoom elegido se mantiene. «Centrar todo» encaja y centra lo dibujado, con 24 px de margen y una escala máxima de 1,6; reserva arriba el alto del recuadro de zoom, además del margen. «Centrar selección», junto a él, encuadra lo seleccionado (solo al editar; desactivado sin selección y al simular). Si la cabecera del dibujo no cabe, primero «Centrar todo» y «Centrar selección» se quedan en icono y después se oculta «Centrar selección»; el porcentaje de zoom sigue visible y los favoritos pueden pasar al menú de desborde. El botón central del ratón (la rueda) arrastra el dibujo, al editar y al simular. Al cambiar el tamaño de la ventana principal, el dibujo no se mueve en la pantalla (con zoom manual, que es lo normal al editar): aunque un panel lateral o la barra cambien de tamaño, cada punto del dibujo queda en el mismo sitio respecto a la ventana; lo nuevo aparece por la derecha y por abajo, y lo que tape un panel que se ensancha queda debajo de él. Al simular sin zoom manual, el dibujo se sigue encajando con la ventana. Al cruzar el tamaño de pantalla completa, la letra y los controles cambian de escala una sola vez, cuando la ventana deja de cambiar de tamaño (unos 120 ms), no en cada paso de la animación. El programa se abre ya maximizado, sin mostrar antes una ventana pequeña. Arrastrar el dibujo con la mano lo deja con zoom manual, pero solo si el arrastre supera la distancia de arrastre del sistema: un clic con un pequeño temblor no cambia nada.
-- Proyecto > Guardar (Ctrl+S) o Guardar como… (Ctrl+Mayús+S): guarda el proyecto con su dibujo en un archivo .grafnet, para abrirlo después.
+- Proyecto > Guardar (Ctrl+S) o Guardar como… (Ctrl+Mayús+S): guarda el proyecto con su dibujo en un archivo .gcnet, para abrirlo después.
 - Proyecto > Propiedades del archivo… muestra el autor, las fechas, las versiones, el sello y los datos de instalación de GRAFCET Connect. Para un proyecto nuevo, el autor se toma del usuario de Windows y del nombre del equipo. Los archivos existentes conservan el autor guardado. Puedes copiar la ruta completa y consultar el historial con la identidad y las fechas de cada guardado. «Guardar como…» conserva el historial.
-- Firma. Consulta el estado en la fila «Sello» de Propiedades del archivo. Puedes abrir y guardar los archivos .grafnet sin firma válida, incluidos los guardados con la versión de desarrollo. Al guardarlos siguen sin firma. El autor del programa puede volver a sellarlos.
+- Firma. Consulta el estado en la fila «Sello» de Propiedades del archivo. Puedes abrir y guardar los archivos .gcnet sin firma válida, incluidos los guardados con la versión de desarrollo. Al guardarlos siguen sin firma. El autor del programa puede volver a sellarlos.
 - Editor de un grafcet secuencial (Proyecto > Nuevo proyecto, o editar en Pausa cualquier modelo abierto): barra de
   favoritos encima del dibujo, con la etapa, la transición, la simultaneidad y la acción (las fichas se arrastran al dibujo; sin herramienta, el ratón
   selecciona, mueve y enlaza). Puntos de unión arriba y abajo (al acercar el puntero se marcan y de ellos sale el
@@ -130,7 +130,7 @@ Qué hace
   y la referencia. Pulsa la fila para ir al elemento. Cierra con la pastilla, la «×» o Esc.
 - Propiedades: el título dice el tipo de lo elegido («Propiedades · Etapa», «· Transición», «· Acción»…), sin su nombre. La etiqueta de una etapa admite como mucho 4 caracteres al escribirla; un archivo con nombres más largos se abre igual.
 - Barra de edición, tras Play y Reiniciar: Deshacer, Rehacer, Cortar, Copiar, Pegar y Eliminar la selección (solo icono; la ayuda emergente dice el atajo) y «Mostrar dependencias». Fuera de la edición, desactivados. «Añadir debajo» ya no está en la barra: sigue en el menú Edición y con Ctrl+Intro. Al simular, la barra no cambia de color: el modo lo dicen la franja verde bajo la barra y la etiqueta de la fila de pestañas.
-- Una sola ventana: si el programa ya está abierto, abrirlo otra vez (o hacer doble clic en un .grafnet) lleva el archivo a esa
+- Una sola ventana: si el programa ya está abierto, abrirlo otra vez (o hacer doble clic en un .gcnet) lleva el archivo a esa
   ventana; si hay cambios sin guardar, pregunta antes (Guardar, Descartar o Cancelar).
 - PLANOS: Traer GRAFCET, Añadir texto, Centrar, Imprimir y Exportar. Usa el menú Edición o Ctrl+Z/Y/X/C/V y Supr
   para deshacer, rehacer, cortar, copiar, pegar y eliminar. «Traer GRAFCET» ofrece el dibujo entero, un parcial o

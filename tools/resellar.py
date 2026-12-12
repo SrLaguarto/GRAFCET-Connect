@@ -1,9 +1,9 @@
-"""Vuelve a sellar proyectos .grafnet con la clave de distribución.
+"""Vuelve a sellar proyectos (.gcnet / .grafnet) con la clave de distribución.
 
-Uso:  python tools/resellar.py --archivo-clave RUTA ARCHIVO.grafnet [ARCHIVO_O_CARPETA ...]
+Uso:  python tools/resellar.py --archivo-clave RUTA ARCHIVO.gcnet [ARCHIVO_O_CARPETA ...]
 
 (También vale la variable de entorno GRAFCONNECT_CLAVE_SELLO, como en tools/construir_ejecutable.py.)
-Una carpeta aporta todos sus .grafnet, sin recursividad. Para cada archivo:
+Una carpeta aporta todos sus .gcnet y .grafnet, sin recursividad. Para cada archivo:
 - válido con la clave de distribución: «ya sellado para la distribución», no se hace nada;
 - válido con la clave pública de desarrollo: se escribe una copia con el contenido idéntico y el sello nuevo en
   `sellados_1.0/` junto al original (el original no se toca; una copia anterior se sustituye de forma atómica);
@@ -18,6 +18,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 from tools.clave_construccion import ErrorClave, obtener_clave  # noqa: E402
+from escritorio.proyecto_archivo import EXTENSIONES  # noqa: E402
 from escritorio.sello import CLAVE_DESARROLLO  # noqa: E402
 from grafcet.contenedor import ErrorContenedor, guardar_atomico, resellar, sello_valido  # noqa: E402
 
@@ -25,12 +26,12 @@ SUBCARPETA = "sellados_1.0"
 
 
 def archivos_de(rutas: list[str]) -> list[Path]:
-    """Los .grafnet indicados; de una carpeta, los que tiene directamente."""
+    """Los proyectos indicados; de una carpeta, los .gcnet y .grafnet que tiene directamente."""
     salida = []
     for texto in rutas:
         ruta = Path(texto)
         if ruta.is_dir():
-            salida.extend(sorted(p for p in ruta.glob("*.grafnet") if p.is_file()))
+            salida.extend(sorted(p for p in ruta.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES))
         else:
             salida.append(ruta)
     return salida
@@ -59,9 +60,9 @@ def resellar_archivo(ruta: Path, clave: bytes) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Vuelve a sellar proyectos .grafnet con la clave de distribución.")
+    ap = argparse.ArgumentParser(description="Vuelve a sellar proyectos (.gcnet / .grafnet) con la clave de distribución.")
     ap.add_argument("--archivo-clave", help="archivo externo con la clave (≥ 32 bytes, fuera del repositorio)")
-    ap.add_argument("rutas", nargs="+", help="archivos .grafnet o carpetas que los contienen")
+    ap.add_argument("rutas", nargs="+", help="archivos .gcnet / .grafnet o carpetas que los contienen")
     args = ap.parse_args(argv)
     try:
         clave = obtener_clave(RAIZ, args.archivo_clave)

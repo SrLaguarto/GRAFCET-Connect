@@ -151,7 +151,7 @@ class InterfazC5(BaseQt):
         e.ed.dirty = False
         self.assertTrue(w.abrir_ruta(origen))
         e = w.edicion
-        destino = Path(self.tmp.name) / ('copia_' + 'a' * 70 + '.grafnet')
+        destino = Path(self.tmp.name) / ('copia_' + 'a' * 70 + '.gcnet')  # «Guardar como» solo crea .gcnet (GCN1)
         with (patch('escritorio.archivos.QFileDialog.getSaveFileName', return_value=(str(destino), '')),
               patch.dict('os.environ', {'USERNAME': 'Bea', 'COMPUTERNAME': 'AULA'})):
             self.assertTrue(w.guardar_como())

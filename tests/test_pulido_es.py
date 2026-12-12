@@ -89,7 +89,7 @@ class PulidoES(BaseQt):
         self.assertFalse((raiz / ARCHIVO).exists())
         w.edicion.ruta = raiz
         from unittest.mock import patch
-        with patch("escritorio.archivos.QFileDialog.getSaveFileName",return_value=(str(raiz)+".grafnet","")):
+        with patch("escritorio.archivos.QFileDialog.getSaveFileName",return_value=(str(raiz)+".gcnet","")):
             self.assertTrue(w.guardar())
         raiz=w.edicion.ruta
         guardada = Configuracion.cargar(raiz / ARCHIVO, p.doc)

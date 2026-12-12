@@ -214,7 +214,7 @@ class PropiedadesArchivo(DialogoBase):
             ("Última edición", datos.modificado),
             ("Creado con la versión", datos.version_creacion),
             ("Última versión que lo guardó", datos.version_guardado),
-            ("Versión del formato .grafnet", datos.formato),
+            ("Versión del formato .gcnet", datos.formato),
             ("Sello", datos.sello),
         ]
         if datos.algoritmo:

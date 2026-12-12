@@ -8,6 +8,7 @@ from grafcet.ejemplos_aula import DIDACTICOS
 from grafcet.examples import EJEMPLOS
 from grafcet.persistence import add_document, new_project, save_project
 from grafcet.view import presentation_for
+from .proyecto_archivo import EXTENSION, EXTENSION_ANTIGUA
 
 COPIADOS = "ejemplos/copied"
 
@@ -22,13 +23,17 @@ def nombres_ejemplos() -> dict[str, str]:
     for clave, titulo in titulos.items():
         if repetidos[titulo] > 1 and clave not in DIDACTICOS:
             titulo = f"{titulo} (caso de estudio)"
-        nombres[clave] = f"Ejemplo - {titulo}.grafnet"
+        nombres[clave] = f"Ejemplo - {titulo}{EXTENSION}"
     return nombres
 
 
 def instalar_ejemplos(carpeta_guardado: Path, ajustes) -> list[Path]:
     destino = carpeta_guardado / "Ejemplos"
     nombres = nombres_ejemplos()
+    for nombre in nombres.values():  # los ejemplos .grafnet de antes pasan a .gcnet: mismo contenido, otro nombre
+        antiguo, nuevo = destino / (Path(nombre).stem + EXTENSION_ANTIGUA), destino / nombre
+        if antiguo.is_file() and not nuevo.exists():
+            antiguo.rename(nuevo)
     if not ajustes.contains(COPIADOS) and destino.exists():
         # Una carpeta previa puede contener archivos editados o haber sufrido borrados.
         ajustes.setValue(COPIADOS, list(nombres))

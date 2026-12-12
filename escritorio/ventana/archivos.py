@@ -14,6 +14,7 @@ from grafcet.examples import EJEMPLOS
 from grafcet.persistence import open_model
 from grafcet.view import Vista, auto_layout, layout_from_presentation
 from .constantes import ERRORES, TITULO
+from ..proyecto_archivo import EXTENSION, EXTENSIONES, FILTRO_ABRIR
 
 
 class Archivos:
@@ -30,8 +31,11 @@ class Archivos:
         contenedor = None
         try:
             ruta=Path(ruta)
-            if ruta.suffix.lower()!='.grafnet':
-                raise ValueError('Abre un proyecto .grafnet con sello válido. No se admiten carpetas ni archivos JSON sueltos.')
+            if ruta.suffix.lower() not in EXTENSIONES:
+                raise ValueError(
+                    f'Abre un proyecto {EXTENSION} o {EXTENSIONES[1]} con sello válido. '
+                    'No se admiten carpetas ni archivos JSON sueltos.'
+                )
             contenedor=self._leer_grafnet_gui(ruta)
             op=open_model(contenedor.raiz)
         except (DiagnosticError, OSError, ValueError) as exc:
@@ -73,7 +77,7 @@ class Archivos:
         except OSError as exc:
             avisar(self, "Abrir proyecto", str(exc))
             return
-        ruta, _ = QFileDialog.getOpenFileName(self, "Abrir proyecto", inicial, "Proyecto GRAFCET Connect (*.grafnet)")
+        ruta, _ = QFileDialog.getOpenFileName(self, "Abrir proyecto", inicial, FILTRO_ABRIR)
         if ruta:
             self.abrir_ruta(Path(ruta))
 
@@ -239,6 +243,6 @@ class Archivos:
         return self.guardar_proyecto()
 
     def guardar_en(self, destino: Path) -> None:
-        if Path(destino).suffix.lower()!='.grafnet':
-            raise ValueError('El proyecto debe guardarse como archivo .grafnet')
+        if Path(destino).suffix.lower() not in EXTENSIONES:
+            raise ValueError(f'El proyecto debe guardarse como archivo {EXTENSION}')
         if not self._guardar_archivo(destino):raise ValueError('No se guardó el proyecto')

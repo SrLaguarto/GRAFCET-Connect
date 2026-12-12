@@ -163,7 +163,7 @@ class EncargoAA(BaseQt):
         dos = Path(self.tmp.name) / "dos"
         dos.mkdir()
         w.edicion.archivo = None
-        with mock.patch("escritorio.archivos.QFileDialog.getSaveFileName", return_value=(str(dos / "b.grafnet"), "")) as dlg:
+        with mock.patch("escritorio.archivos.QFileDialog.getSaveFileName", return_value=(str(dos / "b.gcnet"), "")) as dlg:
             self.assertTrue(w.guardar_como())
         self.assertEqual(Path(dlg.call_args.args[2]).parent, uno, "sin archivo propio propone la última carpeta")
         self.assertEqual(w.ajustes.value("archivos/ultima_carpeta"), str(dos))

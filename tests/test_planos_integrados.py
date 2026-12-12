@@ -52,7 +52,7 @@ class PlanosIntegrados(BaseQt):
     def test_SPAG03_guardar_aplica_cambios_sin_esperar_el_temporizador(self):
         """REQ-DAT-02, REQ-EDT-11: Ctrl+S incluye los campos recién editados en Planos sin necesitar Aplicar."""
         w,e,s=self.preparar();ident=self.crear_hoja(e,[s]);p=self.pulsar_planos();modelo=copy.deepcopy(e.ed.model);p.a_texto.trigger();QTest.mouseClick(p.editor.vista,Qt.MouseButton.LeftButton,pos=self.punto_mm(p.editor.vista,40,60));campo=p.editor.editor_textos.contenido;campo.setFocus();campo.selectAll();QTest.keyClicks(campo,'Plano guardado')
-        ruta=Path(self.tmp.name)/'plano.grafnet'
+        ruta=Path(self.tmp.name)/'plano.gcnet'
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(ruta),'')):
             QTest.keyClick(campo,Qt.Key.Key_S,Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(ruta.exists());self.assertEqual(e.ed.sheet_links()[0]['ajustes']['plantilla']['primitives'][-1]['text'],'Plano guardado');self.assertEqual(e.ed.model,modelo)

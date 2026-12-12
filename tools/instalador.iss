@@ -2,7 +2,7 @@
 ;   ISCC.exe /DVersion=1.0.0 /DOrigen=<dist\GRAFCET Connect> /DSalida=<dist> /DRaiz=<raíz del repositorio> instalador.iss
 ; Instala por defecto en Archivos de programa para todos los usuarios (pide permisos de administrador); quien no
 ; los tenga puede elegir instalarlo solo para su usuario. Crea el acceso en el menú Inicio, asocia los archivos
-; .grafnet al programa y deja un desinstalador. La versión portable (zip) sigue siendo la misma carpeta.
+; .gcnet y .grafnet al programa y deja un desinstalador. La versión portable (zip) sigue siendo la misma carpeta.
 
 #ifndef Version
   #define Version "0.0.0"
@@ -64,7 +64,7 @@ Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
 Name: "escritorio"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
-Name: "asociar"; Description: "Abrir los archivos .grafnet con {#Nombre}"; GroupDescription: "Archivos:"
+Name: "asociar"; Description: "Abrir los proyectos .gcnet y .grafnet con {#Nombre}"; GroupDescription: "Archivos:"
 
 Name: "servidorweb"; Description: "{#TextoServidorWeb}"; GroupDescription: "Conexión directa:"
 
@@ -79,6 +79,7 @@ Name: "{group}\Desinstalar {#Nombre}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#Nombre}"; Filename: "{app}\{#Exe}"; Tasks: escritorio
 
 [Registry]
+Root: HKA; Subkey: "Software\Classes\.gcnet"; ValueType: string; ValueName: ""; ValueData: "{#TipoArchivo}"; Flags: uninsdeletevalue; Tasks: asociar
 Root: HKA; Subkey: "Software\Classes\.grafnet"; ValueType: string; ValueName: ""; ValueData: "{#TipoArchivo}"; Flags: uninsdeletevalue; Tasks: asociar
 Root: HKA; Subkey: "Software\Classes\{#TipoArchivo}"; ValueType: string; ValueName: ""; ValueData: "Proyecto de {#Nombre}"; Flags: uninsdeletekey; Tasks: asociar
 Root: HKA; Subkey: "Software\Classes\{#TipoArchivo}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#Exe},0"; Tasks: asociar

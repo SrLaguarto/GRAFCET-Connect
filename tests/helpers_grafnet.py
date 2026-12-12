@@ -7,7 +7,7 @@ import uuid
 ROOT=Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:sys.path.insert(0,str(ROOT))
 from grafcet.persistence import open_project,open_model,new_project,add_document
-from escritorio.proyecto_archivo import guardar_grafnet
+from escritorio.proyecto_archivo import EXTENSIONES,guardar_grafnet
 from escritorio.sello import CLAVE
 _area=tempfile.TemporaryDirectory(prefix='grafnet-fixtures-')
 atexit.register(_area.cleanup)
@@ -15,7 +15,7 @@ atexit.register(_area.cleanup)
 
 def fixture_grafnet(ruta):
     ruta=Path(ruta)
-    if ruta.suffix.lower()=='.grafnet':return ruta
+    if ruta.suffix.lower() in EXTENSIONES:return ruta  # ya es un archivo de proyecto (.gcnet o .grafnet)
     raiz=ruta if ruta.is_dir() else ruta.parent
     if (raiz/'manifest.json').is_file():proyecto=open_project(raiz)
     else:

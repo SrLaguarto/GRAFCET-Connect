@@ -1,4 +1,4 @@
-"""Compatibilidad del `.grafnet` entre la 2.0 y la 1.x (V2-E6, regla 4 del plan): lo guardado por una se abre en la otra y el contenido es el mismo.
+"""Compatibilidad del contenedor (.gcnet / .grafnet) entre la 2.0 y la 1.x (V2-E6, regla 4 del plan): lo guardado por una se abre en la otra y el contenido es el mismo.
 
 Para cada proyecto (los ejemplos del programa, los fixtures y GEMMA y Linea larga):
 
@@ -92,15 +92,18 @@ def main() -> int:
     antigua, nueva = args.antigua.resolve(), RAIZ
     sys.path.insert(0, str(RAIZ))
     from grafcet.examples import EJEMPLOS
+    from escritorio.proyecto_archivo import EXTENSION, EXTENSIONES
     fuentes = {f"ejemplo/{k}": ("crear", k) for k in EJEMPLOS}
-    for ruta in sorted((RAIZ / "tests" / "fixtures").rglob("*.grafnet")):
+    for ruta in sorted(
+        p for p in (RAIZ / "tests" / "fixtures").rglob("*") if p.is_file() and p.suffix.lower() in EXTENSIONES
+    ):
         fuentes[f"fixture/{ruta.relative_to(RAIZ / 'tests' / 'fixtures').as_posix()}"] = ("reguardar", str(ruta))
     args.salida = args.salida.resolve()
     args.salida.mkdir(parents=True, exist_ok=True)
     filas, fallos = [], 0
     for nombre, (como, origen) in fuentes.items():
         base = nombre.replace("/", "__")
-        a, b = args.salida / f"{base}.2_0.grafnet", args.salida / f"{base}.1_x.grafnet"
+        a, b = args.salida / f"{base}.2_0{EXTENSION}", args.salida / f"{base}.1_x.grafnet"
         guardan = {"2.0": lanzar(nueva, como, origen, str(a)), "1.x": lanzar(antigua, como, origen, str(b))}
         fila = {"proyecto": nombre, "guardado": {v: ("error: " + r["error"] if "error" in r else "ok") for v, r in guardan.items()}}
         if all("error" not in r for r in guardan.values()):

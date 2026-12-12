@@ -1,4 +1,4 @@
-"""Operaciones del archivo único .grafnet de la ventana."""
+"""Operaciones del archivo único (.gcnet / .grafnet) de la ventana."""
 from pathlib import Path
 from PySide6.QtWidgets import QFileDialog,QMessageBox
 from conexion.configuracion import ARCHIVO
@@ -6,7 +6,13 @@ from grafcet.diagnostics import DiagnosticError
 from . import sello
 from .estilo_dialogos import instalar_dialogos_qt
 from .propiedades_archivo import autor_por_defecto
-from .proyecto_archivo import abrir_grafnet,guardar_grafnet
+from .proyecto_archivo import (
+    EXTENSION,
+    EXTENSIONES,
+    FILTRO_GUARDAR,
+    abrir_grafnet,
+    guardar_grafnet,
+)
 
 
 class ArchivosProyecto:
@@ -17,7 +23,7 @@ class ArchivosProyecto:
         instalar_dialogos_qt()
 
     def carpeta_proyectos(self):
-        """Donde empiezan «Abrir» y «Guardar como»: la última carpeta con la que se abrió o guardó un .grafnet; si ya no existe
+        """Donde empiezan «Abrir» y «Guardar como»: la última carpeta con la que se abrió o guardó un proyecto; si ya no existe
         (una unidad desconectada), la de siempre (AA5)."""
         from .carpetas import asegurar_carpetas
         guardada=self.ajustes.value(self.CLAVE_CARPETA,'',str)
@@ -40,11 +46,13 @@ class ArchivosProyecto:
         from .carpetas import nombre_proyecto
         try:inicial=actual or self.carpeta_proyectos()/nombre_proyecto(e.titulo)
         except OSError as exc:QMessageBox.warning(self,'Guardar proyecto',str(exc));return False
-        ruta,_=QFileDialog.getSaveFileName(self,'Guardar proyecto como',str(inicial),'Proyecto GRAFCET Connect (*.grafnet)')
-        if not ruta:return False
-        destino=Path(ruta)
-        if destino.suffix.lower()!='.grafnet':
-            destino=destino.with_name(destino.name+'.grafnet')
+        ruta, _ = QFileDialog.getSaveFileName(self, 'Guardar proyecto como', str(inicial), FILTRO_GUARDAR)
+        if not ruta:
+            return False
+        destino = Path(ruta)
+        if destino.suffix.lower() != EXTENSION:  # a mano solo se crean .gcnet; un .grafnet escrito pasa a .gcnet
+            base = destino.with_suffix('') if destino.suffix.lower() in EXTENSIONES else destino
+            destino = base.with_name(base.name + EXTENSION)
             if destino.exists() and QMessageBox.question(self,'Sobrescribir proyecto',f'{destino.name} ya existe. ¿Sobrescribirlo?')!=QMessageBox.StandardButton.Yes:return False
         return self._guardar_archivo(destino)
 

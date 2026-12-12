@@ -101,13 +101,13 @@ def _leer_entradas(datos: bytes) -> dict:
                 if i.is_dir():continue
                 entradas[nombre]=z.read(i)
     except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, zlib.error, EOFError) as exc:
-        raise ErrorContenedor('El archivo .grafnet está dañado o no es compatible') from exc
+        raise ErrorContenedor('El archivo de proyecto está dañado o no es compatible') from exc
     try:
         version=json.loads(entradas[VERSION])
     except (KeyError, ValueError, UnicodeError) as exc:
-        raise ErrorContenedor('Falta la versión del contenedor .grafnet o no es válida') from exc
+        raise ErrorContenedor('Falta la versión del contenedor del proyecto o no es válida') from exc
     if version != {'format':'grafnet','version':FORMATO_VERSION}:
-        raise ErrorContenedor('Versión de contenedor .grafnet no compatible')
+        raise ErrorContenedor('Versión de contenedor de proyecto no compatible')
     return entradas
 
 

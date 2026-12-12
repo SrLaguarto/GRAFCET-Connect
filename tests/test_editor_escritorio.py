@@ -433,7 +433,7 @@ class Interfaz(unittest.TestCase):
         e.ed.move(ids["1"], 240, 220)
         e.cambia()
         dest = Path(self.tmp.name) / "mi-grafcet"
-        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(dest)+".grafnet","")):
+        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(dest)+".gcnet","")):
             self.assertTrue(w.guardar())
         self.assertFalse(e.ed.dirty)
         dest = e.archivo
@@ -746,7 +746,7 @@ class Interfaz(unittest.TestCase):
         w.a_ver_etiquetas.trigger()  # desmarca
         self.assertNotIn("(t2)", textos())
         self.assertNotIn("(t1)", textos())
-        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(Path(self.tmp.name)/"guardado.grafnet"),"")):
+        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(Path(self.tmp.name)/"guardado.gcnet"),"")):
             self.assertTrue(w.guardar())
         self.assertTrue(w.abrir_ruta(fixture_grafnet(getattr(e,"archivo",None) or e.ruta)))
         self.assertTrue(w.cambiar_modo("editar"))
@@ -815,7 +815,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual(e.M["bars"][0]["y"], 220.0)
         e.deshacer()
         # Guardar, abrir y simular: marcha activa E1 y E2 a la vez
-        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(Path(self.tmp.name)/"guardado.grafnet"),"")):
+        with mock.patch("escritorio.ventana.QFileDialog.getSaveFileName", return_value=(str(Path(self.tmp.name)/"guardado.gcnet"),"")):
             self.assertTrue(w.guardar())
         self.assertTrue(w.abrir_ruta(fixture_grafnet(getattr(e,"archivo",None) or e.ruta)))
         self.assertTrue(w.cambiar_modo("editar"))

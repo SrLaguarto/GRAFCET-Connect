@@ -26,14 +26,14 @@ class GrafnetInterfaz(BaseQt):
     def preparar(self):
         w,e=self.vacio();s=e.ed.add_step('g','1',True);e.ed.add_annotation('text',(300,120),text='Nota de proyecto')
         e.cambia();w.resize(1366,768);w.show();QApplication.processEvents();return w,e
-    def guardar(self,nombre='proyecto.grafnet'):
+    def guardar(self,nombre='proyecto.gcnet'):  # «Guardar como» solo crea .gcnet (GCN1)
         w=self.w;destino=Path(self.tmp.name)/nombre
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(destino),'')):
             self.assertTrue(w.guardar_como())
         return destino
     def test_SGFN08_ctrl_s_guardar_como_y_nombre_con_asterisco(self):
         """REQ-EDT-01, REQ-EDT-05: Ctrl+S crea un archivo, Ctrl+Mayús+S guarda otra copia y el título sigue nombre y cambios."""
-        w,e=self.preparar();destino=Path(self.tmp.name)/'atajo.grafnet';w.diagrama.setFocus()
+        w,e=self.preparar();destino=Path(self.tmp.name)/'atajo.gcnet';w.diagrama.setFocus()
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(destino),'')):
             QTest.keyClick(w.diagrama,Qt.Key.Key_S,Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(destino.is_file())
@@ -41,7 +41,7 @@ class GrafnetInterfaz(BaseQt):
         self.assertNotIn(' *', w.windowTitle())
         self.assertFalse(hasattr(w, 'titulo'))
         e.ed.update_annotation(e.ed.annotations()[0]['id'],text='Cambiado');e.cambia();self.assertIn(' *',w.windowTitle())
-        copia=Path(self.tmp.name)/'otra.grafnet'
+        copia=Path(self.tmp.name)/'otra.gcnet'
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(copia),'')):
             QTest.keyClick(w.diagrama,Qt.Key.Key_S,Qt.KeyboardModifier.ControlModifier|Qt.KeyboardModifier.ShiftModifier)
         self.assertTrue(copia.exists());self.assertEqual(e.archivo,copia)
@@ -89,8 +89,8 @@ class GrafnetInterfaz(BaseQt):
                 self.assertNotIn(sello.CLAVE.hex(),texto)
 
     def test_SGFN20_extension_y_cancelacion_no_sobrescriben_ni_modifican(self):
-        """REQ-EDT-05, REQ-DAT-01: añadir .grafnet respeta un archivo existente y cancelar Guardar como conserva la edición."""
-        w,e=self.preparar();destino=Path(self.tmp.name)/'nombre.grafnet';destino.write_bytes(b'anterior')
+        """REQ-EDT-05, REQ-DAT-01: añadir .gcnet respeta un archivo existente y cancelar Guardar como conserva la edición."""
+        w,e=self.preparar();destino=Path(self.tmp.name)/'nombre.gcnet';destino.write_bytes(b'anterior')
         antes=copy.deepcopy(e.ed.model)
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(destino.with_suffix('')),'')),patch('escritorio.archivos.QMessageBox.question',return_value=QMessageBox.StandardButton.No):
             self.assertFalse(w.guardar_como())
@@ -109,12 +109,12 @@ class GrafnetInterfaz(BaseQt):
     def test_SGFN24_guardar_como_no_abre_dialogos_adicionales(self):
         """REQ-EDT-01, REQ-EDT-09: elegir el nombre es suficiente para guardar el proyecto, sin un diálogo de protección."""
         from PySide6.QtWidgets import QDialog
-        w,e=self.preparar();ruta=Path(self.tmp.name)/'directo.grafnet'
+        w,e=self.preparar();ruta=Path(self.tmp.name)/'directo.gcnet'
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(ruta),'')) as elegir,patch.object(QDialog,'exec') as dialogo:
             self.assertTrue(w.guardar_como());elegir.assert_called_once();dialogo.assert_not_called()
         self.assertTrue(ruta.is_file());self.assertTrue(w.abrir_ruta(ruta))
     def test_SGFN25_no_se_guarda_un_proyecto_como_carpeta(self):
-        """REQ-DAT-02, REQ-EDT-01: la interfaz solo escribe proyectos .grafnet y nunca crea la carpeta del formato anterior."""
+        """REQ-DAT-02, REQ-EDT-01: la interfaz solo escribe archivos de proyecto (.gcnet) y nunca crea la carpeta del formato anterior."""
         w,e=self.preparar();ruta=Path(self.tmp.name)/'carpeta'
         with self.assertRaises(ValueError):w.guardar_en(ruta)
         self.assertFalse(ruta.exists());self.assertTrue(e.ed.dirty)
@@ -154,7 +154,7 @@ class GrafnetInterfaz(BaseQt):
         w,e=self.preparar();self.guardar();sin=self.archivo_con('sin.grafnet',None);e2=self.abrir_limpio(sin)
         e2.ed.add_step('g','2');e2.cambia();self.assertTrue(w.guardar_proyecto())
         self.assertFalse(self.con_sello(sin));self.assertEqual(self.abrir_limpio(sin).contenedor.firma,'sin_firma')
-        copia=self.guardar('copia.grafnet');self.assertFalse(self.con_sello(copia))
+        copia=self.guardar('copia.gcnet');self.assertFalse(self.con_sello(copia))
         self.assertEqual(self.abrir_limpio(copia).contenedor.firma, 'sin_firma')
     def test_SGFN33_proyecto_nuevo_y_archivo_firmado_se_siguen_firmando(self):
         """REQ-DAT-02: un proyecto nuevo se firma al guardar y uno abierto con firma válida sigue firmado al guardarlo."""
@@ -163,7 +163,7 @@ class GrafnetInterfaz(BaseQt):
         e2=self.abrir_limpio(destino);self.assertEqual(e2.contenedor.firma,'valida')
         e2.ed.add_step('g','2');e2.cambia();self.assertTrue(w.guardar_proyecto())
         self.assertTrue(self.con_sello(destino));self.assertEqual(self.abrir_limpio(destino).contenedor.firma,'valida')
-        self.guardar('otra.grafnet');self.assertTrue(self.con_sello(Path(self.tmp.name)/'otra.grafnet'))
+        self.guardar('otra.gcnet');self.assertTrue(self.con_sello(Path(self.tmp.name)/'otra.gcnet'))
     def test_SGFN34_archivo_manipulado_abre_sin_firma(self):
         """REQ-DAT-02: un archivo con el contenido cambiado sin re-sellar no se rechaza: abre como sin_firma."""
         w,e=self.preparar();destino=self.guardar();manipulado=Path(self.tmp.name)/'manipulado.grafnet'

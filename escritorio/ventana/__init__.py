@@ -310,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     import sys
     ap = argparse.ArgumentParser(prog="GRAFCET", description=TITULO)
-    ap.add_argument("modelo", nargs="?", help="archivo .grafnet")
+    ap.add_argument("modelo", nargs="?", help="archivo .gcnet o .grafnet")
     ap.add_argument("--ejemplo", choices=list(EJEMPLOS), help=argparse.SUPPRESS)
     ap.add_argument("--captura", metavar="PNG", help="guardar una captura de la ventana y salir (comprobación)")
     ap.add_argument("--prueba-contenedor",action="store_true",help=argparse.SUPPRESS)

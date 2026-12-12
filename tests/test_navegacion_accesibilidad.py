@@ -209,7 +209,7 @@ class NavegacionTeclado(BaseQt):
         self.assertFalse([d for d in e.diagnosticos() if d['blocks']])
         self.tecla(w.diagrama,Qt.Key.Key_F5); self.assertEqual(w.modo,'simular')
         self.tecla(w.diagrama,Qt.Key.Key_F5); self.assertEqual(w.modo,'editar')
-        destino=Path(self.tmp.name)/'Teclado.grafnet'
+        destino=Path(self.tmp.name)/'Teclado.gcnet'
         with patch('escritorio.archivos.QFileDialog.getSaveFileName',return_value=(str(destino),'')):
             self.tecla(w.diagrama,Qt.Key.Key_S,Qt.KeyboardModifier.ControlModifier)
         self.assertTrue(destino.is_file()); self.assertFalse(e.ed.dirty)

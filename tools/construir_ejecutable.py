@@ -7,7 +7,7 @@ Resultado: «dist/GRAFCET Connect/GRAFCET Connect.exe» con sus bibliotecas al l
 construcción repartible, el zip portable y el instalador de Inno Setup (tools/instalador.iss), ambos en dist/.
 Esa carpeta entera es el programa. Las bibliotecas de Qt (LGPL v3) quedan como ficheros separados y sustituibles.
 Necesita PySide6-Essentials y Nuitka (o pyinstaller con --motor pyinstaller). La clave de distribución debe ser
-la misma en todas las versiones: si cambia, los proyectos .grafnet guardados antes dejan de abrirse.
+la misma en todas las versiones: si cambia, los proyectos (.gcnet / .grafnet) guardados antes dejan de abrirse.
 """
 from __future__ import annotations
 
@@ -112,9 +112,11 @@ def _construir(fuentes, clave, motor) -> int:
     # El ejemplo que se entrega también lleva el sello de la misma distribución.
     sys.path.insert(0,str(ROOT))
     from grafcet.contenedor import empaquetar,guardar_atomico
+    from escritorio.proyecto_archivo import EXTENSION
     from escritorio.sello import CLAVE as CLAVE_DESARROLLO
     origen = ROOT / "tests" / "fixtures" / "prueba_modbus_digital"
-    guardar_atomico(dist / "Prueba-Modbus.grafnet", empaquetar(origen, clave if clave is not None else CLAVE_DESARROLLO))
+    ejemplo_dist = dist / f"Prueba-Modbus{EXTENSION}"
+    guardar_atomico(ejemplo_dist, empaquetar(origen, clave if clave is not None else CLAVE_DESARROLLO))
     shutil.copy(ROOT / "docs" / "PRIMERA_CONEXION_MODBUS.md", dist / "PRIMERA_CONEXION_MODBUS.md")
     _copiar_licencias(dist / "licencias")
     # Un build correcto no basta: comprobar la carga de Qt y el dibujo en el EXE.
@@ -139,7 +141,7 @@ def _construir(fuentes, clave, motor) -> int:
             print("ERROR: falló ZIP o sello en el ejecutable empaquetado.",flush=True);return 1
         print("Contenedor y sello del ejecutable comprobados.",flush=True)
         if repartible:
-            ejemplo = str(dist / "Prueba-Modbus.grafnet")
+            ejemplo = str(ejemplo_dist)
             dis = subprocess.run([str(dist / (NOMBRE + ".exe")), "--prueba-distribucion", ejemplo],
                                  cwd=dist, env=prueba_env, timeout=30)
             if dis.returncode:

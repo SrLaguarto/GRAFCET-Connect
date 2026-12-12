@@ -257,7 +257,7 @@ class DialogoPropiedades(BaseQt):
     def propiedades(self):
         return pa.recopilar(self.w.edicion)
 
-    def guardar(self, nombre='p.grafnet'):
+    def guardar(self, nombre='p.gcnet'):
         destino = Path(self.tmp.name) / nombre
         with patch('escritorio.archivos.QFileDialog.getSaveFileName', return_value=(str(destino), '')):
             self.assertTrue(self.w.guardar_como())

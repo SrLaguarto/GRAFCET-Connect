@@ -6,6 +6,7 @@ import tempfile
 from PySide6.QtCore import QStandardPaths
 from grafcet.plantillas import serializable,validar_plantilla
 from grafcet.plantillas_tecnicas import PREDETERMINADAS,plantilla_tecnica
+from .proyecto_archivo import EXTENSION
 
 
 def directorios():
@@ -58,4 +59,4 @@ def guardar_plantilla(ruta,plantilla):
 def nombre_proyecto(titulo):
     import re
     seguro=re.sub(r'[\\/:*?"<>|]','_',titulo).strip(' .') or 'Sin título'
-    return seguro+'.grafnet'
+    return seguro + EXTENSION

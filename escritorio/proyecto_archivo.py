@@ -1,4 +1,4 @@
-"""Lectura y guardado de un proyecto completo .grafnet con recursos."""
+"""Lectura y guardado de un proyecto completo (.gcnet / .grafnet) con recursos."""
 import copy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +42,11 @@ class ProyectoArchivo:
 
 
 FIRMA_VALIDA,FIRMA_DESARROLLO,SIN_FIRMA='valida','desarrollo','sin_firma'
+EXTENSION = '.gcnet'
+EXTENSION_ANTIGUA = '.grafnet'
+EXTENSIONES = (EXTENSION, EXTENSION_ANTIGUA)
+FILTRO_ABRIR = f'Proyecto GRAFCET Connect (*{EXTENSION} *{EXTENSION_ANTIGUA})'
+FILTRO_GUARDAR = f'Proyecto GRAFCET Connect (*{EXTENSION})'
 
 
 def abrir_grafnet(archivo,clave,politica='importar',clave_desarrollo=None):
@@ -78,7 +83,7 @@ def guardar_grafnet(archivo, proyecto, clave, origen=None, preparar=None, info_p
                     rel=p.relative_to(origen)
                     if any(x in ('_grafnet','.recuperacion','__pycache__') for x in rel.parts):continue
                     if p.is_symlink():raise ErrorContenedor('No se admiten recursos enlazados fuera del proyecto')
-                    if p.is_file() and p.suffix.lower() not in ('.grafnet','.new','.tmp') and p.name!='commit.json':
+                    if p.is_file() and p.suffix.lower() not in (*EXTENSIONES, '.new', '.tmp') and p.name!='commit.json':
                         destino=raiz/rel;destino.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,destino)
         proyecto=copy.deepcopy(proyecto)
         save_project(raiz,proyecto)
@@ -102,7 +107,7 @@ def comprobar_contenedor():
     e=Editor(new_grafcet_document('comprobacion'));e.add_step('g','1',True)
     p=new_project('comprobacion','Comprobación del contenedor');add_document(p,e.model);add_document(p,e.presentation)
     with tempfile.TemporaryDirectory(prefix='grafconnect-comprobacion-') as tmp:
-        ruta=Path(tmp)/'comprobacion.grafnet'
+        ruta = Path(tmp) / f'comprobacion{EXTENSION}'
         guardado=guardar_grafnet(ruta,p,CLAVE)
         try:
             abierto=abrir_grafnet(ruta,CLAVE)
