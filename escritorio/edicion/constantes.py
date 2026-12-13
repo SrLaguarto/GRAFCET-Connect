@@ -50,3 +50,5 @@ MSG_ORDEN_SUELTA = ("Orden de forzado suelta: no se simula. Elige su parcial des
 MSG_ORDEN_DESTINO_VACIADO = (
     "Se ha vaciado el destino de la orden de forzado porque esa etapa no puede forzarlo: elige otro."
 )
+
+MSG_TEXTO_ENCIMA = "El texto de la transición queda encima de otro elemento: apártalo"

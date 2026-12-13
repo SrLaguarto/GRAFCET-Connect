@@ -124,7 +124,6 @@ class Edicion(
         from ..vigencia_avisos import VigenciaAviso
         self.vigencia_aviso = VigenciaAviso(self.ed)
         self._previas: tuple[Any, ...] = ()  # ver `_choques`
-        self._encima: list[str] = []  # etapas o grupos cuyas acciones quedaron encima de algo en la última operación atómica
         self.opciones = normalize_options(None)
         self.diagrama: Any = None
         self.parpadeo = Parpadeo(self)  # lo que parpadea en naranja tras un error

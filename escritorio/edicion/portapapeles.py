@@ -85,8 +85,7 @@ class _Portapapeles:
             self.rechazar(motivo)
             self.cambiado.emit()
             return False
-        if not objetivo or not self._encima:
-            self.informar("Copia pegada")
+        self.informar("Copia pegada")
         if objetivo:
             self._tras_pegar(ids, etapa, promovidas)
         else:
@@ -129,6 +128,9 @@ class _Portapapeles:
         return bool(self._tramos_encima(propios))
 
     def _buscar_hueco_fragmento(self, punto: QPointF, propios: set[str]) -> None:
+        propios = propios | {
+            d["grupo"] for d in self.ed.draft_actions() if d["id"] in propios and not d.get("etapa") and d.get("grupo")
+        }
         self.reconstruir()
         base = {i: xy for i, xy in layout_from_presentation(self.ed.presentation).items() if i in propios}
         base.update({b["id"]: (float(b["x"]), float(b["y"])) for b in self.ed.bars() if b["id"] in propios})

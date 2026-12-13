@@ -5,9 +5,11 @@ from heapq import heappop, heappush
 from math import ceil
 from typing import Any, NamedTuple
 
-from .acciones import acciones_etapa, colocadas, extra, geometria_acciones, grupos_sueltos, situacion
+from .acciones import acciones_etapa, colocadas, firma, geometria_acciones, grupos_sueltos, rect_marca_accion
+from .acciones import situacion
 from .base import ACT_MIN, EVOLUCION_HORIZONTAL, H, REJILLA, SX, TB, VACIO_H, VACIO_W
 from .base import Rect, ajustar, barra, caja_barra, caja_etapa, cruza, orientaciones, posiciones, rect_marco
+from .enlaces import cajas_simultaneidad
 from .textos import hay_comentarios_anclados, rects_comentarios, rects_textos_t, textos_transiciones
 
 MARGEN_SOLAPE = 8
@@ -112,27 +114,62 @@ def huella_ficha(tipo, x, y):
     return None
 
 
-def elementos(M, acciones, ordenes, medir, medir_comentario) -> list[tuple[str, Rect, str]]:
-    """La caja de cada elemento que no puede quedar tapado, tal como está dibujado (etapas, macroetapas, transiciones,
-    barras, acciones y grupos de acciones, y los comentarios de etapas y transiciones, con ID «coment:<elemento>» y como
-    «etapa» el elemento al que acompañan; no cuentan los enlaces): (ID, caja, etapa de la acción)."""
+def cajas_accion(caja):
+    yield Rect(*caja["rect"])
+    if marca := caja.get("marca"):
+        yield Rect(*marca)
+
+
+def comentarios_dibujados(M, medir, medir_comentario):
+    if not (hay_comentarios_anclados(M) or any(t.get("comment") for t in M["transitions"])):
+        return ()
+    from .marcos import _comentarios_vigentes
+
+    rects = _comentarios_vigentes(M, medir, medir_comentario)
+    return rects if rects is not None else rects_comentarios(M, medir, medir_comentario)
+
+
+def marca_activacion(x, y, medir):
+    ancho = medir([{"t": "*"}], 18, True)
+    return Rect(x - H - 5 - ancho, y - 14, ancho, 24)
+
+
+def elementos(M, acciones, medir, medir_comentario, alto_barra=BARRA_ALTO_MIN) -> list[tuple[str, Rect, str]]:
+    """Piezas sólidas visibles: ID, huella y elemento que la lleva (si tiene otro ID)."""
+    pos = posiciones(M)
     trans = orientaciones(M)
     out = [(i, caja_barra(trans[i], x, y) if i in trans else caja_etapa(x, y), "")
-           for i, (x, y) in posiciones(M).items()]
-    out += [(b["id"], Rect(*barra(b)), "") for b in M.get("bars", [])]
-    out += [(c["id"], Rect(*c["rect"]), c["etapa"] or "")
-            for c in acciones]
-    out += [(c["id"], Rect(*c["rect"]), c["etapa"]) for c in ordenes]
-    out += [(f"coment:{i}", r, i) for i, r in rects_comentarios(M, medir, medir_comentario)]
+           for i, (x, y) in pos.items()]
+    out.extend((b["id"], caja_obstaculo_barra(*barra(b), alto_barra), "") for b in M.get("bars", []))
+    out.extend((c["id"], r, c["etapa"] or c.get("grupo", "")) for c in acciones for r in cajas_accion(c))
+    out.extend((f"texto:{ident}", r, ident) for r, ident in textos_transiciones(M, medir))
+    out.extend((f"coment:{i}", r, i) for i, r in comentarios_dibujados(M, medir, medir_comentario))
+    out.extend((n["id"], Rect(n["x"] + SX, n["y"], n["width"], n["height"]), "")
+               for n in M.get("annotations", ()))
+    out.extend((s["id"], marca_activacion(*pos[s["id"]], medir), "") for s in M["steps"] if s.get("activation"))
+    for t in M["transitions"]:
+        pre = t.get("preDib", t["pre"])
+        if t.get("simulPre") or t.get("simulPost") or len(pre) > 1:
+            post = t.get("postDib", t["post"])
+            tid = t["id"]
+            anteriores = [pos[p] for p in pre if p in pos]
+            siguientes = [pos[p] for p in post if p in pos]
+            out.extend((tid, r, "") for r in cajas_simultaneidad(t, *pos[tid], anteriores, siguientes))
     return out
-
 
 def solapa(elementos, huella: list[Rect], propios: set[str], margen: float = MARGEN_SOLAPE) -> list[Rect]:
     """Las cajas de `huella` que cruzan el margen de otro elemento (no cuentan los `propios`, ni las
     acciones de una etapa que se mueve)."""
-    otros = [r.limites() for i, r, etapa in elementos if i not in propios and etapa not in propios and r.w and r.h]
-    ampliadas = ((h, h.adjusted(-margen, -margen, margen, margen).limites()) for h in huella)
-    return [h for h, ampliada in ampliadas if any(cruza(ampliada, r) for r in otros)]
+    otros = [(r.limites(), i.startswith("texto:")) for i, r, dueno in elementos
+             if i not in propios and dueno not in propios and r.w and r.h]
+    malas = []
+    for h in huella:
+        limites = h.limites()
+        ampliada = h.adjusted(-margen, -margen, margen, margen).limites()
+        # Los textos de transición son obstáculos por su huella visible. El margen sigue siendo el de las cajas.
+        if any(cruza(limites if texto else ampliada, r) for r, texto in otros):
+            malas.append(h)
+    return malas
 
 
 def _limites_zona(rects: list[Rect]) -> tuple[float, float, float, float]:
@@ -159,14 +196,16 @@ def _obstaculos_acciones_en_zona(
         if sid == clave:
             continue
         px, py = pos[sid]
-        if px + H >= hx1 or py - H >= hy1:
+        if px + H >= hx1 or py - H - 20 >= hy1:
             continue
         acciones = s["actions"] if (sid not in borr_con_etapa and sid not in orden_acc) else acciones_etapa(M, s)
-        if not acciones or py + H + (len(acciones) - 1) * 132 <= hy0:
+        if not acciones or py + H + 20 + (len(acciones) - 1) * 132 <= hy0:
             continue
-        for _a, ax, cy, w in geometria_acciones(px, py, acciones, s.get("actionLayout", "fila"), medir=medir)[0]:
-            if ax < hx1 and ax + w > hx0 and cy - H < hy1 and cy + H > hy0:
-                obstaculos.append((Rect(ax, cy - H, w, 2 * H), px, px - H))
+        cajas = geometria_acciones(px, py, acciones, s.get("actionLayout", "fila"), medir=medir)[0]
+        for a, ax, cy, w in cajas:
+            for r in _cuerpo_y_marca(a, ax, cy, w, medir):
+                if cruza(r.limites(), zona):
+                    obstaculos.append((r, px, px - H))
     for g, miembros in grupos_sueltos(M).items():
         if g == clave:
             continue
@@ -175,9 +214,10 @@ def _obstaculos_acciones_en_zona(
         if not cajas_g:
             continue
         izq_g = min(ax for _a, ax, _cy, _w in cajas_g)
-        for _a, ax, cy, w in cajas_g:
-            if ax < hx1 and ax + w > hx0 and cy - H < hy1 and cy + H > hy0:
-                obstaculos.append((Rect(ax, cy - H, w, 2 * H), izq_g, izq_g))
+        for a, ax, cy, w in cajas_g:
+            for r in _cuerpo_y_marca(a, ax, cy, w, medir):
+                if cruza(r.limites(), zona):
+                    obstaculos.append((r, izq_g, izq_g))
 
 
 def _obstaculos_en_zona(
@@ -214,18 +254,11 @@ def _obstaculos_en_zona(
         for r in rects_textos_t(t, tx, ty, medir):
             if r is not None and cruza(r.limites(), zona):
                 obstaculos.append((r, tx, tx - TB))
-    hay_com = hay_comentarios_anclados(M) or any(t.get("comment") for t in M["transitions"])
-    if hay_com:
-        from .marcos import _comentarios_vigentes
-
-        rects_com = _comentarios_vigentes(M, medir, medir_comentario)
-        if rects_com is None:
-            rects_com = rects_comentarios(M, medir, medir_comentario)
-        for i, r in rects_com:
-            if i != clave and cruza(r.limites(), zona):
-                obstaculos.append((r, pos[i][0], pos[i][0] - (TB if i in trans else H)))
+    for i, r in comentarios_dibujados(M, medir, medir_comentario):
+        if i != clave and cruza(r.limites(), zona):
+            ancla = pos[i][0] if i in pos else r.left()
+            obstaculos.append((r, ancla, ancla - (TB if i in trans else H)))
     return obstaculos
-
 
 def choques(M, clave: str, disposicion: str, previas, medir,
             medir_comentario, alto_barra=BARRA_ALTO_MIN) -> list[tuple[Rect, float, float, float]]:
@@ -249,7 +282,7 @@ def choques(M, clave: str, disposicion: str, previas, medir,
         return []
     x, y, acciones, suelto = sit
     cajas, trazos = geometria_acciones(x, y, acciones, disposicion, suelto, medir=medir)
-    huella, lineas = huella_acciones(cajas, trazos, previas)
+    huella, lineas = huella_acciones(cajas, trazos, previas, medir)
     todos = huella + lineas
     if not todos:
         return []
@@ -274,14 +307,22 @@ def caja_trazo(puntos) -> Rect:
     return Rect(x - 1, y - 1, max(xs) - x + 2, max(ys) - y + 2)
 
 
-def huella_acciones(cajas, trazos, previas):
+def _cuerpo_y_marca(a, ax, cy, w, medir):
+    yield Rect(ax, cy - H, w, 2 * H)
+    if marca := rect_marca_accion(ax, cy, a, medir):
+        yield marca
+
+
+def huella_acciones(cajas, trazos, previas, medir):
     m = MARGEN_SOLAPE
-    huella = [Rect(ax, cy - H - extra(a)[0], w, 2 * H + extra(a)[0] + extra(a)[1]).adjusted(-m, -m, m, m)
-              for a, ax, cy, w in cajas
-              if (a.get("id", ""), *(round(v, 1) for v in (ax, cy - H, w, 2 * H)), *extra(a)) not in previas]
+    huella = []
+    for a, ax, cy, w in cajas:
+        rects = tuple(_cuerpo_y_marca(a, ax, cy, w, medir))
+        marca = rects[1] if len(rects) > 1 else None
+        if firma(a.get("id", ""), rects[0], marca) not in previas:
+            huella.extend(r.adjusted(-m, -m, m, m) for r in rects)
     lineas = [caja_trazo((a, b)).adjusted(0, 0, m, 0) for tramo in trazos for a, b in zip(tramo, tramo[1:])]
     return huella, lineas
-
 
 def caja_obstaculo_barra(bx, by, bw, bh, alto_minimo):
     if bh < alto_minimo:
@@ -308,47 +349,34 @@ def obstaculos_acciones(M, clave, medir, medir_comentario, alto_barra):
             izq_grupo[c["grupo"]] = min(izq_grupo.get(c["grupo"], c["rect"][0]), c["rect"][0])
     for c in otras:
         if c["etapa"]:
-            obstaculos.append((Rect(*c["rect"]), pos[c["etapa"]][0], pos[c["etapa"]][0] - H))
+            ancla = pos[c["etapa"]][0]
+            izq = ancla - H
         else:
-            obstaculos.append((Rect(*c["rect"]), izq_grupo[c["grupo"]], izq_grupo[c["grupo"]]))
+            izq = ancla = izq_grupo[c["grupo"]]
+        obstaculos.extend((r, ancla, izq) for r in cajas_accion(c))
     obstaculos += [(r, pos[tid][0], pos[tid][0] - TB) for r, tid in textos_transiciones(M, medir)]
     # El comentario propio ya se coloca a la derecha de sus acciones.
-    for i, r in rects_comentarios(M, medir, medir_comentario):
+    for i, r in comentarios_dibujados(M, medir, medir_comentario):
         if i != clave:
-            obstaculos.append((r, pos[i][0], pos[i][0] - (TB if i in trans else H)))
+            ancla = pos[i][0] if i in pos else r.left()
+            obstaculos.append((r, ancla, ancla - (TB if i in trans else H)))
     return obstaculos
 
 
-def pares_solape(M, propios: set[str], sin_horizontales: bool, medir, medir_comentario,
-                 alto_barra=BARRA_ALTO_MIN) -> set[tuple[str, str]]:
-    """Las parejas de elementos, con al menos uno de `propios`, cuyas cajas quedan a menos de MARGEN_SOLAPE (etapas,
-    macroetapas, transiciones y sus textos, barras, y las acciones y órdenes, que cuentan como de su etapa), según el
-    modelo y sin esperar a que se dibuje. Con `sin_horizontales`, no cuentan las transiciones en un tramo horizontal
-    (de un
-    retorno o un salto) ni sus textos: su sitio lo da el enlace, no el paso vertical (AB5)."""
-    trans = orientaciones(M)
-    cajas: list[tuple[str, Rect]] = [
-        (i, caja_barra(trans[i], x, y) if i in trans else caja_etapa(x, y))
-        for i, (x, y) in posiciones(M).items()]
-    for b in M.get("bars", []):
-        bx, by, bw, bh = barra(b)
-        cajas.append((b["id"], caja_obstaculo_barra(bx, by, bw, bh, alto_barra)))
-    cajas += [(c["etapa"] or c["grupo"], Rect(*c["rect"])) for c in colocadas(M, medir)]
-    cajas += [(tid, r) for r, tid in textos_transiciones(M, medir)]
-    cajas += rects_comentarios(M, medir, medir_comentario)  # con el ID de su elemento
-    if sin_horizontales:
-        fuera = {i for i, o in trans.items() if o in EVOLUCION_HORIZONTAL}
-        cajas = [(i, r) for i, r in cajas if i not in fuera]
+def pares_solape(M, elementos_dibujo, propios: set[str], ajuste_vertical: bool,
+                 marcas: set[Rect]) -> set[tuple[str, str]]:
+    """Parejas de dueños visibles, con al menos uno de ellos en los elementos que se comprueban."""
+    horizontales = {i for i, o in orientaciones(M).items() if o in EVOLUCION_HORIZONTAL} if ajuste_vertical else set()
+    cajas = [(dueno or i, r) for i, r, dueno in elementos_dibujo]
     out: set[tuple[str, str]] = set()
     m = MARGEN_SOLAPE
-    limites = [(i, r.limites()) if r.w and r.h else (i, None) for i, r in cajas]
-    for n, (i, r) in enumerate(cajas):
-        margen = r.adjusted(-m, -m, m, m)
-        if not margen.w or not margen.h:
-            continue
-        ampliada = margen.limites()
-        for j, s in limites[n + 1:]:
-            if s and i != j and (i in propios or j in propios) and cruza(ampliada, s):
+    limites = [(i, r.limites(), r in marcas or i in horizontales) for i, r in cajas if r.w and r.h]
+    for n, (i, r, exacta) in enumerate(limites):
+        izq, sup, der, inf = r
+        ampliada = (izq - m, sup - m, der + m, inf + m)
+        for j, otro, otra_exacta in limites[n + 1:]:
+            # Las marcas y los retornos respetan el paso vertical si sus huellas visibles quedan libres.
+            if i != j and (i in propios or j in propios) and cruza(r if exacta or otra_exacta else ampliada, otro):
                 out.add((min(i, j), max(i, j)))
     return out
 
@@ -365,19 +393,10 @@ def marcos_grupo(a: dict[str, Any]) -> list[Rect]:
             for i, (x, y) in a["inicio"].items() if a["tipos"][i] == "marco"]
 
 
-def huella_arrastre(a: dict[str, Any], elementos, cajas_acciones) -> list[Rect]:
-    """Las cajas de lo que se está moviendo, en su posición actual: el elemento y, de una etapa, sus acciones; de un
-    grupo de acciones sueltas, cada una."""
-    if a.get("tipo") == "borrador":
-        return [Rect(*c["rect"]) for c in cajas_acciones if c["id"] in a["ids"]]
-    if a.get("tipo") == "marco":  # el marco vacío, con su nombre debajo
+def huella_arrastre(a: dict[str, Any], elementos, moviendo: set[str]) -> list[Rect]:
+    """Piezas que lleva el arrastre, en su posición actual."""
+    tipo = a.get("tipo")
+    if tipo == "marco":
         return [Rect(a["x"] + SX, a["y"], VACIO_W, VACIO_H + 20)]
-    if a.get("tipo") == "grupo":
-        moviendo = set(a["ids"])
-        return [r for i, r, etapa in elementos() if i in moviendo or etapa in moviendo] + marcos_grupo(a)
-    ident = a["id"]
-    cajas = elementos()
-    mio = [r for i, r, _ in cajas if i == ident]
-    acciones = [Rect(*c["rect"]) for c in cajas_acciones if c["etapa"] == ident]
-    comentarios = [r for i, r, etapa in cajas if i.startswith("coment:") and etapa == ident]
-    return mio + acciones + comentarios
+    huella = [r for i, r, dueno in elementos if i in moviendo or dueno in moviendo]
+    return huella + marcos_grupo(a) if tipo == "grupo" else huella

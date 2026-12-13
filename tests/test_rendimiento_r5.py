@@ -139,7 +139,7 @@ class EquivalenciaGeometriaR5(unittest.TestCase):
             assert sit is not None
             x, y, accs, suelto = sit
             cajas, trazos = geo_choques.geometria_acciones(x, y, accs, disp, suelto, medir=self._medir)
-            huella, lineas = geo_choques.huella_acciones(cajas, trazos, ())
+            huella, lineas = geo_choques.huella_acciones(cajas, trazos, (), self._medir)
             obs = geo_choques.obstaculos_acciones(M, sid, self._medir, self._medir_com, geo_choques.BARRA_ALTO_MIN)
             ref = []
             for r, ancla, izq in obs:

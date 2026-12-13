@@ -164,6 +164,8 @@ class _Seleccion:
     def union_en(self, p: QPointF) -> str | None:
         """El enlace de una etapa con sus acciones bajo el puntero («enlaceacc:ID de la etapa»), tal como quedó dibujado."""
         for u in getattr(self.diagrama, "uniones_acciones", None) or []:
+            if not u["id"].startswith("enlaceacc:"):
+                continue
             for tramo in u["trazos"]:
                 if any(_distancia(p, a, b) <= 6 for a, b in zip(tramo, tramo[1:])):
                     return u["id"]

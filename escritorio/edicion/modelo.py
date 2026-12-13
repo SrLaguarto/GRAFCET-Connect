@@ -303,11 +303,24 @@ class _Modelo:
         return ident
 
     def editar_anotacion(self, ident):
-        n=self.anotacion(ident)
-        if not n:return
-        try:datos=editar_texto(n,self.diagrama.window() if self.diagrama else None) if n["kind"] == "text" else importar_imagen(self.diagrama.window() if self.diagrama else None)
-        except (OSError,ValueError) as exc:self.informar(str(exc));return
-        if datos is not None:self.ed.update_annotation(ident,**datos);self.cambia()
+        nota = self.anotacion(ident)
+        if nota is None:
+            return
+        ventana = self.diagrama.window() if self.diagrama else None
+        try:
+            datos = editar_texto(nota, ventana) if nota["kind"] == "text" else importar_imagen(ventana)
+        except (OSError, ValueError) as exc:
+            self.informar(str(exc))
+            return
+        if datos is None:
+            return
+        motivo = self._atomico(
+            "editar anotación", lambda: self._editar_anotacion_sin_solape(ident, nota, datos),
+            hueco=False, vista_al_final=True, emitir=False,
+        )
+        if motivo:
+            self.rechazar(motivo, ident)
+        self.cambiado.emit()
 
     def parcial_en(self, p: QPointF) -> str:
         """El parcial en cuyo marco cae el punto del dibujo (el más pequeño, si hay varios). La expansión de una macroetapa
@@ -480,7 +493,8 @@ class _Modelo:
         (más no cabe en su cuadro); lo ya guardado con más se abre y se dibuja como siempre."""
         if len(nuevo) > MAX_ETIQUETA_ETAPA and any(s["id"] == ident for s in self.ed.model["steps"]):
             return f"El nombre de una etapa admite {MAX_ETIQUETA_ETAPA} caracteres como máximo; más no cabe en su cuadro."
-        if not nuevo and any(t["id"] == ident for t in self.ed.model["transitions"]):
+        es_transicion = any(t["id"] == ident for t in self.ed.model["transitions"])
+        if not nuevo and es_transicion:
             self.ed.clear_transition_label(ident)
             self.cambia()
             return None
@@ -490,7 +504,10 @@ class _Modelo:
             self.parpadear([ident])
             return "; ".join(" ".join(filter(None, (self.sust(d.message), self.sust(d.correction))))
                              for d in exc.diagnostics)
-        self.cambia()
+        if es_transicion:
+            self._notificar_textos_transicion(ident)
+        else:
+            self.cambia()
         return None
 
     def comentario(self, ident: str) -> str:
@@ -506,13 +523,23 @@ class _Modelo:
             return
         if ident not in self.nombres and not self.admite_comentario_accion(ident):
             return
-        es_trans_h = any(
-            t["id"] == ident and orientacion(t) in EVOLUCION_HORIZONTAL
-            for t in self.M.get("transitions", [])
-        )
-        if not es_trans_h or not texto.strip():
+        transicion = next((t for t in self.M["transitions"] if t["id"] == ident), None)
+        if not texto.strip():
             self.ed.set_comment(ident, texto)
             self.cambia()
+            return
+        if transicion is None:
+            motivo = self._atomico(
+                "editar comentario", lambda: self._poner_comentario_sin_solape(ident, texto),
+                hueco=False, vista_al_final=True, emitir=False,
+            )
+            if motivo:
+                self.rechazar(motivo, ident)
+            self.cambiado.emit()
+            return
+        if orientacion(transicion) not in EVOLUCION_HORIZONTAL:
+            self.ed.set_comment(ident, texto)
+            self._notificar_textos_transicion(ident)
             return
         vista_anterior = self.M
         with self.ed.group("editar comentario"):
@@ -527,8 +554,7 @@ class _Modelo:
                 for lid, estilo in ajuste.estilos.items():
                     self.ed.set_link_style(lid, estilo)
                 self.reconstruir()
-        self.cambia(reconstruir=False, emitir=False)
-        self.cambiado.emit()
+        self._notificar_textos_transicion(ident, reconstruir=False)
 
     def tipo_etapa(self, sid: str, inicial: bool) -> None:
         self.ed.set_initial(sid, inicial)

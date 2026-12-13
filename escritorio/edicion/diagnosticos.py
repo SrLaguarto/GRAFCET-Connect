@@ -10,7 +10,7 @@ from .. import textos
 from ..mensajes import amable, mezcla_acciones
 from ..bloques import sin_comillas
 from ..diagrama import cajas_parciales, posiciones
-from .constantes import INTERNO, MSG_ENCIMA, PARPADEO_MS, PARPADEO_PASOS
+from .constantes import INTERNO, PARPADEO_MS, PARPADEO_PASOS
 
 from .utilidades import sin_codigos
 
@@ -50,11 +50,12 @@ class Parpadeo(QObject):
         self.t.setInterval(PARPADEO_MS)
         self.t.timeout.connect(self.paso)
 
-    def iniciar(self, ids: Any) -> None:
-        """Empieza a parpadear con estos ID (si ya parpadeaba otra cosa, la sustituye)."""
+    def iniciar(self, ids: Any, *, emitir: bool = True) -> None:
+        """Enciende los realces. Si ya hay un refresco previsto, este muestra la primera fase."""
         self.ids, self.fase, self.restan = set(ids), True, PARPADEO_PASOS
         self.t.start()
-        self.cambia.emit()
+        if emitir:
+            self.cambia.emit()
 
     def paso(self) -> None:
         self.restan -= 1
@@ -64,11 +65,11 @@ class Parpadeo(QObject):
         self.fase = not self.fase
         self.cambia.emit()
 
-    def parar(self) -> None:
+    def parar(self, *, emitir: bool = True) -> None:
         self.t.stop()
         hubo = self.fase or bool(self.ids)
         self.ids, self.fase, self.restan = set(), False, 0
-        if hubo:
+        if hubo and emitir:
             self.cambia.emit()
 
     def activos(self) -> set[str]:
@@ -436,11 +437,8 @@ class _Diagnosticos:
         self.parpadear([i for i in ids if i])
 
     def _decir(self, motivo: str | None) -> None:
-        """El mensaje tras una operación atómica: su motivo si falló; si no, el aviso de que quedó encima de algo (si es el
-        caso) o nada."""
+        """Pone el motivo de la operación atómica si falló."""
         self.mensaje = motivo or ""
-        if not motivo and self._encima:
-            self.informar(MSG_ENCIMA)
 
     def avisos_borrado(self, plan: dict[str, list[str]]) -> list[str]:
         """Lo que borrar deja cambiado en la jerarquía (`affectedHierarchy` del plan), con nombres: un recinto que pierde su

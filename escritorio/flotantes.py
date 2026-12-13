@@ -117,7 +117,10 @@ class Lupa(QWidget):
         if dibujado is None or dibujado[0] is not modelo:
             return None
         M_v, S_v, sel_v, _, naranja_v = ultimo
-        if M_v is not modelo or S_v or naranja_v:
+        if M_v is not modelo or S_v:
+            return None
+        # El parpadeo de una transición solo añade realces, que se retiran de la lupa.
+        if naranja_v and not naranja_v <= {t["id"] for t in modelo["transitions"]}:
             return None
         escena_v = self.vista.scene()
         if not isinstance(escena_v, EscenaIncremental) or escena_v.modelo is None:

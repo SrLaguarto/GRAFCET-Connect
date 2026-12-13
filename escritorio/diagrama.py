@@ -1012,7 +1012,8 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
     for g, miembros in grupos_sueltos(M).items():
         pt.parcial = miembros[0].get("partial") or "g"
         _acciones(pt, miembros[0]["x"] + SX, miembros[0]["y"], miembros, S, tmp, cajas, "", marcadas,
-                  (M.get("actionLayouts") or {}).get(g, "fila"), suelto=True, grupo=g, pintura=pintura)
+                  (M.get("actionLayouts") or {}).get(g, "fila"), suelto=True, grupo=g, uniones=uniones,
+                  pintura=pintura)
     pt.parcial = None
     if sel or marcados or naranja or M.get("drafts"):
         _realces(pt, M, set(sel or ()), set(marcados or ()), set(naranja or ()), marcos)
@@ -1223,8 +1224,9 @@ def _acciones(pt: _Pintor, x: float, y: float, actions: list[dict[str, Any]], S:
     linea = pt.pen("active" if etapa in (S.get("situation") or []) and not S.get("blocked") else "text")
     for tramo in union:
         pt.poly([(float(a), float(b)) for a, b in tramo], linea, Z_STEP)
-    if not suelto and uniones is not None:
-        uniones.append({"id": f"enlaceacc:{etapa}", "trazos": union})
+    if uniones is not None:
+        ident = f"enlacegrupo:{grupo}" if suelto else f"enlaceacc:{etapa}"
+        uniones.append({"id": ident, "trazos": union})
     if resaltar:
         for tramo in union:
             pt.poly([(float(a), float(b)) for a, b in tramo], pt.pen("accent", 4), Z_EDIT)

@@ -5362,48 +5362,31 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         self.assertEqual(posiciones_modelo(e), antes)
 
-    def test_SEDI127_sin_poder_apartar_la_accion_se_queda_encima_con_un_aviso(self):
-        """REQ-EDT-02, REQ-ACT-01: si no se puede abrir hueco a la derecha (el obstáculo está debajo de la etapa, o pide más
-        del tope), la acción se añade igualmente, encima de lo que haya, sin error ni desplazamientos a medias, con un
-        aviso suave (mensaje que no es un error y la etapa parpadea en naranja)."""
+    def test_SEDI127_si_no_se_puede_apartar_la_accion_se_rechaza(self):
+        """REQ-EDT-02, REQ-ACT-01. Si no queda hueco, se rechaza la acción sin mover nada ni dejar historial."""
         from escritorio import edicion as modulo
-        w = self.w
+
         e, ids, ts, s2 = self._captura1()
         s1 = ids["1"]
-        # Mantener un solape real con el trazo de transición más corto: paro OR paro conserva su valor.
         e.poner_condicion(ts["t2"], "paro OR paro")
-        # 1. en columna, la segunda acción llega al texto de t2, debajo de la etapa: no hay a dónde apartarlo
         self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q00"}))
         e.colocar_acciones(s1, "columna")
-        self.assertEqual((e.colocacion(s1), e.mensaje), ("columna", ""), "una sola cabe")
-        e.ed.move(s2, 600, 220)  # la etapa 2 lejos
+        self.assertEqual((e.colocacion(s1), e.mensaje), ("columna", ""))
+        e.ed.move(s2, 600, 220)
         e.cambia()
-        pos0, pila, modelo_antes = posiciones_modelo(e), len(e.ed.undo_stack), copy.deepcopy(e.ed.model)
-        self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}))
-        self.assertEqual(len(e.acciones(s1)), 2, "se añade igualmente")
-        self.assertNotEqual(self._solapes_de_acciones(e), [], "y queda encima")
-        self.assertEqual((posiciones_modelo(e), len(e.ed.undo_stack)), (pos0, pila + 1), "sin desplazamientos a medias")
-        self.assertEqual(e.ed.redo_stack, [])
-        self.assertEqual((e.mensaje, e.mensaje_info), (modulo.MSG_ENCIMA, True), "un aviso, no un error")
-        self.assertEqual(e.parpadeo.ids, {s1}, "la etapa parpadea")
-        self.assertTrue(e.ed.validate().can_simulate or len(e.ed.validate().diagnostics) > 0)
-        e.deshacer()
-        self.assertEqual((len(e.acciones(s1)), posiciones_modelo(e)), (1, pos0))
-        self.assertEqual(e.ed.model, modelo_antes)
-        # 2. más allá del tope: la etapa 2 estorba pero apartarla pide más de lo permitido
+        pos0, pila, modelo = posiciones_modelo(e), len(e.ed.undo_stack), copy.deepcopy(e.ed.model)
+        self.assertEqual(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}), modulo.MSG_SOLAPE)
+        self.assertEqual((len(e.acciones(s1)), posiciones_modelo(e), len(e.ed.undo_stack)), (1, pos0, pila))
+        self.assertEqual(e.ed.model, modelo)
+        self.assertEqual(e.parpadeo.ids, {s1})
         e.colocar_acciones(s1, "fila")
         e.ed.move(s2, 220, 220)
         e.cambia()
         with mock.patch.object(modulo, "DESPLAZA_MAX", 10):
             pos0, pila = posiciones_modelo(e), len(e.ed.undo_stack)
-            self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q03"}))
-            self.assertEqual(len(e.acciones(s1)), 2)
-            self.assertEqual((posiciones_modelo(e), len(e.ed.undo_stack)), (pos0, pila + 1))
-            self.assertEqual((e.mensaje, e.mensaje_info), (modulo.MSG_ENCIMA, True))
-        # con el tope normal y editando la acción, se aparta (la edición recalcula)
-        e.ed.move(s2, 220, 220)
-        e.cambia()
-        self.assertTrue(e._despejar(s1))
+            self.assertEqual(e.poner_accion(s1, {"tipo": "continua", "variable": "Q03"}), modulo.MSG_SOLAPE)
+            self.assertEqual((len(e.acciones(s1)), posiciones_modelo(e), len(e.ed.undo_stack)), (1, pos0, pila))
+        self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q03"}))
         self.assertEqual(self._solapes_de_acciones(e), [])
 
     def test_SEDI128_editar_una_accion_ya_colocada_aparta_lo_que_pisa(self):
@@ -5650,8 +5633,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI133_pegar_una_accion_a_una_etapa_aparta_lo_que_estorba(self):
         """REQ-EDT-02, REQ-ACT-01: pegar una acción suelta a una etapa sigue la misma política que añadirla: si cabe, no se
-        mueve nada; si no, se desplaza lo que estorba (en la misma operación de deshacer); si no se puede, queda con un
-        aviso y sin desplazamientos a medias."""
+        mueve nada; si no, aparta el obstáculo en un paso de deshacer. Si aun así no queda hueco, se rechaza."""
         from escritorio import edicion as modulo
         e, ids, ts, s2 = self._captura1()
         s1 = ids["1"]
@@ -5675,12 +5657,12 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         self.assertEqual(posiciones_modelo(e), pos0)
         self.assertIsNone(e._borrador(d).get("etapa"))
-        # 3. no se puede: queda encima con el aviso
+        # 3. No se puede desplazar el obstáculo: la acción sigue suelta.
         with mock.patch.object(modulo, "DESPLAZA_MAX", 10):
             e.pegar([d], aid)
-            self.assertEqual((e._borrador(d).get("etapa"), posiciones_modelo(e)), (s1, pos0))
-            self.assertEqual((e.mensaje, e.mensaje_info, len(e.ed.undo_stack)), (modulo.MSG_ENCIMA, True, pila + 1))
-            self.assertEqual(e.parpadeo.ids, {s1})
+            self.assertEqual((e._borrador(d).get("etapa"), posiciones_modelo(e)), (None, pos0))
+            self.assertEqual((e.mensaje, len(e.ed.undo_stack)), (modulo.MSG_SOLAPE, pila))
+            self.assertEqual(e.parpadeo.ids, {d})
 
     def test_SEDI134_cambiar_el_tipo_de_una_accion_aparta_lo_que_estorba(self):
         """REQ-ACT-01, REQ-EDT-02: cambiar el tipo de una acción colocada a otro que se dibuja más ancho («al activar», con
@@ -5754,8 +5736,7 @@ class Interfaz(unittest.TestCase):
 
     def test_SEDI137_sin_hueco_tras_desplazar_se_revierte_el_desplazamiento(self):
         """REQ-EDT-02, REQ-ACT-01: si tras desplazar sigue habiendo algo que estorba (aquí, forzado), lo desplazado se
-        deshace: queda solo la edición (una operación en la pila), la pila de rehacer vacía, las posiciones como estaban,
-        el aviso y la etapa que parpadea."""
+        deshace junto con la edición, con el historial intacto y la etapa señalada."""
         from escritorio import edicion as modulo
         e, ids, ts, s2 = self._captura1()
         s1 = ids["1"]
@@ -5768,17 +5749,12 @@ class Interfaz(unittest.TestCase):
                 vistos.extend(real(clave, disposicion))
             return list(vistos)
         e._choques = terco
-        self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}))
+        self.assertEqual(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}), modulo.MSG_SOLAPE)
         self.assertTrue(vistos, "había con qué chocar")
-        self.assertEqual(posiciones_modelo(e), pos0, "ningún desplazamiento a medias")
-        self.assertEqual(len(e.ed.undo_stack), pila + 1, "solo la edición")
+        self.assertEqual((posiciones_modelo(e), len(e.ed.undo_stack)), (pos0, pila))
         self.assertEqual(e.ed.redo_stack, [])
-        self.assertEqual(len(e.acciones(s1)), 2)
-        self.assertEqual(e._encima, [s1])
-        self.assertEqual((e.mensaje, e.mensaje_info), (modulo.MSG_ENCIMA, True))
+        self.assertEqual(len(e.acciones(s1)), 1)
         self.assertEqual(e.parpadeo.ids, {s1})
-        e.deshacer()
-        self.assertEqual((posiciones_modelo(e), len(e.acciones(s1))), (pos0, 1))
 
     def test_SEDI138_la_pila_de_rehacer_queda_como_estaba_si_algo_se_deshace(self):
         """REQ-EDT-02: una operación atómica que falla con un rehacer pendiente (aunque haga varias operaciones antes de

@@ -7,33 +7,101 @@ from grafcet.diagnostics import Diagnostic, DiagnosticError
 from ..geometria import acciones as geo_acciones, choques as geo_choques, marcos as geo_marcos
 from ..geometria import equidistancia as geo_equidistancia, textos as geo_textos
 from ..anotaciones import rect as rect_anotacion
+from ..geometria import obstaculos as geo_obstaculos
 from ..geometria.base import Rect, barra, esquina_parcial, rect_marco
 from ..geometria.choques import DESPLAZA_PASADAS, MARGEN_SOLAPE
-from ..geometria.enlaces import cajas_simultaneidad
+from ..geometria.seleccion import anclas
 from ..diagrama import (
     ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones,
 )
-from .constantes import DY, MSG_EQUIDISTANCIA
+from .constantes import DY, MSG_EQUIDISTANCIA, MSG_SOLAPE, MSG_TEXTO_ENCIMA, RADIO_UNION, RADIO_UNION_MAX
 
 
 class _Colocacion:
     def _elementos(self) -> list[tuple[str, QRectF, str]]:
         return [(i, QRectF(*r), etapa) for i, r, etapa in self._elementos_geometricos()]
 
-    def _elementos_geometricos(self):
-        acciones = getattr(self.diagrama, "cajas_acciones", None) or []
-        ordenes = getattr(self.diagrama, "cajas_ordenes", None) or []
-        return geo_choques.elementos(self.M, acciones, ordenes, _Pintor.ancho, medida_comentario)
+    def _geometria_acciones(self):
+        vista = self.diagrama
+        if (dibujado := getattr(vista, "dibujado", None)) and dibujado[0] is self.M:
+            return [*vista.cajas_acciones, *vista.cajas_ordenes], vista.uniones_acciones
+        uniones = []
+        return geo_acciones.colocadas(self.M, _Pintor.ancho, uniones), uniones
+
+    def _elementos_geometricos(self, acciones=None):
+        if acciones is None:
+            acciones, _ = self._geometria_acciones()
+        return geo_choques.elementos(self.M, acciones, _Pintor.ancho, medida_comentario, self._alto_minimo_barra)
+
+    def _marcos_visibles(self):
+        return list(geo_obstaculos.marcos_visibles(
+            self.M, self._cajas_del_gesto(), _Pintor.ancho, _Pintor.ascenso,
+        ))
+
+    def _trazos(self, uniones=None, zona=None, propios=None):
+        if uniones is None:
+            _, uniones = self._geometria_acciones()
+        dependencias = bool(getattr(self.diagrama, "dependencias", False))
+        return geo_obstaculos.trazos(self.M, uniones, dependencias, self._cajas_del_gesto, zona, propios)
 
     def _solapa(self, huella: list[QRectF], propios: set[str]) -> list[QRectF]:
         cajas = [Rect(*r.getRect()) for r in huella]
-        return [QRectF(*r) for r in geo_choques.solapa(self._elementos_geometricos(), cajas, propios)]
+        malas = self._choques_huella(cajas, propios)
+        return [QRectF(*r) for r in malas]
+
+    def _choques_huella(
+        self, huella, propios, margen=MARGEN_SOLAPE, *, geometria=None, marcos_propios=(), trazos_propios=(),
+    ):
+        if not huella:
+            return []
+        if geometria is None:
+            acciones, uniones = self._geometria_acciones()
+            solidos = self._elementos_geometricos(acciones)
+        else:
+            solidos, uniones = geometria
+        malas = geo_choques.solapa(solidos, huella, propios, margen)
+        if malas:
+            return malas
+        malas = geo_choques.solapa(self._marcos_visibles(), huella, propios | set(marcos_propios), margen=0)
+        if malas:
+            return malas
+        zona = geo_choques._limites_zona(huella)
+        return geo_obstaculos.choca_trazos(self._trazos(uniones, zona), huella, propios | set(trazos_propios))
 
     def _colocadas(self) -> list[dict[str, Any]]:
         return geo_acciones.colocadas(self.M, _Pintor.ancho)
 
     def _textos_transiciones(self) -> list[tuple[QRectF, str]]:
         return [(QRectF(*r), tid) for r, tid in geo_textos.textos_transiciones(self.M, _Pintor.ancho)]
+
+    def _poner_comentario_sin_solape(self, ident: str, texto: str) -> None:
+        self.ed.set_comment(ident, texto)
+        self.reconstruir()
+        dueno = geo_textos.duenos_comentarios(self.M).get(ident, ident)
+        posiciones_com = geo_textos.posiciones_comentarios(self.M, _Pintor.ancho, medida_comentario)
+        if ident not in posiciones_com:
+            return
+        x, y = posiciones_com[ident]
+        w, h = medida_comentario(texto.strip())
+        huella = [Rect(x, y - h / 2, w, h)]
+        if self._choques_huella(huella, {dueno}, margen=0):
+            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+
+    def _notificar_textos_transicion(self, tid: str, *, reconstruir: bool = True, comprobar: bool = True) -> None:
+        self.cambia(reconstruir=reconstruir, emitir=False)
+        encima = self._aviso_textos_transicion(tid) if comprobar else []
+        self.cambiado.emit()
+        self._marcar_encima(encima)
+
+    def _aviso_textos_transicion(self, tid: str) -> list[QRectF]:
+        huella = [Rect(*r.getRect()) for r, i in self._textos_transiciones() if i == tid]
+        huella.extend(r for i, r in geo_choques.comentarios_dibujados(self.M, _Pintor.ancho, medida_comentario)
+                      if i == tid)
+        malas = self._choques_huella(huella, {tid}, margen=0)
+        if malas:
+            self.informar(MSG_TEXTO_ENCIMA)
+            self.parpadeo.iniciar([tid], emitir=False)
+        return [QRectF(*r) for r in malas]
 
     def _situacion(self, clave: str) -> tuple[float, float, list[dict[str, Any]], bool] | None:
         return geo_acciones.situacion(self.M, clave)
@@ -99,81 +167,57 @@ class _Colocacion:
     def _firmas(self) -> dict[str, tuple[Any, ...]]:
         return geo_acciones.firmas(geo_acciones.colocadas(self._vista_sin_distribuir, _Pintor.ancho))
 
-    def _asegurar_hueco(self, antes: dict[str, tuple[Any, ...]]) -> list[str]:
-        """Tras una edición (dentro de su operación atómica): las etapas y grupos sueltos cuyas acciones cambiaron respecto a
-        `antes` (`_firmas`) se despejan (`_despejar`), y también las etapas que pasan a tener acciones. Un grupo suelto que
-        no estaba en `antes` (las acciones que se acaban de separar de su etapa) no se despeja: se queda donde estaba.
-        Devuelve los que no se pudieron: sus acciones quedan encima de algo. No cuenta lo que ya chocaba antes de la operación
-        (una acción que estaba y no se ha movido): la banderita de una acción condicionada que ya rozaba un texto de transición
-        hacía parpadear la etapa con cada acción nueva (AA1)."""
+    def _asegurar_hueco(self, antes: dict[str, tuple[Any, ...]]) -> None:
+        """Aparta los obstáculos que se pueden desplazar en la misma operación de deshacer."""
         self.reconstruir()
         despues = self._firmas()
         etapas = {s["id"] for s in self.M["steps"]}
-        pendientes = []
-        for k in geo_choques.candidatos_hueco(antes, despues, etapas):
-            if not self._despejar(k, reconstruir=False):
-                self._previas = antes.get(k, ())
-                try:
-                    if self._choques(k, self.colocacion(k)):
-                        pendientes.append(k)
-                finally:
-                    self._previas = ()
-        return pendientes
+        for clave in geo_choques.candidatos_hueco(antes, despues, etapas):
+            self._previas = antes.get(clave, ())
+            try:
+                self._despejar(clave, reconstruir=False)
+            finally:
+                self._previas = ()
 
-    def _huella_arrastre(self, a: dict[str, Any]) -> list[QRectF]:
-        cajas = getattr(self.diagrama, "cajas_acciones", None) or []
-        return [QRectF(*r) for r in geo_choques.huella_arrastre(a, self._elementos_geometricos, cajas)]
-
-    def _marcos_del_trazo(self, extremos: set[str], barras: list[dict[str, Any]]) -> set[str]:
-        nodos = extremos | {i for b in barras for i in b["arriba"] + b["abajo"]}
-        parciales = {
-            n["partial"] for clave in ("steps", "macros", "transitions")
-            for n in self.M[clave] if n["id"] in nodos and n.get("partial")
+    def _acciones_encima(self, antes: dict[str, tuple[Any, ...]], uniones_antes) -> bool:
+        """Comprueba solo las cajas y marcas creadas o cambiadas en la edición de acciones."""
+        anteriores = {f[0]: f[1:] for fs in antes.values() for f in fs}
+        actuales = {f[0]: (dueno, f[1:]) for dueno, fs in self._firmas().items() for f in fs}
+        reemplazadas = {forma for ident, forma in anteriores.items() if ident not in actuales}
+        nuevos = {
+            ident: dueno for ident, (dueno, forma) in actuales.items()
+            if forma != anteriores.get(ident) and forma not in reemplazadas
         }
-        contenedores = set(parciales)
-        for pid in parciales:
-            contenedores.update(geo_marcos.ancestros_visuales(self.M, pid))
-        return contenedores
+        acciones, uniones = self._geometria_acciones()
+        uniones_nuevas = [u for u in uniones if u not in uniones_antes]
+        if not nuevos and not uniones_nuevas:
+            return False
+        solidos = self._elementos_geometricos(acciones) + self._marcos_visibles()
+        trazos = list(self._trazos(uniones)) if nuevos else []
+        for caja in acciones:
+            ident = caja["id"]
+            if ident not in nuevos:
+                continue
+            propios = {nuevos[ident], ident}
+            huella = list(geo_choques.cajas_accion(caja))
+            if geo_choques.solapa(solidos, huella, propios, margen=0):
+                return True
+            if geo_obstaculos.choca_trazos(trazos, huella, propios):
+                return True
+        return any(geo_obstaculos.chocan_trazos_movidos(solidos, [t], t.extremos)
+                   for t in geo_obstaculos.trazos_acciones(uniones_nuevas))
 
     def _obstaculos_trazo(self, extremos: set[str]):
-        """Cajas visibles. Una acción sigue contando aunque pertenezca a una etapa del enlace."""
-        barras = [b for b in self.M["bars"] if b["id"] in extremos]
-        contenedores = self._marcos_del_trazo(extremos, barras)
-        for i, r, _ in self._elementos_geometricos():
-            if r.h:
+        """Los trazos solo chocan con piezas sólidas; las acciones de sus extremos también cuentan."""
+        for i, r, dueno in self._elementos_geometricos():
+            if dueno not in extremos or not i.startswith(("coment:", "texto:")):
                 yield i, r, ""
-        for b in self.M["bars"]:
-            if b["kind"] == "O":
-                yield b["id"], geo_choques.caja_obstaculo_barra(*barra(b), self._alto_minimo_barra), ""
-        for n in self.M.get("annotations", ()):
-            yield n["id"], Rect(*rect_anotacion(n).getRect()), ""
-        for pid, b in cajas_parciales(self.M).items():
-            if pid not in contenedores:
-                yield pid, rect_marco(b), ""
-
-        pos = posiciones(self.M)
-        for t in self.M["transitions"]:
-            tid = t["id"]
-            if tid in extremos:
-                continue
-            x, y = pos[tid]
-            for r in geo_textos.rects_textos_t(t, x, y, _Pintor.ancho):
-                if r is not None:
-                    yield tid, r, ""
-            if t.get("simulPre") or t.get("simulPost") or len(t.get("preDib", t["pre"])) > 1:
-                pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
-                post = [pos[p] for p in t.get("postDib", t["post"]) if p in pos]
-                for r in cajas_simultaneidad(t, x, y, pre, post):
-                    yield tid, r, ""
+        yield from self._marcos_visibles()
 
     @staticmethod
     def _huella_ruta(ruta: dict[str, Any], flecha: str | None = None) -> list[Rect]:
-        """Las cajas de los tramos de un recorrido (y, con `flecha`, las de esa punta)."""
-        puntos = ruta["pts"]
-        huella = [geo_choques.caja_trazo((u, v)) for u, v in zip(puntos, puntos[1:]) if u != v]
-        if flecha is not None:
-            huella.extend(geo_choques.caja_trazo(f["pts"]) for f in ruta["arrows"] if f["key"] == flecha)
-        return huella
+        """Tramos y puntas visibles. Al mover una punta solo cuenta esa posición nueva de la punta."""
+        return geo_obstaculos.huella_ruta(ruta, flecha)
 
     def _malas_trazo(self, a: dict[str, Any]) -> list[QRectF]:
         ident, tipo = a["id"], a["tipo"]
@@ -189,6 +233,8 @@ class _Colocacion:
             extremos = {ruta["tid"], ruta["sid"]}
 
         # Se comprueba el cruce con la caja visible; un trazo paralelo puede pasar junto a ella.
+        if tipo == "estirar":
+            return [QRectF(*r) for r in self._choques_huella(huella, extremos, margen=0)]
         cajas = self._obstaculos_trazo(extremos)
         return [QRectF(*r) for r in geo_choques.solapa(cajas, huella, extremos, margen=0)]
 
@@ -218,25 +264,20 @@ class _Colocacion:
 
         return self._encima_de_rutas([r for r in enlaces(self.M) if es_suyo(r)], propios)
 
-    def _solapa_ajenos(self, huella: list[QRectF], propios: set[str]) -> list[QRectF]:
-        """Las cajas de `huella` que cruzan una anotación o un trazo de enlace (las cajas de los elementos, `_solapa`)."""
-        cajas = [Rect(*r.getRect()) for r in huella]
-        notas = [(n["id"], Rect(*rect_anotacion(n).getRect()), "") for n in self.M.get("annotations", ())]
-        trazos = [(r["id"], caja, "") for r in enlaces(self.M) for caja in self._huella_ruta(r)]
-        malas = geo_choques.solapa(notas, cajas, propios) + geo_choques.solapa(trazos, cajas, propios, margen=0)
-        return [QRectF(*r) for r in malas]
-
     def _nota_cabe(self, x: float, y: float, ancho: float, alto: float) -> bool:
-        """Si un texto o una imagen con su esquina en (x, y) del modelo no quedaría encima de otro elemento."""
-        caja = [QRectF(x + SX, y, ancho, alto)]
-        return not (self._solapa(caja, set()) or self._solapa_ajenos(caja, set()))
+        """Si un texto o una imagen con su esquina en (x, y) del modelo invadiría otro elemento."""
+        return not self._solapa([QRectF(x + SX, y, ancho, alto)], set())
+
+    def _editar_anotacion_sin_solape(self, ident, anterior, datos):
+        self.ed.update_annotation(ident, **datos)
+        self.reconstruir()
+        nueva = self.anotacion(ident)
+        if rect_anotacion(nueva) != rect_anotacion(anterior) and self._malas_nota({"id": ident}):
+            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
 
     def _malas_nota(self, a: dict[str, Any]) -> list[QRectF]:
         n = self.anotacion(a["id"])
-        if n is None:
-            return []
-        caja = [QRectF(rect_anotacion(n))]
-        return self._solapa(caja, {a["id"]}) or self._solapa_ajenos(caja, {a["id"]})
+        return self._solapa([QRectF(rect_anotacion(n))], {a["id"]}) if n is not None else []
 
     def _malas_arrastre(self, a: dict[str, Any]) -> list[QRectF]:
         tipo = a.get("tipo")
@@ -245,11 +286,24 @@ class _Colocacion:
         if tipo in ("anotacion", "tamano_anotacion"):
             return self._malas_nota(a)
         propios = set(a["ids"]) if tipo in ("borrador", "grupo") else {a["id"]}
-        huella = self._huella_arrastre(a)
-        malas = self._solapa(huella, propios)
+        acciones, uniones = self._geometria_acciones()
+        elementos = self._elementos_geometricos(acciones)
+        propios.update(c["grupo"] for c in acciones if c["id"] in propios and not c["etapa"] and c.get("grupo"))
+        huella = geo_choques.huella_arrastre(a, elementos, propios)
+        tallos = self._tallos_union_arrastre(propios) if tipo != "marco" else set()
+        if tipo in ("marco", "grupo"):
+            marco_ids = set(a.get("marcos", ())) if tipo == "grupo" else propios
+            huella.extend(r for i, r, _ in self._marcos_visibles() if i in marco_ids)
+            propios.update(marco_ids)
+        rects = self._choques_huella(huella, propios, geometria=(elementos, uniones), trazos_propios=tallos)
+        if not rects:
+            fijos = elementos + self._marcos_visibles()
+            movidos = [t for t in self._trazos(uniones, propios=propios) if t.id not in tallos]
+            rects = geo_obstaculos.chocan_trazos_movidos(fijos, movidos, propios)
+        malas = [QRectF(*r) for r in rects]
         if malas or tipo not in ("marco", "grupo"):
             return malas
-        cajas_m = cajas_parciales(self.M)
+        cajas_m = self._cajas_del_gesto()
         if tipo == "grupo":
             marcos = list(a.get("marcos", []))
             huella_m = [Rect(*r.getRect()) for r in self._marcos_grupo(a)]
@@ -260,13 +314,10 @@ class _Colocacion:
             for pid in marcos:
                 propios.update(geo_marcos.ancestros_visuales(self.M, pid))
         else:
-            huella_m = [Rect(*r.getRect()) for r in huella]
+            huella_m = huella
             propios.update(geo_marcos.ancestros_visuales(self.M, a["id"]))
         cajas = geo_choques.solapa_marcos(huella_m, cajas_m, propios, margen=MARGEN_SOLAPE)
-        if cajas or tipo != "grupo":
-            return [QRectF(*r) for r in cajas]
-        tramos = self._tramos_encima(set(a["ids"]) | set(a.get("marcos", ())))  # los enlaces entre ellos van con el grupo
-        return [caja for cajas_ruta in tramos.values() for caja in cajas_ruta]
+        return [QRectF(*r) for r in cajas]
 
     def _hay_solape(self, a: dict[str, Any]) -> bool:
         return bool(self._malas_arrastre(a))
@@ -377,8 +428,55 @@ class _Colocacion:
             and self._buscar_iman([], x, y, ACT_MIN)
         ):
             return []
-        qt = QRectF(*caja)
-        return self._solapa([qt], set()) or self._solapa_ajenos([qt], set())
+        huella = [caja]
+        if tipo.startswith("accion:"):
+            huella.extend(geo_obstaculos.marca_ficha(tipo, x + SX, y, _Pintor.ancho))
+        nodo = tipo in ("etapa", "etapa_inicial", "encapsulante", "transicion", "macroetapa")
+        marcos_propios = self._marcos_de_ficha(p) if nodo else ()
+        etapa = tipo in ("etapa", "etapa_inicial", "encapsulante")
+        tallos_propios = self._tallos_de_union(QPointF(x + SX, y)) if etapa else ()
+        malas = self._choques_huella(huella, set(), marcos_propios=marcos_propios, trazos_propios=tallos_propios)
+        return [QRectF(*r) for r in malas]
+
+    def _marcos_de_ficha(self, p):
+        if not self.M["partials"]:
+            return ()
+        parcial = self.parcial_en(p)
+        return {parcial} | geo_marcos.ancestros_visuales(self.M, parcial)
+
+    def _tallos_union_arrastre(self, propios: set[str]) -> set[str]:
+        """Tallos libres de las transiciones que se unirán al soltar el arrastre (como `_unir_cercanos`): son el
+        enlace que va a nacer, no un obstáculo."""
+        radio = min(RADIO_UNION / self._zoom(), RADIO_UNION_MAX)
+        pos = posiciones(self.M)
+        mios = [x for i in propios if i in pos for x in anclas(self.M, i, pos) if self._ancla_libre(x)]
+        if not mios:
+            return set()
+        margen = radio + 80.0
+        xs, ys = [x["pos"][0] for x in mios], [x["pos"][1] for x in mios]
+        cerca = [i for i, (cx, cy) in pos.items() if i not in propios
+                 and min(xs) - margen <= cx <= max(xs) + margen and min(ys) - margen <= cy <= max(ys) + margen]
+        tallos = set()
+        for otro in (o for i in cerca for o in anclas(self.M, i, pos)):
+            for punto in mios:
+                dx, dy = punto["pos"][0] - otro["pos"][0], punto["pos"][1] - otro["pos"][1]
+                if dx * dx + dy * dy <= radio * radio and self._par_union(punto, otro) and self._ancla_libre(otro):
+                    tallos.update(f"tallos:{x['id']}" for x in (punto, otro))
+        return tallos
+
+    def _tallos_de_union(self, p):
+        radio = min(RADIO_UNION / self._zoom(), RADIO_UNION_MAX)
+        candidatos = {"arriba": p + QPointF(0, H), "abajo": p - QPointF(0, H)}
+        for t in self.M["transitions"]:
+            if abs(t["y"] - p.y()) > 60 or abs(t["x"] + SX - p.x()) > 60:
+                continue
+            for a in anclas(self.M, t["id"]):
+                q = candidatos.get(a["lado"])
+                if q is None or not self._ancla_libre(a):
+                    continue
+                x, y = a["pos"]
+                if (q.x() - x) ** 2 + (q.y() - y) ** 2 <= radio ** 2:
+                    yield f"tallos:{t['id']}"
 
     def _libre(self, zona: QRectF, parcial: str | None = None) -> bool:
         """Comprueba los elementos y los marcos ajenos al parcial indicado."""
@@ -402,10 +500,15 @@ class _Colocacion:
     def _extensiones(self) -> dict[str, tuple[float, float]]:
         return geo_equidistancia.extensiones(self.M, _Pintor.ancho)
 
-    def _pares_solape(self, propios: set[str], sin_horizontales: bool = False) -> set[tuple[str, str]]:
-        return geo_choques.pares_solape(
-            self.M, propios, sin_horizontales, _Pintor.ancho, medida_comentario, self._alto_minimo_barra,
-        )
+    def _pares_solape(self, propios: set[str], ajuste_vertical: bool = False) -> set[tuple[str, str]]:
+        acciones, uniones = self._geometria_acciones()
+        solidos = self._elementos_geometricos(acciones)
+        marcas = {Rect(*c["marca"]) for c in acciones if c.get("marca")}
+        pares = geo_choques.pares_solape(self.M, solidos, propios, ajuste_vertical, marcas)
+        marcos = self._marcos_visibles()
+        pares.update(geo_obstaculos.pares_marcos(solidos, marcos, propios))
+        pares.update(geo_obstaculos.pares_trazos(solidos + marcos, self._trazos(uniones), propios))
+        return pares
 
     def equidistanciar(self, ids: list[str] | None = None) -> list[str] | None:
         """«Equidistanciar alturas de la cadena», «…de la selección» o «…de todo el lienzo» (con `ids` None):

@@ -166,6 +166,11 @@ class _Arrastre:
         if a is None:
             return False
         a.update(x=a["x0"] + dx, y=a["y0"] + dy, movido=True)
+        self.arrastre = a
+        try:
+            self._fotograma()
+        finally:
+            self.arrastre = None
         return self._soltar_grupo(a, unir=False)  # con las flechas no se une solo: es un ajuste fino
 
     def _soltar_grupo(self, a: dict[str, Any], unir: bool = True) -> bool:
@@ -177,7 +182,7 @@ class _Arrastre:
             self.sel, self.accion, self.ver_accion = a["pendiente"]
         elif (a["x"], a["y"]) != (a["x0"], a["y0"]):
             if self._hay_solape(a):
-                return self._devolver()
+                return self._devolver(a["id"])
             dx, dy = a["x"] - a["x0"], a["y"] - a["y0"]
             with self.ed.group("mover"):
                 self.ed.move_many({i: (x + dx, y + dy) for i, (x, y) in a["inicio"].items()},

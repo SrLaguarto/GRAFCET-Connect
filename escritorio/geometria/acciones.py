@@ -176,16 +176,21 @@ def _matriz_acciones(ax, y, bx, actions, suelto, medir, union):
     return cajas, union
 
 
-def colocadas(M: dict[str, Any], medir: MedirTexto) -> list[dict[str, Any]]:
+def colocadas(M: dict[str, Any], medir: MedirTexto, uniones: list | None = None) -> list[dict[str, Any]]:
     """Dónde quedan las acciones de cada etapa y de cada grupo suelto según el modelo y su colocación, sin esperar a
-    que se dibujen: {id, etapa, grupo, rect, extra: lo que sobresalen sus marcas por arriba y por abajo}."""
+    que se dibujen. Incluye la caja de la marca y la altura que reserva la disposición para ella."""
     pos, out = posiciones(M), []
 
     def anotar(acciones: list[dict[str, Any]], x: float, y: float, disposicion: str, suelto: bool, etapa: str,
                grupo: str) -> None:
-        for a, ax, cy, w in geometria_acciones(x, y, acciones, disposicion, suelto, medir=medir)[0]:
+        cajas, trazos = geometria_acciones(x, y, acciones, disposicion, suelto, medir=medir)
+        for a, ax, cy, w in cajas:
             out.append({"id": a.get("id", ""), "etapa": etapa, "grupo": grupo, "rect": (ax, cy - H, w, 2 * H),
-                        "extra": extra(a), "evento": a.get("trigger") == "event"})
+                        "extra": extra(a), "evento": a.get("trigger") == "event",
+                        "marca": rect_marca_accion(ax, cy, a, medir)})
+        if uniones is not None:
+            ident = f"enlacegrupo:{grupo}" if suelto else f"enlaceacc:{etapa}"
+            uniones.append({"id": ident, "trazos": trazos})
     for s in M["steps"]:
         acciones = acciones_etapa(M, s)
         if acciones:
@@ -208,12 +213,16 @@ def situacion(M: dict[str, Any], clave: str) -> tuple[float, float, list[dict[st
     return (acciones[0]["x"] + SX, acciones[0]["y"], acciones, True) if acciones else None
 
 
+def firma(ident: str, caja, marca) -> tuple:
+    return ident, tuple(round(v, 1) for v in caja), tuple(round(v, 1) for v in marca) if marca else ()
+
+
 def firmas(cajas: list[dict[str, Any]]) -> dict[str, tuple[Any, ...]]:
     """Por cada etapa y grupo suelto con acciones, dónde y de qué tamaño quedan sus cajas (con el modelo ya rehecho);
     cambia si se añade, se quita, se ensancha o se coloca de otro modo alguna de sus acciones."""
     out: dict[str, list[Any]] = {}
     for c in cajas:
-        out.setdefault(c["etapa"] or c["grupo"], []).append((c["id"], *(round(v, 1) for v in c["rect"]), *c["extra"]))
+        out.setdefault(c["etapa"] or c["grupo"], []).append(firma(c["id"], c["rect"], c["marca"]))
     return {k: tuple(v) for k, v in out.items()}
 
 

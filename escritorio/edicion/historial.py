@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from typing import Any, Callable
-from grafcet.diagnostics import DiagnosticError
-from .constantes import MSG_ENCIMA
+from grafcet.diagnostics import Diagnostic, DiagnosticError
+from .constantes import MSG_SOLAPE
 
 
 class _Historial:
@@ -15,20 +15,24 @@ class _Historial:
         (lo normal), lo que ensanchó o añadió acciones aparta lo que estorba; sin él, la operación ya cuida de dónde pone
         las cosas."""
         n, rehacer, sucio = len(self.ed.undo_stack), list(self.ed.redo_stack), self.ed.dirty
-        self._encima = []
+        seleccion = (list(self.sel), self.accion, self.ver_accion)
         try:
             with self.ed.group(etiqueta):
                 if not vista_actual and not self._vista_al_dia():
                     self.reconstruir()
                 antes = self._firmas() if hueco else {}
+                uniones = self._geometria_acciones()[1] if hueco else []
                 fn()
-                self._encima = self._asegurar_hueco(antes) if hueco else []  # lo que ensanchó o añadió acciones aparta lo que estorba
+                if hueco:
+                    self._asegurar_hueco(antes)
+                    if self._acciones_encima(antes, uniones):
+                        raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
         except DiagnosticError as exc:
-            self._encima = []
             while len(self.ed.undo_stack) > n:
                 self.ed.undo()
             self.ed.redo_stack[:] = rehacer  # (como estaba, aunque fn haya hecho varias operaciones)
             self.ed.dirty = sucio
+            self.sel, self.accion, self.ver_accion = seleccion
             self.reconstruir()  # (una operación pudo haber rehecho la vista a medias)
             return "; ".join(self.sust(d.message) for d in exc.diagnostics)
         if antes_de_notificar is not None:
@@ -42,9 +46,6 @@ class _Historial:
             or self._vista_al_dia()
         )
         self.cambia(reconstruir=necesita_vista, emitir=emitir)
-        if self._encima:  # no se pudo abrir hueco: se deja como está, con un aviso que no es un error
-            self.informar(MSG_ENCIMA)
-            self.parpadear(self._encima)
         return None
 
     def _punto_de_deshacer(self) -> tuple[int, list[Any], bool]:
@@ -65,6 +66,7 @@ class _Historial:
             return None
         label = self.ed.undo()
         self._seleccion_suelta()
+        self.parpadeo.parar(emitir=False)
         self.cambia()
         return label
 
@@ -80,5 +82,6 @@ class _Historial:
             return None
         label = self.ed.redo()
         self._seleccion_suelta()
+        self.parpadeo.parar(emitir=False)
         self.cambia()
         return label

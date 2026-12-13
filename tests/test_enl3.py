@@ -270,7 +270,7 @@ class NadaEncimaDeNada(unittest.TestCase):
         frag = self.e.copiar_fragmento([origen, transicion])
         x0, y0 = self.e._esquina_fragmento(frag)
         antes = set(posiciones(self.e.M))
-        self.e.pegar_fragmento(frag, QPointF(x0 + SX, y0 + 80))
+        self.e.pegar_fragmento(frag, QPointF(x0 + SX + 520, y0 + 80))
         self.e.reconstruir()
         nuevo = next(i for i in set(posiciones(self.e.M)) - antes if i in {s["id"] for s in self.e.M["steps"]})
         self.assertEqual(self.pos(nuevo)[1], y0 + 80)

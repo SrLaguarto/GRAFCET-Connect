@@ -62,8 +62,7 @@ class _Formulas:
                     for ident, estilo in ajuste.estilos.items():
                         self.ed.set_link_style(ident, estilo)
                     self.reconstruir()
-        self.cambia(reconstruir=False, emitir=False)
-        self.cambiado.emit()
+        self._notificar_textos_transicion(tid, reconstruir=False, comprobar=formula != anterior)
         return diag
 
     def significado(self, tid: str, texto: str) -> dict[str, Any]:

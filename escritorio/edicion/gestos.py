@@ -448,7 +448,7 @@ class _Gestos:
                 self.diagrama.marcar_destino(None)
             if a.get("tipo") in ("anotacion","tamano_anotacion"):
                 if a["movido"] and self._hay_solape(a):
-                    return self._devolver()  # encima de otro elemento: vuelve a su sitio
+                    return self._devolver(a["id"])  # encima de otro elemento: vuelve a su sitio
                 self._marcar_solape(None)
                 if a["movido"]:
                     self.ed.update_annotation(a["id"], **{k: a[k] for k in ("x", "y", "width", "height") if k in a})
@@ -469,12 +469,12 @@ class _Gestos:
                     self.pegar(a["ids"], iman["objetivo"])
                     return True
                 if self._hay_solape(a):
-                    return self._devolver()
+                    return self._devolver(a["id"])
                 self._marcar_solape(None)
                 self.mover_grupo(a["ids"], a["x"], a["y"], unir=True)
                 return True
             if a["movido"] and self._hay_solape(a):
-                return self._devolver()  # encima de otro elemento: vuelve a su sitio
+                return self._devolver(a["id"])  # encima de otro elemento: vuelve a su sitio
             self._marcar_solape(None)
             if a["movido"]:  # un arrastre entero es una sola operación de deshacer
                 if a.get("tipo") == "tramo" and a["movimientos"]:
@@ -565,10 +565,11 @@ class _Gestos:
         if cajas and self.diagrama is not None and hasattr(self.diagrama, "marcar_prohibido"):
             self.diagrama.marcar_prohibido(cajas, cursor=False)
 
-    def _devolver(self) -> bool:
-        """Termina un arrastre que quedó encima de otro elemento: no se mueve; vuelve a su sitio con el aviso."""
+    def _devolver(self, ident: str) -> bool:
+        """Termina un arrastre prohibido y señala el elemento devuelto a su posición."""
         self._marcar_solape(None)
         self.informar(MSG_SOLAPE)
+        self.parpadeo.iniciar([ident], emitir=False)
         self.cambia()
         return True
 
