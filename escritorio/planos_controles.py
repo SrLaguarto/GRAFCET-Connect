@@ -154,16 +154,16 @@ class ControlesPlanos:
             compacto="icono",
         )
 
-        p.a_cortar_grafcet = QAction("Cortar", p)
+        p.a_cortar_grafcet = QAction("Recortar GRAFCET", p)
         p.a_cortar_grafcet.setCheckable(True)
-        p.a_cortar_grafcet.setToolTip("Sitúa la línea a la altura de un enlace de transición a etapa y haz clic")
+        p.a_cortar_grafcet.setToolTip("Arrastra cruzando los enlaces que quieras separar a la hoja siguiente")
         p.a_cortar_grafcet.toggled.connect(p.corte.al_alternar)
         p.barra.registrar_accion(
             p.a_cortar_grafcet,
             ident="cortar_grafcet",
             prioridad=PRIORIDAD_MEDIA,
             estilo_boton=Qt.ToolButtonStyle.ToolButtonTextOnly,
-            compacto="Cortar",
+            compacto="Recortar",
         )
 
         p.barra.agregar_espaciador(ancho_min=estilo.E2, peso=1)

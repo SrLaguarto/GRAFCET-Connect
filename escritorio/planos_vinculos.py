@@ -4,9 +4,11 @@ from collections import defaultdict
 from .diagrama import Z_LINK, _Pintor
 from .geometria.base import H, posiciones
 
-ETIQUETA_LLEGADA = "← {etapas}, pág. {pagina}"  # decisión del responsable (12-dic): mismo formato que la salida, flecha a la izquierda
+ETIQUETA_LLEGADA = "{prefijo} {etapas}\nPágina {pagina}"
 LARGO_LLEGADA = 34
 LARGO_SALIDA = LARGO_LLEGADA
+TAMANO_ROTULO = 12
+PASO_LINEA = 14
 PASO_ROTULOS = 22
 
 
@@ -43,10 +45,11 @@ def _anotar_terminales(terminales, pagina, capas, vecinas, ident, salida, nombre
     if pagina in vecinas:
         return
     otra = min(vecinas)
-    if salida:
-        texto = f"→ {nombre}, pág. {otra}"
+    if nombre:
+        prefijo = "Etapas" if "," in nombre else "Etapa"
+        texto = ETIQUETA_LLEGADA.format(prefijo=prefijo, etapas=nombre, pagina=otra)
     else:
-        texto = ETIQUETA_LLEGADA.format(etapas=nombre, pagina=otra) if nombre else f"← pág. {otra}"
+        texto = f"Página {otra}"
     for indice in capas:
         terminales[pagina, indice].append((ident, salida, texto))
 
@@ -68,27 +71,56 @@ def dibujar_terminales(escena, modelo):
             _dibujar_llegadas(pintor, x, y - H, textos)
 
 
+def _ancho_rotulo(pintor, lineas):
+    return max((pintor.ancho(pintor.seg(linea), TAMANO_ROTULO) for linea in lineas), default=0.0)
+
+
+def _dibujar_lineas(pintor, x, y_primera, lineas):
+    for i, linea in enumerate(lineas):
+        pintor.text(
+            x,
+            y_primera + i * PASO_LINEA,
+            pintor.seg(linea),
+            TAMANO_ROTULO,
+            "text",
+            Z_LINK + 0.1,
+            anchor="middle",
+        )
+
+
 def _dibujar_salidas(pintor, x, y, textos):
     trazo = pintor.pen("text")
     cola = y + LARGO_SALIDA
+    ascenso = pintor.ascenso(TAMANO_ROTULO)
     lateral = x
-    for texto in textos:
-        rotulo = pintor.seg(texto)
+    ancho_prev = 0.0
+    for indice, texto in enumerate(textos):
+        lineas = texto.split("\n")
+        ancho = _ancho_rotulo(pintor, lineas)
+        if indice > 0:
+            lateral += (ancho_prev + ancho) / 2 + 16
         recorrido = [(x, y), (x, y + 12), (lateral, y + 12), (lateral, cola)]
         pintor.poly(recorrido, trazo, Z_LINK)
         _flecha(pintor, lateral, cola)
-        pintor.text(lateral + 9, cola + 4, rotulo, 14, "text", Z_LINK + 0.1)
-        lateral += pintor.ancho(rotulo, 14) + 18
+        _dibujar_lineas(pintor, lateral, cola + 4 + ascenso, lineas)
+        ancho_prev = ancho
 
 
 def _dibujar_llegadas(pintor, x, y, textos):
     trazo = pintor.pen("text")
+    inicio = y - LARGO_LLEGADA
+    lateral = x
+    ancho_prev = 0.0
     for indice, texto in enumerate(textos):
-        inicio = y - LARGO_LLEGADA - indice * PASO_ROTULOS
-        lateral = x - indice * 14
+        lineas = texto.split("\n")
+        ancho = _ancho_rotulo(pintor, lineas)
+        if indice > 0:
+            lateral -= (ancho_prev + ancho) / 2 + 16
         recorrido = [(lateral, inicio), (lateral, y - 14), (x, y - 14), (x, y)]
         pintor.poly(recorrido, trazo, Z_LINK)
-        pintor.text(lateral + 9, inicio + 9, pintor.seg(texto), 14, "text", Z_LINK + 0.1)
+        y_primera = inicio - 5 - (len(lineas) - 1) * PASO_LINEA
+        _dibujar_lineas(pintor, lateral, y_primera, lineas)
+        ancho_prev = ancho
     _flecha(pintor, x, y)
 
 

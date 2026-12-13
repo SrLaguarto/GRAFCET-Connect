@@ -1,26 +1,31 @@
-"""Modo Cortar y transacción de reparto de capas entre dos hojas."""
+"""Modo Recortar GRAFCET y transacción de reparto de capas entre dos hojas."""
 import copy
 from dataclasses import dataclass
 
 from PySide6.QtCore import QEvent, QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QCursor, QPen
+from PySide6.QtGui import QColor, QCursor, QPainterPath, QPen
 
 from . import estilo
+from .diagrama import DATO_ELEMENTOS, DATO_PARCIAL
 from .laminas import CapaHoja
 from .planos_colocacion import posicion_inicial
 from .planos_geometria_corte import AVISO_ELEGIR, GeometriaCorte
 
-AVISO_CLIC = "Haz clic para cortar por la línea"
+AVISO_SOLTAR = "Suelta para recortar los enlaces resaltados (Esc cancela)"
+AVISO_NADA = "No hay nada que recortar en ese recorrido"
 
 
 @dataclass(frozen=True)
-class LineaCorte:
+class PropuestaCorte:
     indice: int
-    altura: float
+    altura: float | None
     etapa: str | None
     aviso: str
-    inicio: QPointF
-    fin: QPointF
+    arriba: list[str]
+    abajo: list[str]
+    enlaces_mm: list[list[QPointF]]
+    corte_linea: tuple[QPointF, QPointF] | None
+    zona_abajo_mm: QRectF | None
 
 
 class CortePlanos:
@@ -29,7 +34,10 @@ class CortePlanos:
         self.indice = None
         self.documento = None
         self.geometrias = {}
-        self.linea = None
+        self.recorrido = []
+        self.propuesta = None
+        self.arrastrando = False
+        self._cancelado_arrastre = False
         self.cursor = QCursor(estilo.icono("cortar").pixmap(24, 24), 12, 12)
 
     def activar(self, indice=None):
@@ -48,17 +56,21 @@ class CortePlanos:
             self.indice = None
             self.documento = None
             self.geometrias.clear()
+            self.recorrido.clear()
+            self.propuesta = None
+            self.arrastrando = False
+            self._cancelado_arrastre = False
         if p.editor is None:
             return
         vista = p.editor.vista
-        vista.setMouseTracking(activo)
+        vista.setMouseTracking(False)
         self.actualizar_cursor(vista)
         barra = p.ventana.statusBar()
         if activo:
             vista.setFocus()
             barra.showMessage(AVISO_ELEGIR)
         else:
-            self._mostrar_linea(vista, None)
+            vista.update()
             barra.clearMessage()
             p.actualizar_aviso_desborde()
 
@@ -68,91 +80,187 @@ class CortePlanos:
     def evento(self, vista, event):
         tipo = event.type()
         if tipo == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
-            self.cancelar()
-            return True
-        if tipo == QEvent.Type.Leave:
-            self._mostrar_linea(vista, None)
-            self.pagina.ventana.statusBar().showMessage(AVISO_ELEGIR)
-        if tipo == QEvent.Type.MouseMove and self.pagina.pan is None:
-            self._mover(vista, event.position())
-            return True
+            return self._manejar_escape(vista)
         if tipo == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
-            self.pulsar(vista, event.position())
+            if self.pagina.pan is None:
+                return self._iniciar_arrastre(vista, event.position())
+        if tipo == QEvent.Type.MouseMove and self.pagina.pan is None:
+            if self.arrastrando:
+                self._mover_arrastre(vista, event.position())
             return True
+        if tipo == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            return self._soltar_arrastre(vista, event.position())
         return False
 
-    def _calcular_linea(self, vista, pantalla):
+    def _manejar_escape(self, vista):
+        if self.arrastrando:
+            self.arrastrando = False
+            self._cancelado_arrastre = True
+            self.recorrido.clear()
+            self.propuesta = None
+            vista.update()
+            self.pagina.ventana.statusBar().showMessage(AVISO_ELEGIR)
+            return True
+        self.cancelar()
+        return True
+
+    def _iniciar_arrastre(self, vista, pantalla):
+        vista.setFocus()
+        self.arrastrando = True
+        self._cancelado_arrastre = False
+        self.documento = vista.documento
+        self.recorrido = [vista.punto_hoja(pantalla)]
+        self.propuesta = None
+        vista.update()
+        return True
+
+    def _mover_arrastre(self, vista, pantalla):
+        punto = vista.punto_hoja(pantalla)
+        if not self.recorrido or self.recorrido[-1] != punto:
+            self.recorrido.append(punto)
+        self.propuesta = self._calcular_corte(vista)
+        if self.propuesta is not None and self.propuesta.altura is not None:
+            mensaje = AVISO_SOLTAR
+        elif self.propuesta is not None and self.propuesta.aviso:
+            mensaje = self.propuesta.aviso
+        else:
+            mensaje = AVISO_ELEGIR
+        barra = self.pagina.ventana.statusBar()
+        if barra.currentMessage() != mensaje:
+            barra.showMessage(mensaje)
+        vista.update()
+
+    def _soltar_arrastre(self, vista, pantalla):
+        if self._cancelado_arrastre:
+            self._cancelado_arrastre = False
+            return True
+        if not self.arrastrando:
+            return False
+        self.arrastrando = False
+        punto = vista.punto_hoja(pantalla)
+        if not self.recorrido or self.recorrido[-1] != punto:
+            self.recorrido.append(punto)
+        propuesta = self._calcular_corte(vista)
+        self.recorrido.clear()
+        self.propuesta = None
+        vista.update()
+        if propuesta is not None and propuesta.altura is not None:
+            try:
+                self.cortar(propuesta)
+            except ValueError as exc:
+                self.pagina.ventana.statusBar().showMessage(str(exc))
+            else:
+                self.cancelar()
+        else:
+            mensaje = propuesta.aviso if propuesta is not None and propuesta.aviso else AVISO_NADA
+            self.pagina.ventana.statusBar().showMessage(mensaje)
+        return True
+
+    def _calcular_corte(self, vista):
         documento = vista.documento
         if documento is not self.documento:
             self.documento = documento
             self.geometrias.clear()
-        if documento is None:
+        if documento is None or len(self.recorrido) < 2:
             return None
-        punto = vista.punto_hoja(pantalla)
+        xs = [p.x() for p in self.recorrido]
+        ys = [p.y() for p in self.recorrido]
+        caja_rec = QRectF(QPointF(min(xs), min(ys)), QPointF(max(xs), max(ys))).adjusted(-1.0, -1.0, 1.0, 1.0)
         capas = documento.capas
         indices = reversed(range(len(capas))) if self.indice is None else (self.indice,)
+        primer_aviso = None
         for i in indices:
             if i >= len(capas):
                 continue
             capa = capas[i]
             rect = capa.destino(0)
-            if not rect.contains(punto):
+            if not rect.intersects(caja_rec):
                 continue
             if i not in self.geometrias:
                 self.geometrias[i] = GeometriaCorte(capa)
-            y = (punto.y() - rect.top()) / capa.factor + capa.limites.top()
-            tolerancia = 6 / (vista._escala_hoja() * capa.factor)
-            altura, etapa, aviso = self.geometrias[i].linea(y, tolerancia)
-            y_mm = rect.top() + (altura - capa.limites.top()) * capa.factor
-            return LineaCorte(i, altura, etapa, aviso, QPointF(rect.left(), y_mm), QPointF(rect.right(), y_mm))
-        return None
-
-    def _mover(self, vista, pantalla):
-        linea = self._calcular_linea(vista, pantalla)
-        self._mostrar_linea(vista, linea)
-        mensaje = (linea.aviso or AVISO_CLIC) if linea is not None else AVISO_ELEGIR
-        barra = self.pagina.ventana.statusBar()
-        if barra.currentMessage() != mensaje:
-            barra.showMessage(mensaje)
-
-    def _mostrar_linea(self, vista, linea):
-        if linea == self.linea:
-            return
-        anterior, self.linea = self.linea, linea
-        if vista.documento is None:
-            vista.update()
-            return
-        escala, origen = vista.transformacion_hoja()
-        for tramo in (anterior, linea):
-            if tramo is not None:
-                rect = QRectF(origen + tramo.inicio * escala, origen + tramo.fin * escala)
-                vista.update(rect.adjusted(-3, -3, 3, 3).toAlignedRect())
+            geom = self.geometrias[i]
+            pts_sc = [
+                (
+                    (pt.x() - rect.left()) / capa.factor + capa.limites.left(),
+                    (pt.y() - rect.top()) / capa.factor + capa.limites.top(),
+                )
+                for pt in self.recorrido
+            ]
+            res = geom.evaluar_recorrido(pts_sc, self.pagina.graficos[i]["refs"])
+            if res is None:
+                continue
+            if res.altura is None:
+                if primer_aviso is None:
+                    primer_aviso = PropuestaCorte(i, None, None, res.aviso, [], [], [], None, None)
+                continue
+            enlaces_mm = [
+                [_a_mm(rect, capa, px, py) for px, py in pts]
+                for pts in res.enlaces_cortados
+            ]
+            y_mm = rect.top() + (res.altura - capa.limites.top()) * capa.factor
+            corte_linea = (QPointF(rect.left(), y_mm), QPointF(rect.right(), y_mm))
+            zona_mm = _zona_abajo_mm(capa, rect, res.arriba, res.abajo, geom)
+            return PropuestaCorte(
+                i,
+                res.altura,
+                res.etapa,
+                "",
+                res.arriba,
+                res.abajo,
+                enlaces_mm,
+                corte_linea,
+                zona_mm,
+            )
+        return primer_aviso
 
     def pintar(self, pintor, escala):
-        linea = self.linea
-        if linea is not None and self.documento is self.pagina.editor.vista.documento:
-            color = estilo.ERROR if linea.aviso else estilo.ACENTO_OSCURO
-            pintor.setPen(QPen(QColor(color), 1.6 / escala, Qt.PenStyle.DashLine))
-            pintor.drawLine(linea.inicio, linea.fin)
+        if not self.arrastrando or not self.recorrido:
+            return
+        if self.pagina.editor is None or self.documento is not self.pagina.editor.vista.documento:
+            return
+        prop = self.propuesta
+        if prop is not None and prop.altura is not None:
+            if prop.zona_abajo_mm is not None:
+                relleno = QColor(estilo.ACENTO)
+                relleno.setAlpha(24)
+                pintor.save()
+                pintor.setBrush(relleno)
+                pintor.setPen(QPen(QColor(estilo.ACENTO_OSCURO), 1.3 / escala, Qt.PenStyle.DashLine))
+                pintor.drawRect(prop.zona_abajo_mm)
+                pintor.restore()
+            if prop.corte_linea is not None:
+                pintor.setPen(QPen(QColor(estilo.AVISO), 1.4 / escala, Qt.PenStyle.DashLine))
+                pintor.drawLine(*prop.corte_linea)
+            if prop.enlaces_mm:
+                pen_enlace = QPen(
+                    QColor(estilo.ERROR),
+                    3.0 / escala,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+                pintor.setPen(pen_enlace)
+                for pts in prop.enlaces_mm:
+                    _pintar_polilinea(pintor, pts)
+        if len(self.recorrido) >= 2:
+            color = estilo.ERROR if (prop is not None and prop.aviso) else estilo.ACENTO_OSCURO
+            pen_trazo = QPen(
+                QColor(color),
+                1.6 / escala,
+                Qt.PenStyle.DashLine,
+                Qt.PenCapStyle.RoundCap,
+                Qt.PenJoinStyle.RoundJoin,
+            )
+            pintor.setPen(pen_trazo)
+            _pintar_polilinea(pintor, self.recorrido)
 
-    def pulsar(self, vista, pantalla):
-        self._mover(vista, pantalla)
-        linea = self.linea
-        if linea is not None and linea.etapa is not None:
-            try:
-                self.cortar(linea)
-            except ValueError as exc:
-                self.pagina.ventana.statusBar().showMessage(str(exc))
-            else:
-                self.cancelar()
-
-    def cortar(self, linea):
+    def cortar(self, propuesta):
         p = self.pagina
-        i = linea.indice
+        i = propuesta.indice
         anterior = p.editor.documento.capas[i]
-        arriba, abajo = self.geometrias[i].partir_refs(p.graficos[i]["refs"], linea.altura)
+        arriba, abajo = propuesta.arriba, propuesta.abajo
         if not arriba or not abajo:
-            raise ValueError(AVISO_ELEGIR)
+            raise ValueError(AVISO_NADA)
         p.aplicar()
         e = p.ventana.edicion
         ed = e.ed
@@ -166,9 +274,9 @@ class CortePlanos:
         graficos[i]["refs"] = arriba
         otros = p.graficos_hoja(siguiente) if siguiente is not None else []
         destino = [*otros, {"refs": abajo, "porcentaje": 100.0, "offset_mm": [0.0, 0.0]}]
-        self._colocar_partes(origen, cfg, anterior, graficos, destino, hojas, indice, i, linea.etapa)
+        self._colocar_partes(origen, cfg, anterior, graficos, destino, hojas, indice, i, propuesta.etapa)
 
-        with ed.group("cortar GRAFCET entre hojas"):
+        with ed.group("recortar GRAFCET entre hojas"):
             ident = ed.add_plan_page(None, cfg, nombre) if siguiente is None else siguiente["id"]
             ed.set_page_graphics(origen["id"], graficos)
             ed.set_page_graphics(ident, destino)
@@ -210,6 +318,51 @@ class CortePlanos:
                     destino[-1]["offset_mm"][0] = movida
 
 
+def _pintar_polilinea(pintor, pts):
+    if len(pts) < 2:
+        return
+    trazo = QPainterPath(pts[0])
+    for punto in pts[1:]:
+        trazo.lineTo(punto)
+    pintor.drawPath(trazo)
+
+
+def _a_mm(rect, capa, x_sc, y_sc):
+    return QPointF(
+        rect.left() + (x_sc - capa.limites.left()) * capa.factor,
+        rect.top() + (y_sc - capa.limites.top()) * capa.factor,
+    )
+
+
+def _zona_abajo_mm(capa, rect, arriba, abajo, geom):
+    set_arriba = set(arriba)
+    set_abajo = set(abajo)
+    extremos_corte = {
+        (l["sid"], l["tid"])
+        for l in geom.enlaces
+        if l["rol"] == "post"
+        and ((l["tid"] in set_arriba and l["sid"] in set_abajo)
+             or (l["tid"] in set_abajo and l["sid"] in set_arriba))
+    }
+    zona_sc = QRectF()
+    for item in capa.escena.items():
+        if not item.isVisible():
+            continue
+        elems = tuple(item.data(DATO_ELEMENTOS) or ())
+        if not elems:
+            if item.data(DATO_PARCIAL) in set_abajo:
+                zona_sc = zona_sc.united(item.sceneBoundingRect())
+            continue
+        if elems in extremos_corte or elems[::-1] in extremos_corte:
+            continue
+        if any(e in set_abajo for e in elems) and not any(e in set_arriba for e in elems):
+            zona_sc = zona_sc.united(item.sceneBoundingRect())
+    if zona_sc.isEmpty():
+        return None
+    esquina = _a_mm(rect, capa, zona_sc.left(), zona_sc.top())
+    return QRectF(esquina, zona_sc.size() * capa.factor).adjusted(-1.5, -1.5, 1.5, 1.5)
+
+
 def _ajustar_salida(capa, rect, vecinas):
     """Sube lo justo si solo los terminales nuevos rebasan el límite inferior."""
     if capa.posicion_valida(rect):
@@ -222,7 +375,7 @@ def _ajustar_salida(capa, rect, vecinas):
     ajuste = min(fondos) - rect.bottom()
     if ajuste >= 0:
         return rect
-    propuesta = rect.translated(0, ajuste)
+    propuesta = rect.translated(0, ajuste - 1e-6)
     if capa.posicion_valida(propuesta) and not any(c.intersects(propuesta) for c in vecinas):
         return propuesta
     return rect

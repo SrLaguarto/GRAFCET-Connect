@@ -73,7 +73,7 @@ class PlanosPLN1(BaseQt):
         capa = vista.documento.capas[0]
         if desde_menu:
             menu = self.p.crear_menu_lienzo(self.en_vista(capa.destino(0).center()))
-            next(a for a in menu.actions() if a.text() == "Cortar").trigger()
+            next(a for a in menu.actions() if a.text() == "Recortar GRAFCET").trigger()
             menu.deleteLater()
         else:
             self.p.a_cortar_grafcet.trigger()
@@ -81,8 +81,12 @@ class PlanosPLN1(BaseQt):
         a, b = max(zip(enlace["pts"], enlace["pts"][1:]), key=lambda par: sum(
             abs(x - y) for x, y in zip(*par)))
         centro = (QPointF(*a) + QPointF(*b)) / 2
-        punto = capa.destino(0).topLeft() + (centro - capa.limites.topLeft()) * capa.factor
-        QTest.mouseClick(vista, Qt.MouseButton.LeftButton, pos=self.en_vista(punto))
+        izquierda = capa.destino(0).topLeft() + (centro + QPointF(-24, 0) - capa.limites.topLeft()) * capa.factor
+        derecha = capa.destino(0).topLeft() + (centro + QPointF(24, 0) - capa.limites.topLeft()) * capa.factor
+        p0, p1 = self.en_vista(izquierda), self.en_vista(derecha)
+        QTest.mousePress(vista, Qt.MouseButton.LeftButton, pos=p0)
+        QTest.mouseMove(vista, p1)
+        QTest.mouseRelease(vista, Qt.MouseButton.LeftButton, pos=p1)
         self.app.processEvents()
 
     def test_SPLN101_enviar_cadena_larga_y_corta_a_a3(self):
@@ -217,13 +221,13 @@ class PlanosPLN1(BaseQt):
         self.cortar(transiciones[7], etapas[8], desde_menu=True)
         self.assertEqual(len(self.e.ed.sheet_links()), 2, self.w.statusBar().currentMessage())
         textos = self.textos_svg()
-        self.assertEqual(textos[0], {"→ 8, pág. 2", "← 11, pág. 2"})
-        self.assertEqual(textos[1], {"← 7, pág. 1", "→ 0, pág. 1"})
+        self.assertEqual(textos[0], {"Etapa 8\nPágina 2", "Etapa 11\nPágina 2"})
+        self.assertEqual(textos[1], {"Etapa 7\nPágina 1", "Etapa 0\nPágina 1"})
         self.p.mover_hoja(1)
         self.assertEqual(self.p.hoja_id, a)
         textos = self.textos_svg()
-        self.assertEqual(textos[0], {"← 7, pág. 2", "→ 0, pág. 2"})
-        self.assertEqual(textos[1], {"→ 8, pág. 1", "← 11, pág. 1"})
+        self.assertEqual(textos[0], {"Etapa 7\nPágina 2", "Etapa 0\nPágina 2"})
+        self.assertEqual(textos[1], {"Etapa 8\nPágina 1", "Etapa 11\nPágina 1"})
 
     def textos_svg(self):
         from xml.etree import ElementTree
@@ -232,10 +236,22 @@ class PlanosPLN1(BaseQt):
             ruta = Path(self.tmp.name) / f"hoja-{i}.svg"
             doc.exportar_svg(ruta)
             raiz = ElementTree.parse(ruta).getroot()
-            textos.append({
-                " ".join(t.text.split()) for t in raiz.iter("{http://www.w3.org/2000/svg}text")
-                if "pág." in (t.text or "")
-            })
+            lineas = [
+                limpio
+                for t in raiz.iter("{http://www.w3.org/2000/svg}text")
+                for limpio in (" ".join((t.text or "").split()),)
+                if limpio.startswith(("Etapa ", "Etapas ", "Página "))
+            ]
+            rotulos = set()
+            k = 0
+            while k < len(lineas):
+                if lineas[k].startswith(("Etapa ", "Etapas ")) and k + 1 < len(lineas) and lineas[k + 1].startswith("Página "):
+                    rotulos.add(f"{lineas[k]}\n{lineas[k + 1]}")
+                    k += 2
+                else:
+                    rotulos.add(lineas[k])
+                    k += 1
+            textos.append(rotulos)
         return textos
 
     def test_SPLN107_rechaza_enlace_etapa_transicion_y_recinto_partido(self):
@@ -280,7 +296,7 @@ class PlanosPLN1(BaseQt):
         self.assertEqual([g["porcentaje"] for g in segunda["grafcets"]], [50, 100])
         capas = self.p.documentos_hojas()[1].capas
         self.assertFalse(capas[0].destino(0).intersects(capas[1].destino(0)))
-        self.assertEqual(self.textos_svg()[0], {"→ 4, pág. 2", "→ 20, pág. 2"})
+        self.assertEqual(self.textos_svg()[0], {"Etapa 4\nPágina 2", "Etapa 20\nPágina 2"})
 
     def test_SPLN109_tras_cortar_con_vuelta_ninguna_hoja_se_sale_y_sigue_la_columna(self):
         """REQ-EDT-11: la etiqueta de llegada nueva (vuelta a la etapa 0) no deja la parte de arriba fuera del marco, y la

@@ -13,7 +13,7 @@ if QT:
 
     from escritorio.diagrama import Z_LINK
     from escritorio.geometria.base import posiciones
-    from escritorio.geometria.enlaces import cajas_simultaneidad, enlaces
+    from escritorio.geometria.enlaces import enlaces
     from escritorio.planos_colocacion import AVISO_DESBORDE
     from escritorio.planos_geometria_corte import AVISO_DIBUJO, AVISO_ENLACE
     from escritorio.planos_vinculos import LARGO_LLEGADA, dibujar_terminales
@@ -56,13 +56,15 @@ class PlanosPLN2(BaseQt):
         self.assertEqual(a[0], b[0])
         return a[0], (a[1] + b[1]) / 2
 
-    def probar_corte(self, x, y):
+    def probar_corte(self, x, y, dx=24):
         vista = self.p.editor.vista
-        QTest.mouseMove(vista, self.al_lienzo(x, y))
+        QTest.mouseMove(vista, self.al_lienzo(x - dx, y))
         # La primera entrada puede terminar de ajustar el lienzo de una hoja recién abierta.
-        punto = self.al_lienzo(x, y)
-        QTest.mouseMove(vista, punto)
-        QTest.mouseClick(vista, Qt.MouseButton.LeftButton, pos=punto)
+        p0 = self.al_lienzo(x - dx, y)
+        p1 = self.al_lienzo(x + dx, y)
+        QTest.mousePress(vista, Qt.MouseButton.LeftButton, pos=p0)
+        QTest.mouseMove(vista, p1)
+        QTest.mouseRelease(vista, Qt.MouseButton.LeftButton, pos=p1)
         self.app.processEvents()
 
     def test_SPLN201_aviso_visible_mientras_la_hoja_se_sale(self):
@@ -80,12 +82,12 @@ class PlanosPLN2(BaseQt):
         self.assertTrue(self.p.a_cortar_grafcet.isChecked())
         self.assertTrue(self.p.editor._marco_error.isVisible())
         x, y = self.cerca_del_post(transiciones[6], etapas[7])
-        self.probar_corte(x + 18, y)
+        self.probar_corte(x, y)
         self.assertEqual(len(self.e.ed.sheet_links()), 2)
         self.assertFalse(self.p.editor._marco_error.isVisible())
 
     def test_SPLN202_tijeras_enganche_a_distancia_y_clic(self):
-        """REQ-EDT-11: las tijeras y la línea permiten cortar desde el lateral de la capa."""
+        """REQ-EDT-11: las tijeras no dibujan hasta pulsar y al arrastrar resaltan y cortan."""
         etapas, transiciones = self.cadena(8)
         self.enviar(etapas + transiciones)
         self.p.a_cortar_grafcet.trigger()
@@ -95,15 +97,21 @@ class PlanosPLN2(BaseQt):
         self.assertEqual(cursor.pixmap().size().toTuple(), (24, 24))
         self.assertEqual(cursor.pixmap().toImage(), self.p.corte.cursor.pixmap().toImage())
         x, y = self.cerca_del_post(transiciones[2], etapas[3])
-        punto = self.al_lienzo(x + 23, y + 8)
-        self.assertGreater(abs(punto.x() - self.al_lienzo(x, y).x()), 6)
-        QTest.mouseMove(vista, punto)
-        linea = self.p.corte.linea
-        self.assertEqual(linea.etapa, etapas[3])
-        self.assertAlmostEqual(linea.altura, y, delta=3)
-        self.assertGreater(linea.fin.x() - linea.inicio.x(), 0)
-        self.assertEqual(linea.inicio.y(), linea.fin.y())
-        QTest.mouseClick(vista, Qt.MouseButton.LeftButton, pos=punto)
+        p0 = self.al_lienzo(x - 23, y + 8)
+        p1 = self.al_lienzo(x + 23, y + 8)
+        QTest.mouseMove(vista, p0)
+        self.assertIsNone(self.p.corte.propuesta)
+        self.assertFalse(self.p.corte.recorrido)
+        QTest.mousePress(vista, Qt.MouseButton.LeftButton, pos=p0)
+        QTest.mouseMove(vista, p1)
+        propuesta = self.p.corte.propuesta
+        self.assertIsNotNone(propuesta)
+        self.assertEqual(propuesta.etapa, etapas[3])
+        self.assertGreater(propuesta.altura, 480)
+        self.assertLess(propuesta.altura, 538)
+        self.assertTrue(propuesta.enlaces_mm)
+        self.assertIsNotNone(propuesta.zona_abajo_mm)
+        QTest.mouseRelease(vista, Qt.MouseButton.LeftButton, pos=p1)
         arriba, abajo = self.e.ed.sheet_links()
         self.assertEqual(set(arriba["refs"]), set(etapas[:3] + transiciones[:3]))
         self.assertEqual(set(abajo["refs"]), set(etapas[3:] + transiciones[3:]))
@@ -119,17 +127,15 @@ class PlanosPLN2(BaseQt):
         capa = self.p.editor.documento.capas[0]
         pos = posiciones(capa.modelo)
         self.probar_corte(*pos[etapas[0]])
-        self.assertEqual(self.p.corte.linea.aviso, AVISO_DIBUJO)
         self.assertEqual(self.w.statusBar().currentMessage(), AVISO_DIBUJO)
         x, y = self.cerca_del_post(transiciones[1], etapas[2])
-        self.probar_corte(x + 22, y)
-        self.assertEqual(self.p.corte.linea.aviso, AVISO_ENLACE)
+        self.probar_corte(x, y)
         self.assertEqual(self.w.statusBar().currentMessage(), AVISO_ENLACE)
         self.assertEqual(len(self.e.ed.sheet_links()), 1)
         self.assertTrue(self.p.a_cortar_grafcet.isChecked())
 
     def test_SPLN204_varias_ramas_pasan_juntas_con_sus_terminales(self):
-        """REQ-EDT-11: una horizontal corta las dos ramas y conserva su disposición relativa."""
+        """REQ-EDT-11: un arrastre cruza las dos ramas y conserva su disposición relativa."""
         etapas, transiciones = self.cadena(4)
         ed = self.e.ed
         a = ed.add_step("g", "20", at=(420, 240))
@@ -143,13 +149,11 @@ class PlanosPLN2(BaseQt):
         capa = self.p.editor.documento.capas[0]
         pos = posiciones(capa.modelo)
         self.p.a_cortar_grafcet.trigger()
-        bifurcacion = next(t for t in capa.modelo["transitions"] if t["id"] == transiciones[0])
-        barra, = cajas_simultaneidad(bifurcacion, *pos[transiciones[0]], [pos[etapas[0]]], [pos[etapas[1]], pos[a]])
-        self.probar_corte(pos[transiciones[0]][0] + 150, (barra.top() + barra.bottom()) / 2)
-        self.assertEqual(self.p.corte.linea.aviso, AVISO_DIBUJO)
+        self.probar_corte(*pos[etapas[0]])
+        self.assertEqual(self.w.statusBar().currentMessage(), AVISO_DIBUJO)
         self.assertEqual(len(self.e.ed.sheet_links()), 1)
         x, y = self.cerca_del_post(transiciones[1], etapas[2])
-        self.probar_corte(x + 150, y)
+        self.probar_corte(x + 160, y, dx=200)
         origen, continuacion = self.e.ed.sheet_links()
         self.assertEqual(set(origen["refs"]), set(etapas[:2] + transiciones[:2] + [a, t]))
         self.assertEqual(set(continuacion["refs"]), set(etapas[2:] + transiciones[2:] + [b, c, u]))
@@ -157,24 +161,37 @@ class PlanosPLN2(BaseQt):
         posiciones_nuevas = posiciones(derecha.modelo)
         for ref in continuacion["refs"]:
             self.assertEqual(posiciones_nuevas[ref], pos[ref])
-        self.assertEqual(self.textos_svg(), [{"→ 2, pág. 2", "→ 21, pág. 2"}, {"← 1, pág. 1", "← 20, pág. 1"}])
+        self.assertEqual(
+            self.textos_svg(),
+            [{"Etapa 2\nPágina 2", "Etapa 21\nPágina 2"}, {"Etapa 1\nPágina 1", "Etapa 20\nPágina 1"}],
+        )
 
     def test_SPLN205_esc_y_boton_desactivan_el_corte(self):
-        """REQ-EDT-11: Esc y Cortar quitan la línea y restauran el cursor."""
+        """REQ-EDT-11: Esc cancela el arrastre y Esc o Recortar salen del modo."""
         etapas, transiciones = self.cadena(3)
         self.enviar(etapas + transiciones)
         vista = self.p.editor.vista
-        for desplazamiento, terminar in (
-            (15, lambda: QTest.keyClick(vista, Qt.Key.Key_Escape)),
-            (-15, self.p.a_cortar_grafcet.trigger),
+        for terminar in (
+            lambda: QTest.keyClick(vista, Qt.Key.Key_Escape),
+            self.p.a_cortar_grafcet.trigger,
         ):
             self.p.a_cortar_grafcet.trigger()
             x, y = self.cerca_del_post(transiciones[0], etapas[1])
-            QTest.mouseMove(vista, self.al_lienzo(x + desplazamiento, y))
-            self.assertIsNotNone(self.p.corte.linea)
+            p0 = self.al_lienzo(x - 15, y)
+            p1 = self.al_lienzo(x + 15, y)
+            QTest.mouseMove(vista, p0)
+            self.assertIsNone(self.p.corte.propuesta)
+            QTest.mousePress(vista, Qt.MouseButton.LeftButton, pos=p0)
+            QTest.mouseMove(vista, p1)
+            self.assertIsNotNone(self.p.corte.propuesta)
+            QTest.keyClick(vista, Qt.Key.Key_Escape)
+            self.assertIsNone(self.p.corte.propuesta)
+            self.assertFalse(self.p.corte.recorrido)
+            QTest.mouseRelease(vista, Qt.MouseButton.LeftButton, pos=p1)
+            self.assertTrue(self.p.a_cortar_grafcet.isChecked())
             terminar()
             self.assertFalse(self.p.a_cortar_grafcet.isChecked())
-            self.assertIsNone(self.p.corte.linea)
+            self.assertIsNone(self.p.corte.propuesta)
             self.assertFalse(vista.hasMouseTracking())
             self.assertEqual(vista.cursor().shape(), Qt.CursorShape.ArrowCursor)
 
@@ -210,7 +227,7 @@ class PlanosPLN2(BaseQt):
             with self.subTest(etapa=indice):
                 self.p.a_cortar_grafcet.trigger()
                 x, y = self.cerca_del_post(transiciones[indice], etapas[indice + 1])
-                self.probar_corte(x + 16, y)
+                self.probar_corte(x, y)
                 self.assertFalse(self.p.a_cortar_grafcet.isChecked(), self.w.statusBar().currentMessage())
                 doc = self.p.editor.documento
                 capa = doc.capas[0]

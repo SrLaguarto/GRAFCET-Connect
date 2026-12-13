@@ -1610,7 +1610,7 @@ class PaginaPlanos(QWidget):
         menu = MenuGrafcet(vista)
         a_centrar = menu.addAction("Centrar", self.centrar_grafico)
         a_centrar.setEnabled(self.editor.b_centrar.isEnabled())
-        a_cortar = menu.addAction("Cortar", lambda: self.corte.activar(capa))
+        a_cortar = menu.addAction("Recortar GRAFCET", lambda: self.corte.activar(capa))
         a_cortar.setEnabled(self.a_cortar_grafcet.isEnabled())
         a_pegar = menu.addAction("Pegar", lambda: self.portapapeles_texto("pegar", punto))
         a_pegar.setEnabled(editable and self._portapapeles_texto is not None)
