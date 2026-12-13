@@ -128,6 +128,8 @@ class _Acciones:
                 x, y = a["x"], a["y"]
             elif b["id"] in en_grupo:
                 x, y = en_grupo[b["id"]]
+            if a and (mat_bor := a.get("mat_borradores")) and b["id"] in mat_bor:
+                x += mat_bor[b["id"]]
             if b["tipo"] == "forzado":  # una orden de forzado sin completar: su rectángulo doble con «G?{?}» hasta configurarla
                 out.append({"id": b["id"], "x": x, "y": y, "etapa": b.get("etapa"), "borrador": True, "grupo": b.get("grupo"),
                             "cabeza": suelta and primera["id"] == b["id"], "target": b.get("destino"), "condRef": None,

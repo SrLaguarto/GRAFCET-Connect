@@ -1,16 +1,174 @@
 """Grupos móviles, imanes, cambio de marco y aplicación del movimiento."""
 from __future__ import annotations
 
+from collections import defaultdict
+from fractions import Fraction
 from typing import Any
 from PySide6.QtCore import QPointF, QRectF
+from grafcet.view import layout_from_presentation
 from .. import pegado_acciones
-from ..geometria import acciones as geo_acciones, choques as geo_choques, enlaces as geo_enlaces
+from ..geometria import acciones as geo_acciones, choques as geo_choques, enlaces as geo_enlaces, marcos as geo_marcos
 from ..diagrama import RADIO_ANCLA, SX, cajas_parciales, posiciones
 
 
 class _Arrastre:
     def _iman(self, ident: str, x: float, moviendo: set[str] | frozenset[str] = frozenset()) -> float:
-        return geo_enlaces.iman_etapa(self._vista_sin_distribuir, ident, x, moviendo)
+        a = self.arrastre
+        mat = a.get("mat_nodos") if a else None
+        dx_m = (
+            mat[ident][0]
+            if mat and ident in mat and self._vista_sin_distribuir is not a.get("vista_sin_inicial")
+            else 0.0
+        )
+        return geo_enlaces.iman_etapa(self._vista_sin_distribuir, ident, x + dx_m, moviendo) - dx_m
+
+    def _parciales_materializables(
+        self, ids: list[str] | set[str], excluir: set[str] | frozenset[str] = frozenset(),
+    ) -> dict[str, float]:
+        """Parciales con desplazamiento visual (`_dx_parcial`) que deben materializarse al mover elementos internos."""
+        dx_parcial = self.M.get("_dx_parcial")
+        if not dx_parcial:
+            return {}
+        pertenencia = geo_marcos.parciales_dibujo(self.M)
+        notas_p = {n["id"]: n.get("partialRef") or self.raiz for n in self.M.get("annotations", ())}
+        drafts_p = {d["id"]: d.get("partial") or self.raiz for d in self.ed.draft_actions() if not d.get("etapa")}
+        semillas: set[str] = set()
+        for ident in ids:
+            pid = pertenencia.get(ident) or notas_p.get(ident) or drafts_p.get(ident)
+            if pid is None and ident in dx_parcial:
+                pid = ident
+            if pid and pid != self.raiz and pid not in excluir:
+                semillas.add(pid)
+        if not semillas:
+            return {}
+        partes = self.M.get("partials") or ()
+        por_id = {p["id"]: p for p in partes}
+        hijos: dict[str | None, list[str]] = defaultdict(list)
+        for p in partes:
+            hijos[geo_marcos.padre_visual(p, por_id)].append(p["id"])
+        out: dict[str, float] = {}
+        for pid in semillas:
+            actual = por_id.get(pid)
+            while actual is not None:
+                padre = geo_marcos.padre_visual(actual, por_id)
+                if padre is None or padre in excluir or not dx_parcial.get(padre, 0.0):
+                    break
+                pid = padre
+                actual = por_id.get(pid)
+            for sub_pid in geo_marcos._subarbol_visual(pid, hijos):
+                if sub_pid not in excluir and (dx := dx_parcial.get(sub_pid, 0.0)):
+                    out[sub_pid] = dx
+        return out
+
+    def _preparar_materializacion(
+        self,
+        ids: list[str] | set[str],
+        *,
+        excluir: set[str] | frozenset[str] = frozenset(),
+        omitir_barras: set[str] | frozenset[str] = frozenset(),
+    ) -> dict[str, Any]:
+        """Precalcula los elementos de parciales desplazados que conservarán su posición en la escena."""
+        mat = self._parciales_materializables(ids, excluir)
+        if not mat:
+            return {}
+        pos_sin = posiciones(self._vista_sin_distribuir)
+        lay_pres = layout_from_presentation(self.ed.presentation)
+        mat_nodos: dict[str, tuple[float, tuple[float, float]]] = {}
+        for clave in ("steps", "macros", "transitions"):
+            for n in self.M.get(clave, ()):
+                pid = n.get("partial")
+                if pid in mat and n["id"] not in excluir:
+                    px, py = pos_sin[n["id"]]
+                    mat_nodos[n["id"]] = (mat[pid], (px - SX, py))
+        for p in self.M.get("partials", ()):
+            pid = p["id"]
+            if p.get("vacio") and pid in mat and pid not in excluir:
+                mat_nodos[pid] = (mat[pid], lay_pres.get(pid, (p["x"] - mat[pid], p["y"])))
+        pertenencia = geo_marcos.parciales_dibujo(self.M)
+        mat_barras = {
+            b["id"]: mat[pid]
+            for b in self.ed.bars()
+            if b["id"] not in omitir_barras and (pid := pertenencia.get(b["id"])) in mat
+        }
+        mat_notas = {n["id"]: mat[pid] for n in self.ed.annotations() if (pid := n.get("partialRef")) in mat}
+        mat_borradores = {
+            d["id"]: mat[pid]
+            for d in self.ed.draft_actions()
+            if not d.get("etapa") and (pid := d.get("partial")) in mat
+        }
+        salida: dict[str, Any] = {}
+        if mat_nodos:
+            salida["mat_nodos"] = mat_nodos
+        if mat_barras:
+            salida["mat_barras"] = mat_barras
+        if mat_notas:
+            salida["mat_notas"] = mat_notas
+        if mat_borradores:
+            salida["mat_borradores"] = mat_borradores
+        if salida:
+            salida["vista_sin_inicial"] = self._vista_sin_distribuir
+        return salida
+
+    @staticmethod
+    def _tiene_materializacion(a: dict[str, Any] | None) -> bool:
+        return bool(a and any(a.get(k) for k in ("mat_nodos", "mat_barras", "mat_notas", "mat_borradores")))
+
+    def _mover_con_parciales(
+        self,
+        moves: dict[str, tuple[float, float]],
+        a: dict[str, Any] | None,
+        routes: dict[str, Any] | None = None,
+    ) -> None:
+        """Aplica `moves` en la presentación y materializa el `_dx_parcial` de los elementos no movidos del parcial."""
+        if not self._tiene_materializacion(a):
+            if routes is None and len(moves) == 1:
+                ident, (x, y) = next(iter(moves.items()))
+                self.ed.move(ident, x, y)
+            else:
+                self.ed.move_many(moves, routes)
+            return
+        mat_nodos = a.get("mat_nodos") if a else None
+        mat_barras = a.get("mat_barras") if a else None
+        mat_notas = a.get("mat_notas") if a else None
+        mat_borradores = a.get("mat_borradores") if a else None
+        todos: dict[str, tuple[float, float]] = {}
+        lay = layout_from_presentation(self.ed.presentation)
+        for ident, (dx_m, pos_base) in (mat_nodos or {}).items():
+            if ident not in moves:
+                x, y = lay.get(ident, pos_base)
+                todos[ident] = (x + dx_m, y)
+        for b in self.ed.bars():
+            bid = b["id"]
+            if mat_barras and bid in mat_barras and bid not in moves:
+                todos[bid] = (float(Fraction(b["x"])) + mat_barras[bid], float(Fraction(b["y"])))
+        for n in self.ed.annotations():
+            nid = n["id"]
+            if mat_notas and nid in mat_notas and nid not in moves:
+                todos[nid] = (float(n["x"]) + mat_notas[nid], float(n["y"]))
+        for d in self.ed.draft_actions():
+            did = d["id"]
+            if mat_borradores and did in mat_borradores and did not in moves:
+                todos[did] = (float(Fraction(d["x"])) + mat_borradores[did], float(Fraction(d["y"])))
+        for ident, (x, y) in moves.items():
+            dx_m = 0.0
+            if mat_nodos and ident in mat_nodos:
+                dx_m = mat_nodos[ident][0]
+            elif mat_barras and ident in mat_barras:
+                dx_m = mat_barras[ident]
+            elif mat_notas and ident in mat_notas:
+                dx_m = mat_notas[ident]
+            elif mat_borradores and ident in mat_borradores:
+                dx_m = mat_borradores[ident]
+            todos[ident] = (x + dx_m, y)
+        self.ed.move_many(todos, routes)
+
+    def _estirar_barra(self, a: dict[str, Any]) -> None:
+        if not self._tiene_materializacion(a):
+            self.ed.resize_bar(a["id"], a["x"], a["ancho"])
+            return
+        with self.ed.group("estirar barra"):
+            self.ed.resize_bar(a["id"], a["x"], a["ancho"])
+            self._mover_con_parciales({}, a)
 
     def _arrastre_grupo(self, ident: str, p: QPointF, pendiente: tuple[list[str], str | None, bool]) -> dict[str, Any] | None:
         """El arrastre de lo seleccionado que se puede mover, agarrado por `ident` (uno de ellos): etapas, macroetapas,
@@ -84,6 +242,11 @@ class _Arrastre:
             "id": ident, "tipo": "grupo", "ids": list(inicio), "inicio": inicio, "tipos": tipos, "start": p,
             "dx": p.x() - (x0 + despl_x + SX), "dy": p.y() - y0, "x": x0, "y": y0, "x0": x0, "y0": y0,
             "despl_x": despl_x, "movido": False, "pendiente": pendiente, "marcos": list(marcos_movidos),
+            **self._preparar_materializacion(
+                list(inicio),
+                excluir=marcos_movidos,
+                omitir_barras={i for i, t in tipos.items() if t == "barra"},
+            ),
         }
 
     def _semanticos_arrastre(self, a: dict[str, Any]) -> list[str]:
@@ -185,8 +348,11 @@ class _Arrastre:
                 return self._devolver(a["id"])
             dx, dy = a["x"] - a["x0"], a["y"] - a["y0"]
             with self.ed.group("mover"):
-                self.ed.move_many({i: (x + dx, y + dy) for i, (x, y) in a["inicio"].items()},
-                                  self._rutas_con_grupo(set(a["ids"]), dx, dy))
+                self._mover_con_parciales(
+                    {i: (x + dx, y + dy) for i, (x, y) in a["inicio"].items()},
+                    a,
+                    self._rutas_con_grupo(set(a["ids"]), dx, dy),
+                )
                 if unir:
                     self._unir_cercanos(set(a["ids"]))
                 self._ajustar_orientacion_tras_mover(set(a["ids"]))

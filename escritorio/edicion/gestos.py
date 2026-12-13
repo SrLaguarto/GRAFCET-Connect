@@ -188,8 +188,11 @@ class _Gestos:
                 bx, by, w, hh = barra(b)
                 for lado, cx in (("izq", bx), ("der", bx + w)):
                     if abs(p.x() - cx) <= 9 and abs(p.y() - (by + hh / 2)) <= 10:
-                        self.arrastre = {"id": b["id"], "tipo": "estirar", "lado": lado, "x": b["x"], "ancho": b["ancho"],
-                                         "movido": False}
+                        self.arrastre = {
+                            "id": b["id"], "tipo": "estirar", "lado": lado, "x": b["x"], "ancho": b["ancho"],
+                            "movido": False,
+                            **self._preparar_materializacion([b["id"]], omitir_barras={b["id"]}),
+                        }
                         return True
         if punto:  # de un punto de unión sale directamente el enlace
             self.enlace = punto
@@ -223,10 +226,14 @@ class _Gestos:
                 "id": ident, "dx": p.x() - pos[0], "dy": p.y() - pos[1],
                 "x": x_mod, "y": y_mod, "x0": x_mod, "y0": y_mod,
                 "despl_x": despl_x, "movido": False,
+                **self._preparar_materializacion([ident]),
             }
         elif b:
-            self.arrastre = {"id": ident, "tipo": "barra", "dx": p.x() - (b["x"] + SX), "dy": p.y() - b["y"],
-                             "x": b["x"], "y": b["y"], "movido": False}
+            self.arrastre = {
+                "id": ident, "tipo": "barra", "dx": p.x() - (b["x"] + SX), "dy": p.y() - b["y"],
+                "x": b["x"], "y": b["y"], "movido": False,
+                **self._preparar_materializacion([ident], omitir_barras={ident}),
+            }
         elif ident in cajas_parciales(self.M) and (not next((q for q in self.M["partials"] if q["id"] == ident), {}).get("vacio")
                                                   or any(n.get("partialRef") == ident for n in self.M.get("annotations",[]))):
             self.arrastre = self._arrastre_grupo(ident, p, ([ident], None, False))
@@ -477,21 +484,24 @@ class _Gestos:
                 return self._devolver(a["id"])  # encima de otro elemento: vuelve a su sitio
             self._marcar_solape(None)
             if a["movido"]:  # un arrastre entero es una sola operación de deshacer
-                if a.get("tipo") == "tramo" and a["movimientos"]:
-                    self.ed.move_many(a["movimientos"], {a["id"]: a["style"]})
+                if a.get("tipo") == "tramo" and (a["movimientos"] or a.get("mat_nodos") or a.get("mat_barras")):
+                    self._mover_con_parciales(a["movimientos"], a, {a["id"]: a["style"]})
                 elif a.get("tipo") in ("flecha", "tramo"):
                     self.ed.set_link_style(a["id"], a["style"])
                 elif a.get("tipo") == "estirar":
-                    self.ed.resize_bar(a["id"], a["x"], a["ancho"])
+                    self._estirar_barra(a)
                 elif a.get("tipo") == "barra":
-                    self.ed.move_bar(a["id"], a["x"], a["y"])
+                    if self._tiene_materializacion(a):
+                        self._mover_con_parciales({a["id"]: (a["x"], a["y"])}, a)
+                    else:
+                        self.ed.move_bar(a["id"], a["x"], a["y"])
                 else:
                     with self.ed.group("mover"):  # (y, si queda pegado a un punto de unión libre, su enlace: un solo paso)
-                        self.ed.move(a["id"], a["x"], a["y"])
+                        self._mover_con_parciales({a["id"]: (a["x"], a["y"])}, a)
                         unido = self._unir_cercanos({a["id"]})
                         girado = self._ajustar_orientacion_tras_mover({a["id"]})
                     # `_unir_cercanos` ya reconstruyó con el elemento en su sitio: si no unió nada, esa vista es la de ahora
-                    self.cambia(reconstruir=unido or girado)
+                    self.cambia(reconstruir=unido or girado or bool(a.get("mat_notas")))
                     return True
             self.cambia()
             return True

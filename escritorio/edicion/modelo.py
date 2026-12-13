@@ -78,12 +78,17 @@ class _Modelo:
             lay.update({i: (x + dx, y + dy) for i, (x, y) in a["inicio"].items() if a["tipos"][i] in ("nodo", "marco")})
         elif a and a.get("tipo") == "tramo":
             lay.update(a["movimientos"])
+        if a and (mat := a.get("mat_nodos")):
+            for ident, (dx_m, pos_base) in mat.items():
+                x, y = lay.get(ident, pos_base)
+                lay[ident] = (x + dx_m, y)
         return lay
 
     def _barras(self) -> list[dict[str, Any]]:
         """Las barras de la presentación, con el arrastre en curso aplicado."""
         a = self.arrastre
-        if not a or a.get("tipo") not in ("estirar", "barra", "grupo"):
+        mat_barras = a.get("mat_barras") if a else None
+        if not a or (a.get("tipo") not in ("estirar", "barra", "grupo") and not mat_barras):
             return self.ed.bars()
         out = copy.deepcopy(self.ed.bars())
         for b in out:
@@ -94,6 +99,9 @@ class _Modelo:
             elif a.get("tipo") == "grupo" and a["tipos"].get(b["id"]) == "barra":
                 x0, y0 = a["inicio"][b["id"]]
                 b["x"], b["y"] = str(x0 + a["x"] - a["x0"]), str(y0 + a["y"] - a["y0"])
+            if mat_barras and b["id"] in mat_barras:
+                vx = float(Fraction(b["x"])) + mat_barras[b["id"]]
+                b["x"] = str(int(vx)) if vx == int(vx) else str(vx)
         return out
 
     def reconstruir(self) -> None:
@@ -124,11 +132,15 @@ class _Modelo:
         self.M["annotations"] = self.ed.annotations()
         if self.arrastre:
             a = self.arrastre
+            mat_notas = a.get("mat_notas") or {}
             for n in self.M["annotations"]:
                 if a.get("tipo") in ("anotacion","tamano_anotacion") and a["id"] == n["id"]:
                     n.update({k:a[k] for k in ("x","y","width","height") if k in a})
                 elif a.get("tipo") == "grupo" and n["id"] in a["inicio"]:
-                    x,y=a["inicio"][n["id"]];n.update(x=x+a["x"]-a["x0"],y=y+a["y"]-a["y0"])
+                    x, y = a["inicio"][n["id"]]
+                    n.update(x=x + a["x"] - a["x0"] + mat_notas.get(n["id"], 0.0), y=y + a["y"] - a["y0"])
+                elif n["id"] in mat_notas:
+                    n.update(x=n["x"] + mat_notas[n["id"]])
         self.nombres = self.M.get("names", {})
         self._marcos_vacios(lay)
         self._vista_sin_distribuir = self.M
@@ -154,8 +166,10 @@ class _Modelo:
         venga de los documentos de ahora, rehace la vista entera."""
         a, ed, base = self.arrastre, self.ed, self._base_vista
         tipo = a.get("tipo") if a else None
-        simple = tipo in (None, "marco", "barra", "estirar") or (
-            tipo == "grupo" and set(a["tipos"].values()) <= {"nodo", "marco", "barra"})
+        simple = (
+            tipo in (None, "marco", "barra", "estirar")
+            or (tipo == "grupo" and set(a["tipos"].values()) <= {"nodo", "marco", "barra"})
+        ) and not (a and a.get("mat_borradores"))
         if not simple or base is None or base[0] is not ed.model or base[1] is not ed.presentation or "links" not in self.M:
             self.reconstruir()
             return
@@ -169,7 +183,12 @@ class _Modelo:
             return out
         M = dict(self._vista_sin_distribuir)
         M["steps"], M["macros"], M["transitions"] = (en_su_sitio(M[k]) for k in ("steps", "macros", "transitions"))
-        if a and a.get("tipo") in ("estirar", "barra", "grupo"):
+        if a and (mat_notas := a.get("mat_notas")):
+            M["annotations"] = [
+                {**n, "x": n["x"] + mat_notas[n["id"]]} if n["id"] in mat_notas else n
+                for n in M.get("annotations", ())
+            ]
+        if a and (a.get("tipo") in ("estirar", "barra", "grupo") or a.get("mat_barras")):
             barras = {b["id"]: b for b in self._barras()}
             nuevas = []
             for b in M["bars"]:

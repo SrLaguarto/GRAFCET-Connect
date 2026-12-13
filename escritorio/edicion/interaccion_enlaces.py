@@ -162,8 +162,10 @@ class _Enlaces:
         return self._iniciar_arrastre_tramo(enlace, pts, marca, p)
 
     def _iniciar_arrastre_tramo(self, enlace, pts, marca, p):
+        tid = enlace.split("|")[0]
         return {"id": enlace, "tipo": "tramo", "pts": pts, "handle": marca, "movido": False, "start": p,
-                "style": copy.deepcopy(self.ed.link_styles().get(enlace, {})), "vista0": self.M, "movimientos": {}}
+                "style": copy.deepcopy(self.ed.link_styles().get(enlace, {})), "vista0": self.M, "movimientos": {},
+                **self._preparar_materializacion([tid])}
 
     def _mover_tramo(self, a, p):
         marca = a["handle"]
