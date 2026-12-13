@@ -901,11 +901,8 @@ class MoverVarios(BaseQt):
         self.assertIsNone(e.arrastre.get("tipo"))
         e.soltar(centro(e.M, ids[2]))
 
-    def test_SEDI245_si_lo_que_se_mueve_queda_encima_de_algo_que_no_se_mueve_vuelve_a_su_sitio(self):
-        """REQ-EDT-02, REQ-EDT-05: el mismo aviso de solape que al mover un elemento: si el resultado de mover varios deja algo
-        encima de un elemento que no se mueve, no cambia nada, vuelven a su sitio con el aviso y no hay operación de deshacer;
-        entre ellos no cuenta (conservan sus posiciones relativas)."""
-        from escritorio.edicion import MSG_SOLAPE
+    def test_SEDI245_el_grupo_se_recoloca_cerca_del_punto_de_suelta(self):
+        """REQ-EDT-02, REQ-EDT-05: el grupo se recoloca en bloque sin mover la etapa ajena."""
         w, e = self.vacio()
         ids = self.cadena(e)
         e.colocar("etapa", QPointF(SX + 200, 220))  # una etapa suelta a la derecha de la 1
@@ -917,7 +914,14 @@ class MoverVarios(BaseQt):
         e.mover(p + QPointF(200, 0))  # la etapa 1 llegaría a x = 200, encima de la que está quieta
         self.assertNotEqual(w.diagrama.prohibidos, [], "se marca en rojo lo que no cabe")
         e.soltar(p + QPointF(200, 0))
-        self.assertEqual((self.pos(e), len(e.ed.undo_stack), e.mensaje, e.mensaje_info), (antes, pila, MSG_SOLAPE, True))
+        self.assertEqual(len(e.ed.undo_stack), pila + 1)
+        despues = self.pos(e)
+        self.assertEqual(despues[quieta], antes[quieta])
+        self.assertNotEqual(despues[ids[2]], antes[ids[2]])
+        self.assertNotEqual(despues[ids[2]], despues[quieta])
+        self.assertEqual(len({(despues[i][0] - antes[i][0], despues[i][1] - antes[i][1]) for i in ids[:3]}), 1)
+        e.deshacer()
+        self.assertEqual(self.pos(e), antes)
         self.assertEqual(e.sel, [ids[0], ids[1], ids[2]], "y la selección sigue")
         # un desplazamiento a un hueco sí se hace, aunque pase por encima de la que está quieta antes (ENL3: bajarlo 120
         # ya no es un hueco, el enlace de la transición a la etapa 1 cruzaría la transición que no se mueve)
@@ -1092,6 +1096,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         for n in ("Q00", "Q01", "Q02"):
             e.nueva_variable(n, "output")
             self.assertIsNone(e.poner_accion(ids[2], {"tipo": "continua", "variable": n}))
+        e.poner_condicion(ids[3], "false OR false")
         e.colocar_acciones(ids[2], "columna")
         w.resize(1360, 860)
         w.show()
@@ -1124,24 +1129,20 @@ class EquidistanciarEnElDibujo(BaseQt):
         e.equidistanciar([ids[0]])
         self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
 
-    def test_SEDI250_si_algo_quedaria_encima_de_otro_elemento_no_se_equidistancia_y_se_avisa(self):
-        """REQ-EDT-02, REQ-EDT-05: si al equidistanciar un elemento de la cadena quedara encima de otro que no es de ella, no
-        cambia nada (ni operación de deshacer ni marca de cambios) y se avisa en rojo; lo que ya se tocaba antes no cuenta."""
-        from escritorio.edicion import MSG_EQUIDISTANCIA
+    def test_SEDI250_equidistanciar_aparta_una_etapa_ajena(self):
+        """REQ-EDT-02, REQ-EDT-05: los niveles equidistan y la etapa ajena se aparta en el mismo deshacer."""
         w, e = self.vacio()
         ids = self.cadena(e, filas=((60, "0"), (100, None), (140, "1"), (180, None)))
-        e.colocar("etapa", QPointF(SX, 240))  # una etapa suelta donde caería t2 con el nuevo paso de 60
+        e.colocar("etapa", QPointF(SX, 240))
         suelta = e.sel[0]
-        e.ed.dirty = False
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        self.assertIsNone(e.equidistanciar([ids[0]]))
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack), e.ed.dirty), (antes, n, False))
-        self.assertEqual((e.mensaje, e.mensaje_info), (MSG_EQUIDISTANCIA, False))
-        # apartada, se equidistancia
-        e.ed.move(suelta, 600, 300)
-        e.cambia()
         self.assertEqual(sorted(e.equidistanciar([ids[0]])), sorted(ids[1:]))
         self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
+        self.assertGreater(self.pos(e)[suelta][1], 240)
+        self.assertFalse(e._pares_solape(set(ids) | {suelta}))
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
 
     def test_SEDI251_con_una_barra_de_simultaneidad_cada_barra_va_a_mitad_y_se_guarda_y_se_abre(self):
         """REQ-EDT-02, REQ-EDT-03, REQ-DAT-01: una barra enlazada con el ratón entre una transición y dos etapas se alcanza
@@ -1336,11 +1337,8 @@ class FichaDeForzado(BaseQt):
         self.assertEqual([t for t, _ in e.menu(centro_orden(w, fid))],
                          ["Tipo de acción", "-", "Editar orden de forzado…", "Eliminar orden de forzado"])
 
-    def test_SEDI255_cancelar_el_dialogo_no_haber_otro_parcial_o_un_ciclo_no_cambian_nada_y_encima_de_otro_elemento_no_se_coloca(self):
-        """REQ-EDT-02, REQ-JER-02, REQ-EDT-09: soltar la ficha encima de una transición, una macroetapa, una barra o una acción
-        suelta no la coloca (como una acción) y avisa; cancelar el diálogo, no haber otro parcial al que forzar o un ciclo de
-        forzado (D-JERARQUIA-CICLO) no cambian nada, y los dos últimos avisan en rojo con el parpadeo de la orden."""
-        from escritorio.edicion import MSG_SOLAPE
+    def test_SEDI255_la_ficha_aparta_obstaculos_y_el_forzado_invalido_no_cambia_nada(self):
+        """REQ-EDT-02, REQ-JER-02. La ficha aparta obstáculos; validar un destino sigue siendo independiente."""
         w, e, d = self.con_recinto()
         h, r, a, b = d["h"], d["r"], d["a"], d["b"]
         e.pedir_accion = lambda sid, aid: None
@@ -1354,8 +1352,10 @@ class FichaDeForzado(BaseQt):
         for nombre, p in puntos.items():
             e.mensaje = ""
             self.soltar_ficha("forzado", p)
-            self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n), nombre)
-            self.assertEqual((e.mensaje, e.mensaje_info), (MSG_SOLAPE, True), nombre)
+            self.assertEqual(len(e.ed.undo_stack), n + 1, nombre)
+            self.assertEqual(len([x for x in e.ed.draft_actions() if x["tipo"] == "forzado"]), 1, nombre)
+            e.deshacer()
+            self.assertEqual(self.estado(e), antes, nombre)
         # cancelar el diálogo de una orden unida a una etapa
         self.soltar_ficha("forzado", centro(e.M, h))
         (did,) = [x["id"] for x in e.ed.draft_actions() if x["tipo"] == "forzado"]

@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF
-from grafcet.diagnostics import DiagnosticError
+from grafcet.diagnostics import Diagnostic, DiagnosticError
 from grafcet.editor import Fragment
 from grafcet.view import layout_from_presentation
 from .. import orden_acciones, pegado_acciones
 from ..geometria import choques as geo_choques
 from ..geometria.base import ajustar
 from ..diagrama import RADIO_ANCLA, SX, barra, cajas_parciales, posiciones
+from .constantes import MSG_SOLAPE
 
 
 class _Portapapeles:
@@ -92,7 +93,7 @@ class _Portapapeles:
             self.cambiado.emit()
         return True
 
-    def _mover_fragmento(self, frag: Fragment, punto: QPointF, parcial: str) -> None:
+    def _mover_fragmento(self, frag: Fragment, punto: QPointF, parcial: str, *, radio=None) -> None:
         """Conserva las posiciones relativas al mover el fragmento a un marco."""
         x, y = self._modelo_en(punto, parcial)
         x0, y0 = self._esquina_fragmento(frag)
@@ -108,7 +109,7 @@ class _Portapapeles:
             x["id"] for k in ("barras", "draftActions") for x in frag.presentation.get(k, []) if not x.get("etapa")
         }
         self.ed.move_to_partial(seleccion, parcial, moves=moves, routes=self._rutas_con_grupo(propios, dx, dy))
-        self._buscar_hueco_fragmento(punto, propios)
+        self._buscar_hueco_fragmento(punto, propios, radio=radio)
 
     def _colocar_fragmento_libre(self, frag: Fragment, punto: QPointF, nuevos: dict[str, str]) -> None:
         """Busca el hueco más cercano al puntero y conserva la geometría relativa."""
@@ -127,7 +128,7 @@ class _Portapapeles:
             return True
         return bool(self._tramos_encima(propios))
 
-    def _buscar_hueco_fragmento(self, punto: QPointF, propios: set[str]) -> None:
+    def _buscar_hueco_fragmento(self, punto: QPointF, propios: set[str], *, radio=None) -> None:
         propios = propios | {
             d["grupo"] for d in self.ed.draft_actions() if d["id"] in propios and not d.get("etapa") and d.get("grupo")
         }
@@ -138,9 +139,12 @@ class _Portapapeles:
                      if d["id"] in propios and not d.get("etapa")})
         base.update({n["id"]:(n["x"],n["y"]) for n in self.ed.annotations() if n["id"] in propios})
         anterior = (0, 0)
-        candidatos = geo_choques.posiciones_hueco(punto.toTuple())
+        candidatos = geo_choques.posiciones_hueco(punto.toTuple(), radio=radio)
         while self._copia_encima(propios):
-            dx, dy = next(candidatos)
+            desplazamiento = next(candidatos, None)
+            if desplazamiento is None:
+                raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+            dx, dy = desplazamiento
             if (dx, dy) != anterior:
                 rutas = self._rutas_con_grupo(propios, dx - anterior[0], dy - anterior[1])
                 self.ed.move_many({i: (float(x) + dx, float(y) + dy) for i, (x, y) in base.items()}, rutas)

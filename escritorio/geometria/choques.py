@@ -12,45 +12,69 @@ from .base import Rect, ajustar, barra, caja_barra, caja_etapa, cruza, orientaci
 from .enlaces import cajas_simultaneidad
 from .textos import hay_comentarios_anclados, rects_comentarios, rects_textos_t, textos_transiciones
 
-MARGEN_SOLAPE = 8
+MARGEN_SOLAPE = 2
+MARGEN_DISTRIBUCION = 8
 BARRA_ALTO_MIN = 4
 DESPLAZA_MAX = 600
 DESPLAZA_PASADAS = 4
 EXP_DX, EXP_DY, EXP_PASO, EXP_INTENTOS = 280, 320, 160, 40
+RADIO_HUECO_ARRASTRE = 120
 TEXTO_W, TEXTO_H = 200, 100  # la caja con que nace un texto (`Editor.add_annotation`)
 
 
 class Desplazamiento(NamedTuple):
-    nodos: list[tuple[str, float, float]]
-    barras: list[tuple[str, Fraction, Any, bool]]
-    sueltas: dict[str, dict[str, Fraction]]
+    nodos: dict[str, tuple[float, float]]
+    barras: list[tuple[str, Fraction, Fraction]]
     estilos: dict[str, dict[str, Any]]
 
 
-def plan_desplazamiento(M, barras, borradores, estilos, corte, d, propio):
-    """Elementos y carriles a desplazar. Una barra cruzada por el corte se ensancha."""
-    nodos = [(i, x - SX + d, y) for i, (x, y) in posiciones(M).items() if x >= corte]
-    ajustes = []
-    for b in barras:
-        izq, ancho = Fraction(str(b["x"])), Fraction(str(b["ancho"]))
-        if izq + SX >= corte:
-            ajustes.append((b["id"], izq + d, b["y"], False))
-        elif izq + SX + ancho > corte:
-            ajustes.append((b["id"], izq, ancho + d, True))
-    sueltas = {
-        s["id"]: {"x": Fraction(str(s["x"])) + d}
-        for s in borradores
-        if not s.get("etapa") and (s.get("grupo") or s["id"]) != propio and Fraction(str(s["x"])) + SX >= corte
-    }
-    carriles = {}
-    for lid, estilo in estilos.items():
-        via = estilo.get("route", {}).get("laneX") if isinstance(estilo, dict) else None
-        if via is not None and float(via) + SX >= corte:
-            nuevo = copy.deepcopy(estilo)
-            x = float(via)
-            nuevo["route"]["laneX"] = str(int(x + d)) if x == int(x) else str(x + d)
-            carriles[lid] = nuevo
-    return Desplazamiento(nodos, ajustes, sueltas, carriles)
+def anclas_desplazamiento(M):
+    anclas = posiciones(M)
+    for parcial in M["partials"]:
+        if parcial.get("vacio"):
+            anclas[parcial["id"]] = parcial["x"] + SX, parcial["y"]
+    for coleccion in ("bars", "annotations", "draftActions"):
+        for pieza in M.get(coleccion, ()):
+            if not pieza.get("etapa"):
+                pos = float(pieza["x"]) + SX, float(pieza["y"])
+                anclas[pieza["id"]] = pos
+                if grupo := pieza.get("grupo"):
+                    anclas.setdefault(grupo, pos)
+    return anclas
+
+
+def plan_desplazamiento(M, visibles, estilos, corte, d, excluidos, eje):
+    """Desplaza un lado del corte. Con un corte vertical, las barras que lo cruzan se ensanchan."""
+    from .enlaces import rutas_con_grupo, sumar_coordenada
+
+    anclas = anclas_desplazamiento(M)
+    grupos = {b["id"]: b["grupo"] for b in M.get("draftActions", ()) if b.get("grupo")}
+    ficticios = set(grupos.values()) - grupos.keys()
+    nodos = {}
+    for ident, (x, y) in anclas.items():
+        if ident in excluidos or grupos.get(ident) in excluidos or ident in ficticios:
+            continue
+        if visibles.get(ident, (x, y))[eje] >= corte:
+            nodos[ident] = (x - SX, y + d) if eje else (x - SX + d, y)
+    barras = []
+    for b in M.get("bars", ()):
+        ident = b["id"]
+        x = Fraction(str(b["x"]))
+        ancho = Fraction(str(b["ancho"]))
+        vx = visibles.get(ident, (float(x) + SX, 0))[0]
+        extremos = b["arriba"] + b["abajo"]
+        if eje == 0 and ident not in excluidos and vx < corte < vx + ancho:
+            if not extremos or any(i in nodos for i in extremos):
+                barras.append((ident, x, ancho + d))
+    carriles = rutas_con_grupo(estilos, set(nodos), 0, d) if eje else {}
+    if eje == 0:
+        for lid, estilo in estilos.items():
+            via = estilo.get("route", {}).get("laneX")
+            if via is not None and float(via) + SX >= corte:
+                nuevo = copy.deepcopy(estilo)
+                nuevo["route"]["laneX"] = sumar_coordenada(via, d)
+                carriles[lid] = nuevo
+    return Desplazamiento(nodos, barras, carriles)
 
 
 def proximo_desplazamiento(choques, limite, total, maximo=DESPLAZA_MAX):
@@ -62,24 +86,24 @@ def proximo_desplazamiento(choques, limite, total, maximo=DESPLAZA_MAX):
     return (corte, d) if total + d <= maximo else None
 
 
-def candidatos_hueco(antes, despues, etapas):
-    return (k for k, v in despues.items() if (k in antes or k in etapas) and antes.get(k) != v)
-
-
-def posiciones_hueco(punto):
+def posiciones_hueco(punto, *, ancla=None, radio=None, paso=REJILLA):
     """Desplazamientos candidatos del pegado, en el orden de distancia del editor."""
     px, py = punto
     px -= SX
-    origen_x, origen_y = ajustar(px), ajustar(py)
-    cola, vistos = [(0, 0, 0)], {(0, 0)}
+    base_x, base_y = ancla if ancla is not None else (ajustar(px), ajustar(py))
+    primero = (round((px - base_x) / paso), round((py - base_y) / paso))
+    cola, vistos = [(0, *primero)], {primero}
     while cola:
         _, ix, iy = heappop(cola)
+        dx, dy = ix * paso, iy * paso
+        if radio is not None and (base_x + dx - px) ** 2 + (base_y + dy - py) ** 2 > radio ** 2:
+            break
         for nx, ny in ((ix + 1, iy), (ix - 1, iy), (ix, iy + 1), (ix, iy - 1)):
             if (nx, ny) not in vistos:
                 vistos.add((nx, ny))
-                distancia = (origen_x + nx * REJILLA - px) ** 2 + (origen_y + ny * REJILLA - py) ** 2
+                distancia = (base_x + nx * paso - px) ** 2 + (base_y + ny * paso - py) ** 2
                 heappush(cola, (distancia, nx, ny))
-        yield ix * REJILLA, iy * REJILLA
+        yield dx, dy
 
 
 def solapa_marcos(huella, marcos, excluir=(), margen=0):
@@ -89,7 +113,7 @@ def solapa_marcos(huella, marcos, excluir=(), margen=0):
 
 def columna_expansion(x: int, y: int, libre) -> int | None:
     """Primera columna libre para la expansión, a la derecha de la macroetapa."""
-    m = MARGEN_SOLAPE
+    m = MARGEN_DISTRIBUCION
     for k in range(EXP_INTENTOS):
         xe = x + EXP_DX + k * EXP_PASO
         zona = Rect(xe + SX - H - 26, y - H - 22, 2 * H + 96, EXP_DY + 2 * H + 44)

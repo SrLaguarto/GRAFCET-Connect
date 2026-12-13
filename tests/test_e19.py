@@ -301,15 +301,18 @@ class E19EditorYParidad(BaseQt):
         e3.poner_condicion(t_l, " AND ".join(["true"] * 6))
         self.assertEqual(e3.orientacion_transicion(t_l), "abajo")
         self.assertLess(e3.layout()[t_l][0], 200)
-        # (d) Sin hueco -> no se mueve nada ni gira; desde ENL4 (P-IMP-242) avisa de que el texto queda encima.
-        e3.ed.add_annotation("text", (-1500, 40), text="Bloqueo", width=1950, height=280)
+        # (d) El bloqueo no admite un corte válido: la fórmula se conserva y no gira.
+        from escritorio.edicion.constantes import MSG_SOLAPE
+
+        e3.ed.add_annotation("text", (-1500, -600), text="Bloqueo", width=4000, height=1600)
         e3.cambia()
-        pos_antes = e3.layout()
-        e3.mensaje = ""
+        antes = self.estado(e3)
+        n = len(e3.ed.undo_stack)
         e3.poner_condicion(t_l, " AND ".join(["true"] * 12))
-        self.assertEqual(e3.layout(), pos_antes)
+        self.assertEqual(self.estado(e3), antes)
         self.assertEqual(e3.orientacion_transicion(t_l), "abajo")
-        self.assertEqual(e3.mensaje, "El texto de la transición queda encima de otro elemento: apártalo")
+        self.assertEqual(len(e3.ed.undo_stack), n)
+        self.assertEqual(e3.mensaje, MSG_SOLAPE)
 
     def test_P14_recuadro_seleccion_centrado_y_clic_coherente(self):
         _, e = self.vacio()
@@ -404,7 +407,7 @@ class E19EditorYParidad(BaseQt):
             ).toString())
             self.assertEqual(web_pts, [[e["id"], [list(p) for p in e["pts"]]] for e in v.model["links"]])
 
-    def test_P16_comentario_transicion_horizontal_misma_altura_se_aparta_y_sin_hueco_no_mueve(self):
+    def test_P16_comentario_transicion_horizontal_misma_altura_y_abre_hueco(self):
         """P16: comentario siempre a la altura de la receptividad; la transición horizontal se aparta si hay hueco."""
         _, e = self.vacio()
         s0 = e.ed.add_step("g", "0", True, at=(280, 60))
@@ -440,7 +443,7 @@ class E19EditorYParidad(BaseQt):
         self.assertAlmostEqual(pos_com[t_h][1], esperado_yc, delta=0.01)
         rects_com = dict(geo_textos.rects_comentarios(e.M, dg._Pintor.ancho, dg.medida_comentario))
         self.assertLessEqual(rects_com[t_h].right(), 280 + SX - H)
-        # Sin hueco: nada se mueve y el comentario conserva su altura exacta; desde ENL4 (P-IMP-242) se avisa del solape.
+        # Cuando el traslado lateral está bloqueado, se apartan las piezas que estorban al comentario.
         e.deshacer()
         self.assertEqual(e.layout()[t_h], (x_antes, y_antes))
         e.ed.add_annotation("text", (-1500, 40), text="Bloqueo", width=1550, height=340)
@@ -448,12 +451,13 @@ class E19EditorYParidad(BaseQt):
         pos_fijas = e.layout()
         e.mensaje = ""
         e.poner_comentario(t_h, "pruebo a comentar a ver si peta")
-        self.assertEqual(e.layout(), pos_fijas)
-        self.assertEqual(e.mensaje, "El texto de la transición queda encima de otro elemento: apártalo")
+        self.assertNotEqual(e.layout(), pos_fijas)
+        self.assertEqual(e.comentario(t_h), "pruebo a comentar a ver si peta")
         tr_sin = next(t for t in e.M["transitions"] if t["id"] == t_h)
         pos_sin = geo_textos.posiciones_comentarios(e.M, dg._Pintor.ancho, dg.medida_comentario)
+        x_actual, y_actual = e.layout()[t_h]
         _, esperado_yc_sin = geo_textos.pos_comentario_t(
-            tr_sin, x_antes + SX, y_antes, dg._Pintor.ancho(tr_sin["cond"], 14),
+            tr_sin, x_actual + SX, y_actual, dg._Pintor.ancho(tr_sin["cond"], 14),
         )
         self.assertAlmostEqual(pos_sin[t_h][1], esperado_yc_sin, delta=0.01)
         if QJS:

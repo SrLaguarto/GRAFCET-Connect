@@ -32,7 +32,10 @@ class _Acciones:
             did = self.ed.add_draft_action((x, y), {"tipo": tipo})
             if iman:
                 destino[0] = self._pegar([did], iman["objetivo"])
-        motivo = self._atomico("colocar acción", hacer, hueco=bool(iman), vista_actual=vista_actual)
+        motivo = self._atomico(
+            "colocar acción", hacer, hueco=bool(iman), vista_actual=vista_actual,
+            piezas=None if iman else lambda: {did},
+        )
         if motivo:
             self.rechazar(motivo)
             self.cambiado.emit()

@@ -1,20 +1,21 @@
 """Adaptadores a la geometría E1 para obstáculos, huecos y equidistancia."""
 from __future__ import annotations
 
+from collections import defaultdict
 from typing import Any
 from PySide6.QtCore import QPointF, QRectF
 from grafcet.diagnostics import Diagnostic, DiagnosticError
 from ..geometria import acciones as geo_acciones, choques as geo_choques, marcos as geo_marcos
 from ..geometria import equidistancia as geo_equidistancia, textos as geo_textos
 from ..anotaciones import rect as rect_anotacion
-from ..geometria import obstaculos as geo_obstaculos
+from ..geometria import huecos as geo_huecos, obstaculos as geo_obstaculos
 from ..geometria.base import Rect, barra, esquina_parcial, rect_marco
-from ..geometria.choques import DESPLAZA_PASADAS, MARGEN_SOLAPE
+from ..geometria.choques import MARGEN_DISTRIBUCION, MARGEN_SOLAPE
 from ..geometria.seleccion import anclas
 from ..diagrama import (
     ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones,
 )
-from .constantes import DY, MSG_EQUIDISTANCIA, MSG_SOLAPE, MSG_TEXTO_ENCIMA, RADIO_UNION, RADIO_UNION_MAX
+from .constantes import DY, MSG_EQUIDISTANCIA, MSG_SOLAPE, RADIO_UNION, RADIO_UNION_MAX
 
 
 class _Colocacion:
@@ -74,138 +75,109 @@ class _Colocacion:
     def _textos_transiciones(self) -> list[tuple[QRectF, str]]:
         return [(QRectF(*r), tid) for r, tid in geo_textos.textos_transiciones(self.M, _Pintor.ancho)]
 
-    def _poner_comentario_sin_solape(self, ident: str, texto: str) -> None:
-        self.ed.set_comment(ident, texto)
-        self.reconstruir()
-        dueno = geo_textos.duenos_comentarios(self.M).get(ident, ident)
-        posiciones_com = geo_textos.posiciones_comentarios(self.M, _Pintor.ancho, medida_comentario)
-        if ident not in posiciones_com:
-            return
-        x, y = posiciones_com[ident]
-        w, h = medida_comentario(texto.strip())
-        huella = [Rect(x, y - h / 2, w, h)]
-        if self._choques_huella(huella, {dueno}, margen=0):
-            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
-
-    def _notificar_textos_transicion(self, tid: str, *, reconstruir: bool = True, comprobar: bool = True) -> None:
-        self.cambia(reconstruir=reconstruir, emitir=False)
-        encima = self._aviso_textos_transicion(tid) if comprobar else []
-        self.cambiado.emit()
-        self._marcar_encima(encima)
-
-    def _aviso_textos_transicion(self, tid: str) -> list[QRectF]:
-        huella = [Rect(*r.getRect()) for r, i in self._textos_transiciones() if i == tid]
-        huella.extend(r for i, r in geo_choques.comentarios_dibujados(self.M, _Pintor.ancho, medida_comentario)
-                      if i == tid)
-        malas = self._choques_huella(huella, {tid}, margen=0)
-        if malas:
-            self.informar(MSG_TEXTO_ENCIMA)
-            self.parpadeo.iniciar([tid], emitir=False)
-        return [QRectF(*r) for r in malas]
-
-    def _situacion(self, clave: str) -> tuple[float, float, list[dict[str, Any]], bool] | None:
-        return geo_acciones.situacion(self.M, clave)
-
-    def _choques(self, clave: str, disposicion: str) -> list[tuple[QRectF, float, float, float]]:
-        choques = geo_choques.choques(
-            self._vista_sin_distribuir, clave, disposicion, self._previas,
-            _Pintor.ancho, medida_comentario, self._alto_minimo_barra,
-        )
-        return [(QRectF(*r), ancla, izq, derecha) for r, ancla, izq, derecha in choques]
-
-    def _desplazar(self, corte: float, d: int, propio: str) -> None:
-        ed = self.ed
+    def _desplazar(self, corte, d, excluidos, eje=0):
         plan = geo_choques.plan_desplazamiento(
-            self._vista_sin_distribuir, ed.bars(), ed.draft_actions(), ed.link_styles(), corte, d, propio,
+            self._vista_sin_distribuir, geo_choques.anclas_desplazamiento(self.M),
+            self.ed.link_styles(), corte, d, excluidos, eje,
         )
-        for ident, x, y in plan.nodos:
-            ed.move(ident, x, y)
-        for ident, x, medida, ensanchar in plan.barras:
-            if ensanchar:
-                ed.resize_bar(ident, x, medida)
-            else:
-                ed.move_bar(ident, x, medida)
-        if plan.sueltas:
-            ed.update_draft_actions(plan.sueltas)
-        for ident, estilo in plan.estilos.items():
-            ed.set_link_style(ident, estilo)
+        if plan.nodos or plan.estilos:
+            self.ed.move_many(plan.nodos, plan.estilos)
+        for ident, x, ancho in plan.barras:
+            self.ed.resize_bar(ident, x, ancho)
+        return bool(plan.nodos or plan.barras or plan.estilos)
 
-    def _despejar(self, clave: str, reconstruir: bool = True) -> bool:
-        """Que las acciones de la etapa (o del grupo suelto) `clave`, con la colocación elegida, no queden encima de otro
-        elemento. Si ya caben, no hace nada. Si no, abre hueco: desplaza a la derecha, con sus enlaces, todo lo que empieza
-        donde empieza el primer obstáculo o más allá (`_desplazar`), lo justo para dejar el margen y en pasos de rejilla, hasta
-        DESPLAZA_MAX. Si no se consigue (el obstáculo está a la izquierda de la etapa o debajo de ella, o pide más de
-        DESPLAZA_MAX), deshace lo desplazado y lo deja como está. Devuelve si cabe. Va dentro de una operación atómica."""
-        if reconstruir:
-            self.reconstruir()
-        disposicion = self.colocacion(clave)
-        choques = self._choques(clave, disposicion)
-        if not choques:
-            return True
-        x, _, _, suelto = geo_acciones.situacion(self._vista_sin_distribuir, clave)
-        n, rehacer, total = len(self.ed.undo_stack), list(self.ed.redo_stack), 0
-        for _ in range(DESPLAZA_PASADAS):
-            limites = [(r.left(), ancla, izq, derecha) for r, ancla, izq, derecha in choques]
-            siguiente = geo_choques.proximo_desplazamiento(
-                limites, x if suelto else x + H, total, self._desplazamiento_maximo,
-            )
-            if siguiente is None:
-                break
-            corte, d = siguiente
-            total += d
-            self._desplazar(corte, d, clave)
-            self.reconstruir()
-            choques = self._choques(clave, disposicion)
-            if not choques:
-                return True
-        while len(self.ed.undo_stack) > n:  # no se pudo: ningún desplazamiento a medias
-            self.ed.undo()
-        self.ed.redo_stack[:] = rehacer  # (lo deshecho no se puede rehacer: la pila de rehacer, como estaba)
+    def _despejar(self, clave: str) -> bool:
+        """Abre hueco para un bloque de acciones que ya está colocado."""
+        punto = self._punto_de_deshacer()
         self.reconstruir()
+        catalogo = self._catalogo_hueco(self.M)
+        actuales = list(geo_huecos.choques(*catalogo))
+        propios = {clave}
+        choques = [ch for ch in actuales if (ch.a.duenos | ch.b.duenos) & propios]
+        anteriores = [ch for ch in actuales if ch not in choques]
+        if self._resolver_hueco(choques, propios, {}, anteriores):
+            return True
+        self._deshacer_hasta(punto)
         return False
 
     def _firmas(self) -> dict[str, tuple[Any, ...]]:
         return geo_acciones.firmas(geo_acciones.colocadas(self._vista_sin_distribuir, _Pintor.ancho))
 
-    def _asegurar_hueco(self, antes: dict[str, tuple[Any, ...]]) -> None:
-        """Aparta los obstáculos que se pueden desplazar en la misma operación de deshacer."""
-        self.reconstruir()
-        despues = self._firmas()
-        etapas = {s["id"] for s in self.M["steps"]}
-        for clave in geo_choques.candidatos_hueco(antes, despues, etapas):
-            self._previas = antes.get(clave, ())
-            try:
-                self._despejar(clave, reconstruir=False)
-            finally:
-                self._previas = ()
+    def _catalogo_hueco(self, M):
+        uniones = []
+        acciones = geo_acciones.colocadas(M, _Pintor.ancho, uniones)
+        solidos = geo_choques.elementos(M, acciones, _Pintor.ancho, medida_comentario, self._alto_minimo_barra)
+        cajas = cajas_parciales(M)
+        solidos.extend(geo_obstaculos.marcos_visibles(M, cajas, _Pintor.ancho, _Pintor.ascenso))
+        dependencias = bool(getattr(self.diagrama, "dependencias", False))
+        trazos = list(geo_obstaculos.trazos(M, uniones, dependencias, lambda: cajas))
+        cruces_de_marco = geo_obstaculos.marcos_de_trazos(M, trazos) if cajas else {}
+        return solidos, trazos, cruces_de_marco
 
-    def _acciones_encima(self, antes: dict[str, tuple[Any, ...]], uniones_antes) -> bool:
-        """Comprueba solo las cajas y marcas creadas o cambiadas en la edición de acciones."""
-        anteriores = {f[0]: f[1:] for fs in antes.values() for f in fs}
-        actuales = {f[0]: (dueno, f[1:]) for dueno, fs in self._firmas().items() for f in fs}
-        reemplazadas = {forma for ident, forma in anteriores.items() if ident not in actuales}
-        nuevos = {
-            ident: dueno for ident, (dueno, forma) in actuales.items()
-            if forma != anteriores.get(ident) and forma not in reemplazadas
-        }
-        acciones, uniones = self._geometria_acciones()
-        uniones_nuevas = [u for u in uniones if u not in uniones_antes]
-        if not nuevos and not uniones_nuevas:
-            return False
-        solidos = self._elementos_geometricos(acciones) + self._marcos_visibles()
-        trazos = list(self._trazos(uniones)) if nuevos else []
-        for caja in acciones:
-            ident = caja["id"]
-            if ident not in nuevos:
+    def _asegurar_hueco(self, vista_anterior, acciones_antes, piezas=(), *, empujar=True):
+        """Conserva el gesto y abre hueco en la misma operación de deshacer."""
+        if not self._vista_al_dia():
+            self.reconstruir()
+        propios = set(piezas)
+        if acciones_antes is not None:
+            despues = self._firmas()
+            propios.update(k for k, v in despues.items() if acciones_antes.get(k) != v)
+        if not propios:
+            return
+
+        actuales = [
+            ch for ch in geo_huecos.choques(*self._catalogo_hueco(self.M))
+            if (ch.a.duenos | ch.b.duenos) & propios
+        ]
+        if not actuales:
+            return
+        previo = self._catalogo_hueco(vista_anterior)
+        solidos_antes = previo[0]
+        anteriores = list(geo_huecos.choques(*previo))
+        antes = defaultdict(list)
+        for ident, r, dueno in solidos_antes:
+            antes[dueno or ident].append(r)
+        choques = geo_huecos.nuevos_choques(anteriores, actuales)
+        if choques and (not empujar or not self._resolver_hueco(choques, propios, antes, anteriores)):
+            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+
+    def _resolver_hueco(self, choques, propios, antes, anteriores):
+        total = [0, 0]
+        while choques:
+            for choque in choques:
+                nuevos = self._abrir_corte(choque, propios, antes, anteriores, total)
+                if nuevos is not None:
+                    choques = nuevos
+                    break
+            else:
+                return False
+        return True
+
+    def _abrir_corte(self, choque, propios, antes, anteriores, total):
+        anclas = geo_choques.anclas_desplazamiento(self.M)
+        anclas.update((pid, (b["x0"], b["y0"])) for pid, b in self._cajas_del_gesto().items() if pid not in anclas)
+        solidos, trazos, _ = self._catalogo_hueco(self.M)
+        barras = {b["id"] for b in self.M.get("bars", ())}
+        rutas = (t for t in trazos if t.id in (choque.a.id, choque.b.id))
+        barras_fijas = {i for _, i, _, _, _ in geo_obstaculos.cruces_trazos(solidos, rutas) if i in barras}
+        opciones = (
+            op for op in geo_huecos.cortes(choque, anclas, propios, antes, solidos, barras_fijas) if op is not None
+        )
+        for eje, corte, d, excluidos in dict.fromkeys(opciones):
+            if total[eje] + d > self._desplazamiento_maximo:
                 continue
-            propios = {nuevos[ident], ident}
-            huella = list(geo_choques.cajas_accion(caja))
-            if geo_choques.solapa(solidos, huella, propios, margen=0):
-                return True
-            if geo_obstaculos.choca_trazos(trazos, huella, propios):
-                return True
-        return any(geo_obstaculos.chocan_trazos_movidos(solidos, [t], t.extremos)
-                   for t in geo_obstaculos.trazos_acciones(uniones_nuevas))
+            if geo_huecos.rompe_cadena(self.M, anclas, eje, corte, excluidos):
+                continue
+            punto = self._punto_de_deshacer()
+            if self._desplazar(corte, d, excluidos, eje):
+                self.reconstruir()
+                actuales = geo_huecos.choques(*self._catalogo_hueco(self.M))
+                nuevos = geo_huecos.nuevos_choques(anteriores, actuales)
+                if choque.clave() not in {ch.clave() for ch in nuevos}:
+                    total[eje] += d
+                    return nuevos
+            self._deshacer_hasta(punto)
+        return None
 
     def _obstaculos_trazo(self, extremos: set[str]):
         """Los trazos solo chocan con piezas sólidas; las acciones de sus extremos también cuentan."""
@@ -263,17 +235,6 @@ class _Colocacion:
             return extremos <= propios if completos else bool(extremos & propios)
 
         return self._encima_de_rutas([r for r in enlaces(self.M) if es_suyo(r)], propios)
-
-    def _nota_cabe(self, x: float, y: float, ancho: float, alto: float) -> bool:
-        """Si un texto o una imagen con su esquina en (x, y) del modelo invadiría otro elemento."""
-        return not self._solapa([QRectF(x + SX, y, ancho, alto)], set())
-
-    def _editar_anotacion_sin_solape(self, ident, anterior, datos):
-        self.ed.update_annotation(ident, **datos)
-        self.reconstruir()
-        nueva = self.anotacion(ident)
-        if rect_anotacion(nueva) != rect_anotacion(anterior) and self._malas_nota({"id": ident}):
-            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
 
     def _malas_nota(self, a: dict[str, Any]) -> list[QRectF]:
         n = self.anotacion(a["id"])
@@ -514,7 +475,7 @@ class _Colocacion:
         """«Equidistanciar alturas de la cadena», «…de la selección» o «…de todo el lienzo» (con `ids` None):
         `Editor.equidistribute` con la distancia estándar DY entre etapas y transiciones, que aumenta donde las acciones de
         una etapa lo piden (`_extensiones`). Una sola operación de deshacer, solo presentación: el modelo no cambia. Si con
-        ello algo quedara encima de otro elemento que antes no tocaba, no cambia nada y se avisa. Devuelve los ID de lo que
+        ello algo quedara encima de otro elemento, se abre hueco en la misma operación. Devuelve los ID de lo que
         se movió (vacío si ya estaba así, o no hay cadenas), o None si se rechazó."""
         self.reconstruir()
         pos = self._posiciones_modelo()
@@ -524,23 +485,18 @@ class _Colocacion:
             self.cambiado.emit()
             return []
         propios = {i for c in cadenas for i in c}
-        antes, sucio = self._pares_solape(propios, True), self.ed.dirty
-        trazos_antes = set(self._tramos_encima(propios, completos=False))
         movidos: list[str] = []
 
         def hacer() -> None:
             extensiones = self._extensiones()
             movidos.extend(geo_equidistancia.equidistribuir(
-                self.ed, self.M, ids, pos, extensiones, DY, MARGEN_SOLAPE, REJILLA,
+                self.ed, self.M, ids, pos, extensiones, DY, MARGEN_DISTRIBUCION, REJILLA,
             ))
-            self.reconstruir()
-            trazos = set(self._tramos_encima(propios, completos=False))
-            if self._pares_solape(propios, True) - antes or trazos - trazos_antes:
-                raise DiagnosticError(Diagnostic("D-FORMATO", MSG_EQUIDISTANCIA))
-        # La vista ya es la de ahora al empezar (arriba) y al acabar `hacer`; el refresco de la ventana, uno solo, tras el mensaje.
-        motivo = self._atomico("equidistanciar alturas", hacer, hueco=False, vista_actual=True, vista_al_final=True, emitir=False)
+        motivo = self._atomico(
+            "equidistanciar alturas", hacer, hueco=False, vista_actual=True, emitir=False, piezas=propios,
+        )
         if motivo:
-            self.ed.dirty = sucio  # lo que se deshizo no cuenta como un cambio sin guardar
+            motivo = MSG_EQUIDISTANCIA
             self.mensaje = motivo
             self.cambiado.emit()
             return None

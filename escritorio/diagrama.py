@@ -60,7 +60,7 @@ from .geometria.base import (
     barra, orientaciones, posiciones,
 )
 from .geometria.capsulas import separar_capsula, variables_accion
-from .geometria.enlaces import _ajustar_enlaces, enlaces, simul_d
+from .geometria.enlaces import _ajustar_enlaces, enlaces, simul_d, tallos_cubiertos_por_barra
 from .geometria.marcos import _dependencia_cajas, _dependencias_recinto, parciales_dibujo
 from .geometria.seleccion import _segmento
 from .escena.descriptores import Grabadora, Servicios
@@ -869,6 +869,7 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
     rep_trans = pintura.fijo("repetidas", lambda: _transiciones_repetidas(M)) if pintura else (
         _transiciones_repetidas(M)
     )
+    tallos = tallos_cubiertos_por_barra(M)
     for t in M["transitions"]:
         pt.elementos = (t["id"],)
         pt.parcial = t.get("partial") or "g"
@@ -876,22 +877,23 @@ def _recorrer(pt: Any, M: dict[str, Any], S: dict[str, Any], sel: set[str] | Non
         tid = t["id"]
         ob = (S.get("transitions") or {}).get(tid, {})
         caps = capsulas.get(tid, ())
+        cubiertos = tallos.get(tid, ())
         rol, borrada, bloqueada = roles.get(tid), tid in cleared, bool(blk and blk.get("element") == tid)
         repetida = tid in rep_trans
         if pe is not None:
             pre_ids = t.get("preDib", t["pre"])
             post_ids = t.get("postDib", t["post"])
             if orientacion(t) == "abajo" and not t.get("simulPre") and not t.get("simulPost") and len(pre_ids) <= 1:
-                pre_pts = (bool(pre_ids and pre_ids[0] in pos),)
-                post_pts = (any(p in pos for p in post_ids),)
+                pre_pts = (bool((pre_ids and pre_ids[0] in pos) or -1 in cubiertos),)
+                post_pts = (any(p in pos for p in post_ids) or 1 in cubiertos,)
             else:
-                pre_pts = tuple(pos[p] for p in pre_ids if p in pos)
-                post_pts = tuple(pos[p] for p in post_ids if p in pos)
+                pre_pts = (*[pos[p] for p in pre_ids if p in pos], -1 in cubiertos)
+                post_pts = (*[pos[p] for p in post_ids if p in pos], 1 in cubiertos)
             if not pe.recuperar_transicion(pt, t, pre_pts, post_pts, repetida):
-                _pintar_transicion(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida)
+                _pintar_transicion(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, cubiertos)
                 pe.guardar_transicion(pt, t, pre_pts, post_pts, repetida)
         else:
-            _pintar_transicion_sim(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, pintura)
+            _pintar_transicion_sim(pt, t, pos, ob, caps, rol, borrada, bloqueada, repetida, cubiertos, pintura)
         if t.get("comment"):  # a la derecha de la receptividad (o de la transición, si no tiene)
             pt.entrar(("comentario", t["id"]))
             pt.comentario(*pos_com[t["id"]], t["comment"], Z_BAR)
@@ -1035,19 +1037,19 @@ def _transiciones_repetidas(M):
     return {i for g in gt.values() if len(g) > 1 for i in g}
 
 
-def _pintar_transicion_sim(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida, pintura):
+def _pintar_transicion_sim(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida, cubiertos, pintura):
     if pintura:
         refs = pintura.fijo(("verdad", t["id"]), lambda: referencias(t.get("cond")))
         observado = tuple(bool(ob.get(k)) for k in ("validated", "receptivity", "forced", "fireable"))
-        firma = (observado, tuple(capsulas), rol, borrada, bloqueada, pt.verdaderos & refs)
+        firma = (observado, tuple(capsulas), rol, borrada, bloqueada, frozenset(cubiertos), pt.verdaderos & refs)
         if pintura.recuperar(pt, firma):
             return
-    _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida)
+    _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida, cubiertos)
     if pintura:
         pintura.guardar(pt, firma)
 
 
-def _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida):
+def _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repetida, cubiertos):
     tx, ty = t["x"] + SX, t["y"]
     trazo = pt.pen(rol or "text")
     pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
@@ -1067,9 +1069,9 @@ def _pintar_transicion(pt, t, pos, ob, capsulas, rol, borrada, bloqueada, repeti
         pt.line(min(xs) - 8, yy, max(xs) + 8, yy, trazo, Z_LINK)
         pt.rect(min(xs)-8, yy+1, max(xs)-min(xs)+16, BARRA_GROSOR-2, None, Z_LINK+0.1, "panel")
         pt.line(min(xs) - 8, yy + BARRA_GROSOR, max(xs) + 8, yy + BARRA_GROSOR, trazo, Z_LINK)
-    if giro == "abajo" and not pre:
+    if giro == "abajo" and not pre and -1 not in cubiertos:
         pt.line(tx, ty - TALLO_T, tx, ty, trazo, Z_LINK)  # transición fuente: su tramo recto es parte de ella
-    if giro == "abajo" and not post:
+    if giro == "abajo" and not post and 1 not in cubiertos:
         pt.line(tx, ty, tx, ty + TALLO_T, trazo, Z_LINK)  # transición sumidero
     color, width = "text", 2.4
     if ob.get("fireable"):
@@ -1568,6 +1570,8 @@ class _FiltroGesto(QObject):
         self._vista = vista
 
     def eventFilter(self, obj: Any, event: Any) -> bool:  # noqa: N802
+        if event.type() == QEvent.Type.UngrabMouse:
+            self._vista._cancelar_enlace()
         if event.type() == QEvent.Type.NativeGesture and event.gestureType() == Qt.NativeGestureType.ZoomNativeGesture:
             self._vista._origen = False
             self._vista.zoom(max(0.2, 1.0 + event.value()), event.position())
@@ -2180,6 +2184,14 @@ class VistaDiagrama(QGraphicsView):
         self._pan = None
         self.viewport().setCursor(Qt.CursorShape.CrossCursor if self.controlador is not None else Qt.CursorShape.ArrowCursor)
 
+    def focusOutEvent(self, event: Any) -> None:  # noqa: N802
+        self._cancelar_enlace()
+        super().focusOutEvent(event)
+
+    def _cancelar_enlace(self) -> bool:
+        cancelar = getattr(self.controlador, "cancelar_enlace", None)
+        return bool(cancelar and cancelar())
+
     def mousePressEvent(self, event: Any) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.MiddleButton:
             self._empezar_pan(event)
@@ -2215,6 +2227,10 @@ class VistaDiagrama(QGraphicsView):
     def mouseReleaseEvent(self, event: Any) -> None:  # noqa: N802
         if event.button() == Qt.MouseButton.MiddleButton and self._pan is not None:
             self._terminar_pan()
+            event.accept()
+            return
+        fuera = not self.viewport().rect().contains(event.position().toPoint())
+        if fuera and event.button() == Qt.MouseButton.LeftButton and self._cancelar_enlace():
             event.accept()
             return
         if not self._evento("soltar", event):

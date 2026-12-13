@@ -45,25 +45,37 @@ class _Formulas:
         sin cambiar el modelo."""
         return self.ed.check_expression(self._n(texto), self._parcial(tid))
 
-    def condicion(self, tid: str, texto: str) -> Any:
+    def condicion(self, tid: str, texto: str, *, nuevas=()) -> Any:
         formula = self._n(texto)
-        anterior = self.texto_condicion(tid)
+        cambio = bool(nuevas) or formula != self.texto_condicion(tid)
+        resultado = []
+
+        def editar():
+            for nombre in nuevas:
+                self.ed.add_variable(nombre, "input", {"kind": "bool"})
+            resultado.append(self.ed.set_condition(tid, formula))
+            if cambio:
+                self._ajustar_textos_transicion(tid)
+
+        motivo = self._atomico(
+            "editar receptividad", editar, hueco=False, piezas={tid} if cambio else None, emitir=False,
+        )
+        if motivo:
+            self.rechazar(motivo, tid)
+        self.cambiado.emit()
+        return Diagnostic("D-FORMATO", motivo) if motivo else resultado[0]
+
+    def _ajustar_textos_transicion(self, tid):
         vista_anterior = self.M
-        with self.ed.group("editar receptividad"):
-            diag = self.ed.set_condition(tid, formula)
-            self.reconstruir()
-            if formula != anterior:
-                ajuste, _ = buscar_colocacion(
-                    self._vista_sin_distribuir, vista_anterior, self.M, tid, _Pintor.ancho, medida_comentario,
-                )
-                if ajuste:
-                    x, y = ajuste.centro
-                    self.ed.move(tid, x - SX, y)
-                    for ident, estilo in ajuste.estilos.items():
-                        self.ed.set_link_style(ident, estilo)
-                    self.reconstruir()
-        self._notificar_textos_transicion(tid, reconstruir=False, comprobar=formula != anterior)
-        return diag
+        self.reconstruir()
+        ajuste, _ = buscar_colocacion(
+            self._vista_sin_distribuir, vista_anterior, self.M, tid, _Pintor.ancho, medida_comentario,
+        )
+        if ajuste:
+            x, y = ajuste.centro
+            self.ed.move(tid, x - SX, y)
+            for ident, estilo in ajuste.estilos.items():
+                self.ed.set_link_style(ident, estilo)
 
     def significado(self, tid: str, texto: str) -> dict[str, Any]:
         """El significado (árbol de la expresión) de un texto de receptividad (o de condición o evento de una acción) que
@@ -90,18 +102,14 @@ class _Formulas:
     def poner_condicion(self, tid: str, texto: str, crear: bool = False) -> Any:
         """Fija la receptividad; con crear, declara antes como entradas booleanas las variables que no existan
         (el panel de variables llega en el paso 4). Todo es una sola operación de deshacer."""
-        if crear:
-            for nombre in self.sin_declarar(tid, texto):
-                motivo = self.motivo_nombre(nombre)
-                if motivo:  # no se puede escribir tal cual en una fórmula: no se crea
-                    self.rechazar(motivo, tid)
-                    self.cambiado.emit()
-                    return Diagnostic("D-FORMATO", motivo)
-        with self.ed.group("receptividad"):
-            if crear:
-                for nombre in self.sin_declarar(tid, texto):
-                    self.ed.add_variable(nombre, "input", {"kind": "bool"})
-            return self.condicion(tid, texto)
+        nuevas = self.sin_declarar(tid, texto) if crear else ()
+        for nombre in nuevas:
+            motivo = self.motivo_nombre(nombre)
+            if motivo:
+                self.rechazar(motivo, tid)
+                self.cambiado.emit()
+                return Diagnostic("D-FORMATO", motivo)
+        return self.condicion(tid, texto, nuevas=nuevas)
 
     def texto_condicion(self, tid: str) -> str:
         """El texto guardado de la receptividad (la sintaxis del núcleo)."""

@@ -929,6 +929,15 @@ function dibujarDiagrama(svg, M, S, opciones, fase) {
   const notasAcciones = M.actionComments || {};
   const etapasConNotaAccion = new Set(Object.values(notasAcciones).map(([sid]) => sid));
   const hayComentariosEtapa = etapasConNotaAccion.size > 0 || M.steps.some(s => s.comment);
+  const barrasExplicitas = M.bars || [];
+  const talloCubierto = (t, arriba) => barrasExplicitas.some(b => {
+    if (!(arriba ? b.abajo : b.arriba)?.includes(t.id) || t.x < b.x || t.x > b.x + b.ancho) {
+      return false;
+    }
+    const borde = arriba ? b.y + (b.kind === "Y" ? BARRA_GROSOR : 0) : b.y;
+    const distancia = arriba ? t.y - borde : borde - t.y;
+    return distancia >= 0 && distancia < TALLO_T;
+  });
   M.transitions.forEach(t => {
     parcialDeDibujo = t.partial;
     const tx = t.x + SX, ty = t.y, ob = (S.transitions||{})[t.id] || {}, rol = roles[t.id] || "";
@@ -963,8 +972,12 @@ function dibujarDiagrama(svg, M, S, opciones, fase) {
       [yy, yy+BARRA_GROSOR].forEach(y => el("line", {x1:Math.min(...xs)-8, x2:Math.max(...xs)+8, y1:y, y2:y, class:"dbl " + rol}, bars));
       el("path", {d:`M${tx},${ty} V${yy}`, class:"link " + rol}, links);
     }
-    if (giro === "abajo" && !pre.length) el("path", {d:`M${tx},${ty-24} V${ty}`, class:"link " + rol}, links);    // transición fuente
-    if (giro === "abajo" && !post.length) el("path", {d:`M${tx},${ty} V${ty+24}`, class:"link " + rol}, links);   // transición sumidero
+    if (giro === "abajo" && !pre.length && !talloCubierto(t, true)) {
+      el("path", {d:`M${tx},${ty-TALLO_T} V${ty}`, class:"link " + rol}, links);
+    }
+    if (giro === "abajo" && !post.length && !talloCubierto(t, false)) {
+      el("path", {d:`M${tx},${ty} V${ty+TALLO_T}`, class:"link " + rol}, links);
+    }
     const cls = ["tr", roles[t.id] || "", ob.validated?"validated":"", ob.fireable?"fireable":"", cleared.has(t.id)?"cleared":"",
                  blk && blk.element === t.id ? "question" : ""].join(" ");
     const g = el("g", {class:cls}, bars);

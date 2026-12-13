@@ -1,4 +1,4 @@
-"""ENL2: rechazo de solapes al ajustar recorridos, flechas y barras."""
+"""ENL2: las huellas siguen comprobándose al ajustar recorridos, flechas y barras."""
 import unittest
 from copy import deepcopy
 
@@ -57,16 +57,22 @@ class SolapesTrazo(unittest.TestCase):
         self.assertEqual(self.e.arrastre["tipo"], "tramo")
         return tirador[0]
 
-    def comprobar_rechazo(self, punto):
+    def comprobar_recolocacion(self, punto):
         antes = deepcopy(self.ed.presentation)
-        historial = len(self.ed.undo_stack), len(self.ed.redo_stack)
+        historial = len(self.ed.undo_stack)
+        arrastre = self.e.arrastre
         self.e.mover(punto)
         self.assertTrue(self.diagrama.prohibidos)
         self.e.soltar(punto)
-        self.assertEqual(self.e.mensaje, MSG_SOLAPE)
-        self.assertEqual(self.ed.presentation, antes)
-        self.assertEqual((len(self.ed.undo_stack), len(self.ed.redo_stack)), historial)
+        self.assertNotEqual(self.e.mensaje, MSG_SOLAPE)
+        self.assertFalse(self.e._malas_trazo(arrastre))
         self.assertFalse(self.diagrama.prohibidos)
+        if self.ed.presentation != antes:
+            self.assertEqual(len(self.ed.undo_stack), historial + 1)
+            self.e.deshacer()
+            self.assertEqual(self.ed.presentation, antes)
+        else:
+            self.assertEqual(len(self.ed.undo_stack), historial)
 
     def comprobar_aceptacion(self, ident, punto):
         antes = len(self.ed.undo_stack)
@@ -77,11 +83,11 @@ class SolapesTrazo(unittest.TestCase):
         self.assertEqual(self.ruta(ident)["pts"][1][1], punto.y())
 
     def test_SEDI901_tramo_sobre_accion(self):
-        """REQ-EDT-02. El tramo vuelve a su ruta y no crea un paso de deshacer."""
+        """REQ-EDT-02. El tramo queda libre; si el hueco coincide con el origen no añade historial."""
         ident = self.enlace()
         self.accion(160, 200)
         x = self.agarrar_tramo(ident)
-        self.comprobar_rechazo(QPointF(x, 200))
+        self.comprobar_recolocacion(QPointF(x, 200))
         self.assertEqual(self.ruta(ident)["pts"][1][1], 160)
 
     def test_SEDI902_tramo_sobre_etapa_ajena(self):
@@ -89,7 +95,7 @@ class SolapesTrazo(unittest.TestCase):
         ident = self.enlace()
         self.ed.add_step("g", "2", at=(330, 200))
         x = self.agarrar_tramo(ident)
-        self.comprobar_rechazo(QPointF(x, 200))
+        self.comprobar_recolocacion(QPointF(x, 200))
 
     def test_SEDI903_tramo_cruza_otro_enlace(self):
         """REQ-EDT-02. El cruce entre dos enlaces es válido."""
@@ -125,27 +131,37 @@ class SolapesTrazo(unittest.TestCase):
         flecha = self.ruta(ident)["arrows"][0]
         self.e.prensar(QPointF(*flecha["pos"]))
         self.assertEqual(self.e.arrastre["tipo"], "flecha")
-        self.comprobar_rechazo(QPointF(397, 200))
+        self.comprobar_recolocacion(QPointF(397, 200))
         self.assertEqual(self.ruta(ident)["arrows"][0], flecha)
 
     def test_SEDI906_barra_estirada_sobre_etapa(self):
-        """REQ-EDT-02. La barra recupera su anchura si al estirarla tapa una etapa."""
+        """REQ-EDT-02. La barra crece en su sitio y aparta la etapa con un solo deshacer."""
+        from escritorio.diagrama import posiciones
+
         barra = self.ed.add_bar("Y", (100, 200), 120)
-        self.ed.add_step("g", "1", at=(320, 200))
+        etapa = self.ed.add_step("g", "1", at=(320, 200))
         self.e.cambia()
         self.e.seleccionar([barra])
+        antes = deepcopy(self.ed.presentation)
+        historial = len(self.ed.undo_stack)
         self.e.prensar(QPointF(320, 202))
         self.assertEqual(self.e.arrastre["tipo"], "estirar")
-        self.comprobar_rechazo(QPointF(420, 202))
-        self.assertEqual(self.e._barra(barra)["ancho"], 120)
-
+        self.e.mover(QPointF(420, 202))
+        self.assertTrue(self.diagrama.prohibidos)
+        self.e.soltar(QPointF(420, 202))
+        self.assertEqual(self.e._barra(barra)["ancho"], 220)
+        self.assertNotEqual(posiciones(self.e.M)[etapa], (420, 200))
+        self.assertFalse(self.e._malas_trazo({"id": barra, "tipo": "estirar"}))
+        self.assertEqual(len(self.ed.undo_stack), historial + 1)
+        self.e.deshacer()
+        self.assertEqual(self.ed.presentation, antes)
 
     def test_SEDI907_tramo_sobre_texto(self):
         """REQ-EDT-02. El texto libre ocupa su caja visible."""
         ident = self.enlace()
         self.ed.add_annotation("text", (250, 190), text="Nota", width=60, height=20)
         x = self.agarrar_tramo(ident)
-        self.comprobar_rechazo(QPointF(x, 200))
+        self.comprobar_recolocacion(QPointF(x, 200))
 
     def test_SEDI908_tramo_sobre_marco_ajeno(self):
         """REQ-EDT-02. Se detecta el marco aunque esté vacío."""
@@ -153,7 +169,7 @@ class SolapesTrazo(unittest.TestCase):
         parcial = self.ed.add_partial("GP")
         self.ed.move(parcial, 250, 200)
         x = self.agarrar_tramo(ident)
-        self.comprobar_rechazo(QPointF(x, 200))
+        self.comprobar_recolocacion(QPointF(x, 200))
 
     def test_SEDI909_tramo_sobre_barra_automatica_ajena(self):
         """REQ-EDT-02. La simultaneidad dibujada con una transición también es un obstáculo."""
@@ -162,4 +178,4 @@ class SolapesTrazo(unittest.TestCase):
         _, aviso = self.ed.add_transition("g", "false", post=etapas, at=(100, 160))
         self.assertIsNone(aviso)
         x = self.agarrar_tramo(ident)
-        self.comprobar_rechazo(QPointF(x, 200))
+        self.comprobar_recolocacion(QPointF(x, 200))

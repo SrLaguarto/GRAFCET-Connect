@@ -7,7 +7,7 @@ from grafcet.diagnostics import DiagnosticError
 from grafcet.ids import label_key
 from grafcet.view import force_situation
 from ..geometria.base import ajustar
-from ..geometria.choques import EXP_DY, EXP_INTENTOS, MARGEN_SOLAPE
+from ..geometria.choques import EXP_DY, EXP_INTENTOS, MARGEN_DISTRIBUCION
 from ..diagrama import H, SX, VACIO_H, VACIO_W, cajas_parciales, posiciones
 from .constantes import ENCUADRE, MSG_SIN_SITIO, MSG_SOLAPE_PARCIAL, RECINTO_DX, RECINTO_PASO, TIPOS_ETAPA
 
@@ -41,7 +41,10 @@ class _Jerarquia:
             self.ed.move(ids.entry, xe, y)
             self.ed.move(ids.exit, xe, y + EXP_DY)
             hecho.append(ids)
-        motivo = self._atomico("colocar macroetapa", hacer)
+        motivo = self._atomico(
+            "colocar macroetapa", hacer, hueco=False,
+            piezas=lambda: {hecho[0].macro, hecho[0].entry, hecho[0].exit},
+        )
         if motivo:
             self.rechazar(motivo)
             self.cambiado.emit()
@@ -225,7 +228,7 @@ class _Jerarquia:
         """Dónde va el marco vacío de un recinto nuevo de la encapsulante `sid`: a la derecha de ella, a la altura de su
         parte de arriba y en el primer hueco libre (esquina superior izquierda, en coordenadas del modelo)."""
         ox, oy = posiciones(self.M)[sid]
-        y0, m = ajustar(oy - H - 22), MARGEN_SOLAPE
+        y0, m = ajustar(oy - H - 22), MARGEN_DISTRIBUCION
         for k in range(EXP_INTENTOS):
             x0 = ajustar(ox + RECINTO_DX + k * (VACIO_W + RECINTO_PASO) - SX)
             if self._libre(QRectF(x0 + SX, y0, VACIO_W, VACIO_H + 20).adjusted(-m, -m, m, m)):  # +20: su nombre, debajo

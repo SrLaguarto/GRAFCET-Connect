@@ -291,13 +291,15 @@ class SimultaneidadesAnidadas(BaseQt):
 
     def test_SSIM09_soltar_sobre_otra_barra_une_a_la_que_hay_bajo_el_puntero(self):
         """REQ-MOD-03, REQ-EDT-02: la salida de una etapa soltada sobre una barra que no es la suya la une a ESA barra (nunca a
-        otra, ni a una etapa vecina): no hay borrador ni se toca la barra que le tocaba."""
+        otra, ni a una etapa vecina): el despeje puede mover otras barras, pero preserva sus conexiones."""
         w, e, el = self.construir("lectura", (120, 330))
         ed = e.ed
         P = lambda x, y: QPointF(x + SX, y)
         for objetivo, otra in (("I2", "O2"), ("O2", "I2")):
             nueva = e.poner_etapa(P(450, 200))
             antes = {k: copy.deepcopy(next(b for b in ed.bars() if b["id"] == el[k])) for k in ("I2", "O2")}
+            presentacion = copy.deepcopy(ed.presentation)
+            historial = len(ed.undo_stack)
             b = next(q for q in e.M["bars"] if q["id"] == el[objetivo])
             p0 = self.punto(e, nueva, "abajo")
             p1 = QPointF(p0.x(), b["y"] - 9)
@@ -307,9 +309,12 @@ class SimultaneidadesAnidadas(BaseQt):
             e.soltar(p1)
             despues = {k: next(q for q in ed.bars() if q["id"] == el[k]) for k in ("I2", "O2")}
             self.assertIn(nueva, despues[objetivo]["arriba"])
-            self.assertEqual(despues[otra], antes[otra])
+            for lado in ("arriba", "abajo"):
+                self.assertEqual(despues[otra][lado], antes[otra][lado])
             self.assertEqual(ed.model["draftLinks"], [])
+            self.assertEqual(len(ed.undo_stack), historial + 1)
             e.deshacer()
+            self.assertEqual(ed.presentation, presentacion)
             e.deshacer()  # y la etapa nueva
 
 

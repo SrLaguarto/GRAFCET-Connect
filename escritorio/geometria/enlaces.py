@@ -29,6 +29,25 @@ def _otros_t(t: dict[str, Any], pos: dict[str, Punto], signo: int) -> list[Punto
     return [pos[i] for i in ids if i in pos]
 
 
+def tallos_cubiertos_por_barra(M):
+    """El conector de una barra cercana sustituye al tallo libre de ese lado."""
+    barras = M.get("bars", ())
+    if not barras:
+        return {}
+    pos = {t["id"]: (t["x"] + SX, t["y"]) for t in M["transitions"] if orientacion(t) == "abajo"}
+    cubiertos = {}
+    for b in barras:
+        bx, by, ancho, alto = routing.barra(b)
+        for lado, signo, borde in (("arriba", 1, by), ("abajo", -1, by + alto)):
+            for ident in b[lado]:
+                if ident not in pos:
+                    continue
+                x, y = pos[ident]
+                if bx <= x <= bx + ancho and 0 <= signo * (borde - y) < routing.TALLO_T:
+                    cubiertos.setdefault(ident, set()).add(signo)
+    return cubiertos
+
+
 def cajas_simultaneidad(t, tx: float, ty: float, pre: list[Punto], post: list[Punto]):
     """Cajas de los dobles trazos propios de una transición, en su orientación visible."""
     nx, ny = routing.NORMAL[orientacion(t)]

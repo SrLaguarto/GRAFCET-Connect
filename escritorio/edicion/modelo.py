@@ -15,11 +15,10 @@ from .. import orden_acciones
 from ..geometria import enlaces as geo_enlaces
 from ..geometria.marcos import parciales_con_caja
 from ..geometria.base import EVOLUCION_HORIZONTAL, ajustar
-from ..geometria.receptividades import buscar_colocacion
+from ..geometria import textos as geo_textos
 from ..anotaciones import importar_imagen, editar_texto
 from ..diagrama import H, SX, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones, vista_con_comentarios
-from ..geometria.choques import TEXTO_H, TEXTO_W
-from .constantes import MARGEN_SUELTA, MAX_ETIQUETA_ETAPA, MSG_SOLAPE, RECINTO_DX, RECINTO_PASO
+from .constantes import MARGEN_SUELTA, MAX_ETIQUETA_ETAPA, RECINTO_DX, RECINTO_PASO
 from .utilidades import etiqueta_etapa_nueva, quitar_comillas_vista
 
 
@@ -309,16 +308,21 @@ class _Modelo:
                 return None
         parcial = self.parcial_en(p)
         x, y = self._modelo_en(p, parcial)
-        if not self._nota_cabe(x, y, datos.get("width", TEXTO_W), datos.get("height", TEXTO_H)):
-            self.informar(MSG_SOLAPE)  # encima de otro elemento: no se pone
+        hechos = []
+
+        def crear():
+            hechos.append(self.ed.add_annotation("text" if tipo == "texto" else "image", (x, y),
+                                                   partialRef=parcial, **datos))
+
+        motivo = self._atomico("colocar anotación", crear, hueco=False, piezas=lambda: set(hechos), emitir=False)
+        if motivo:
+            self.rechazar(motivo)
             self.cambiado.emit()
             return None
-        ident = self.ed.add_annotation(
-            "text" if tipo == "texto" else "image", (x, y), partialRef=parcial, **datos,
-        )
+        ident, = hechos
         self.sel = [ident]
         self.accion = None
-        self.cambia()
+        self.cambiado.emit()
         return ident
 
     def editar_anotacion(self, ident):
@@ -333,9 +337,12 @@ class _Modelo:
             return
         if datos is None:
             return
+        self._aplicar_edicion_anotacion(ident, datos)
+
+    def _aplicar_edicion_anotacion(self, ident, datos):
         motivo = self._atomico(
-            "editar anotación", lambda: self._editar_anotacion_sin_solape(ident, nota, datos),
-            hueco=False, vista_al_final=True, emitir=False,
+            "editar anotación", lambda: self.ed.update_annotation(ident, **datos),
+            hueco=False, piezas={ident}, emitir=False,
         )
         if motivo:
             self.rechazar(motivo, ident)
@@ -517,16 +524,18 @@ class _Modelo:
             self.ed.clear_transition_label(ident)
             self.cambia()
             return None
+        if es_transicion:
+            return self._atomico(
+                "renombrar", lambda: self.ed.rename(ident, nuevo, repetida=True),
+                hueco=False, piezas={ident},
+            )
         try:
             self.ed.rename(ident, nuevo, repetida=True)  # solo las transiciones admiten repetidas como borrador (P-IMP-118)
         except DiagnosticError as exc:
             self.parpadear([ident])
             return "; ".join(" ".join(filter(None, (self.sust(d.message), self.sust(d.correction))))
                              for d in exc.diagnostics)
-        if es_transicion:
-            self._notificar_textos_transicion(ident)
-        else:
-            self.cambia()
+        self.cambia()
         return None
 
     def comentario(self, ident: str) -> str:
@@ -542,38 +551,19 @@ class _Modelo:
             return
         if ident not in self.nombres and not self.admite_comentario_accion(ident):
             return
-        transicion = next((t for t in self.M["transitions"] if t["id"] == ident), None)
-        if not texto.strip():
+        dueno = geo_textos.duenos_comentarios(self.M).get(ident, ident)
+
+        def editar():
             self.ed.set_comment(ident, texto)
-            self.cambia()
-            return
-        if transicion is None:
-            motivo = self._atomico(
-                "editar comentario", lambda: self._poner_comentario_sin_solape(ident, texto),
-                hueco=False, vista_al_final=True, emitir=False,
-            )
-            if motivo:
-                self.rechazar(motivo, ident)
-            self.cambiado.emit()
-            return
-        if orientacion(transicion) not in EVOLUCION_HORIZONTAL:
-            self.ed.set_comment(ident, texto)
-            self._notificar_textos_transicion(ident)
-            return
-        vista_anterior = self.M
-        with self.ed.group("editar comentario"):
-            self.ed.set_comment(ident, texto)
-            self.reconstruir()
-            ajuste, _ = buscar_colocacion(
-                self._vista_sin_distribuir, vista_anterior, self.M, ident, _Pintor.ancho, medida_comentario,
-            )
-            if ajuste:
-                x, y = ajuste.centro
-                self.ed.move(ident, x - SX, y)
-                for lid, estilo in ajuste.estilos.items():
-                    self.ed.set_link_style(lid, estilo)
-                self.reconstruir()
-        self._notificar_textos_transicion(ident, reconstruir=False)
+            if texto.strip() and any(
+                t["id"] == ident and orientacion(t) in EVOLUCION_HORIZONTAL for t in self.M["transitions"]
+            ):
+                self._ajustar_textos_transicion(ident)
+
+        motivo = self._atomico("editar comentario", editar, hueco=False, piezas={dueno}, emitir=False)
+        if motivo:
+            self.rechazar(motivo, ident)
+        self.cambiado.emit()
 
     def tipo_etapa(self, sid: str, inicial: bool) -> None:
         self.ed.set_initial(sid, inicial)

@@ -969,6 +969,10 @@ class Interfaz(unittest.TestCase):
         w = self.w
         w.nuevo()
         e, d = w.edicion, w.diagrama
+        w.resize(1360, 860)
+        w.show()
+        QApplication.processEvents()
+        d.centrar_en(QPointF(480, 250))
         vp = d.viewport()
 
         def pos(p):
@@ -1928,10 +1932,12 @@ class Interfaz(unittest.TestCase):
         (b,) = e.ed.draft_actions()
         self.assertEqual((b["tipo"], "variable" in b, "etapa" in b), ("continua", False, False))
         self.assertEqual(e.sel, [b["id"]])
-        e.colocar("accion:continua", centro(e.M, ids["1"]))  # encima de una etapa no se coloca (S-EDI115)
-        self.assertEqual((pedidas, len(e.ed.draft_actions())), ([], 1))
-        e.colocar("accion:continua", QPointF(900, 600))  # en otro hueco, otra suelta sin pedir nada
+        p = centro(e.M, ids["1"])
+        e.colocar("accion:continua", p)
         self.assertEqual((pedidas, len(e.ed.draft_actions())), ([], 2))
+        self.assertNotEqual(centro(e.M, ids["1"]), p)
+        e.colocar("accion:continua", QPointF(900, 600))
+        self.assertEqual((pedidas, len(e.ed.draft_actions())), ([], 3))
 
     def test_SEDI63_y_y_o_con_colores_distintos(self):
         """REQ-EDT-02: «y» y «o» siguen en Operadores pero se dibujan con colores distintos entre sí y del resto de
@@ -4746,77 +4752,53 @@ class Interfaz(unittest.TestCase):
         self.assertIsNone(e.quitar_variable(next(v["id"] for v in e.ed.model["variables"] if v["name"] == "Q7")))
         self.assertNotIn("Q7", d.ofrecidas())
 
-    def test_SEDI115_no_colocar_un_elemento_encima_de_otro(self):
-        """REQ-EDT-02: al soltar una ficha de la paleta o al terminar de mover (un elemento o un grupo de acciones), si su caja
-        (con un margen de 8) se solapa con la de una etapa, transición, barra o acción, no se coloca (desde la paleta no se
-        crea; al mover vuelve a su sitio) y se avisa con «No se puede poner encima de otro elemento»; durante el arrastre se
-        ve en rojo con el cursor de prohibido; pegar una acción a otra (imán) sigue funcionando."""
-        from escritorio.edicion import MSG_SOLAPE
+    def test_SEDI115_colocar_aparta_y_arrastrar_busca_un_hueco(self):
+        """REQ-EDT-02: el catálogo se aplica en la paleta, los arrastres y el imán de las acciones."""
         w = self.w
         e, ids, ts = self.secuencial()
         e.nueva_variable("Q00", "output")
         self.assertIsNone(e.poner_accion(ids["1"], {"tipo": "continua", "variable": "Q00"}))
         w.show()
         QApplication.processEvents()
-        self.assertEqual(MSG_SOLAPE, "No se puede poner encima de otro elemento")
-        # desde la paleta: encima de una etapa, de una transición y de una acción, no
-        n = (len(e.M["steps"]), len(e.M["transitions"]), len(e.M["bars"]))
-        for ficha, p in (("etapa", centro(e.M, ids["0"])), ("etapa", centro(e.M, ids["0"]) + QPointF(30, 10)),
-                         ("transicion", centro(e.M, ids["1"])), ("transicion", centro(e.M, ts["t1"]) + QPointF(0, 6)),
+        for ficha, p in (("etapa", centro(e.M, ids["0"])), ("transicion", centro(e.M, ids["1"])),
                          ("simultaneidad", centro(e.M, ids["0"]))):
+            antes, n = self.estado(e), len(e.ed.undo_stack)
             e.colocar(ficha, p)
-            self.assertEqual((len(e.M["steps"]), len(e.M["transitions"]), len(e.M["bars"])), n, (ficha, p))
-            self.assertEqual((e.mensaje, e.mensaje_info), (MSG_SOLAPE, True))
-        antes = len(e.ed.draft_actions())
+            self.assertEqual(len(e.ed.undo_stack), n + 1, ficha)
+            e.deshacer()
+            self.assertEqual(self.estado(e), antes)
         caja = next(c for c in w.diagrama.cajas_acciones if c["etapa"] == ids["1"])
         x, y, ancho, alto = caja["rect"]
-        e.colocar("accion:evento", QPointF(x + 10, y + alto / 2 + 6))  # encima, pero no a su lado: no cabe
-        self.assertEqual(len(e.ed.draft_actions()), antes)
-        # en un hueco libre sí
-        e.colocar("etapa", QPointF(100 + 400, 60))
-        self.assertEqual(len(e.M["steps"]), n[0] + 1)
-        # el imán sigue valiendo: pegada al lado derecho de una acción
         e.colocar("accion:continua", QPointF(x + ancho + 4, y + alto / 2))
         self.assertEqual(len(e.acciones(ids["1"])), 2, "se pega a la otra acción")
-        # sobrevolar: devuelve False y pone la caja en rojo
         self.assertFalse(e.sobrevolar("etapa", centro(e.M, ids["0"])))
-        self.assertEqual(len(w.diagrama.prohibidos), 1)
-        self.assertEqual(w.diagrama.viewport().cursor().shape(), Qt.CursorShape.ForbiddenCursor)
+        self.assertTrue(w.diagrama.prohibidos)
+        self.assertEqual(w.diagrama.viewport().cursor().shape(), Qt.CursorShape.CrossCursor)
         self.assertTrue(e.sobrevolar("etapa", QPointF(900, 400)))
-        self.assertEqual((len(w.diagrama.prohibidos), w.diagrama.viewport().cursor().shape()), (0, Qt.CursorShape.CrossCursor))
-        # al mover: una etapa soltada sobre otra vuelve a su sitio; en un hueco, se mueve
-        origen = posiciones_modelo(e)[ids["1"]]
-        c = centro(e.M, ids["1"])
-        e.prensar(c)
-        destino = centro(e.M, ids["0"]) + QPointF(4, 0)
+        self.assertFalse(w.diagrama.prohibidos)
+        origen, fija = centro(e.M, ids["1"]), centro(e.M, ids["0"])
+        e.prensar(origen)
+        destino = fija + QPointF(4, 0)
         e.mover(destino)
-        self.assertEqual(len(w.diagrama.prohibidos), 1, "en rojo mientras se arrastra")
+        self.assertTrue(w.diagrama.prohibidos)
         self.assertEqual(w.diagrama.viewport().cursor().shape(), Qt.CursorShape.ForbiddenCursor)
         e.soltar(destino)
-        self.assertEqual(posiciones_modelo(e)[ids["1"]], origen)
-        self.assertEqual((e.mensaje, e.mensaje_info), (MSG_SOLAPE, True))
-        self.assertEqual(len(w.diagrama.prohibidos), 0)
-        libre = QPointF(c.x() + 300, c.y())
-        e.prensar(c)
-        e.mover(libre)
-        self.assertEqual(len(w.diagrama.prohibidos), 0)
-        e.soltar(libre)
-        self.assertNotEqual(posiciones_modelo(e)[ids["1"]], origen)
-        # un grupo de acciones sueltas movido sobre una etapa vuelve; sobre otra acción, se pega
+        self.assertNotEqual(centro(e.M, ids["1"]), origen)
+        self.assertEqual(centro(e.M, ids["0"]), fija)
+        self.assertFalse(w.diagrama.prohibidos)
         d = e.poner_accion_suelta(QPointF(900, 500))
         c = centro_caja(w, d)
         e.prensar(c)
-        e.mover(centro(e.M, ids["0"]) + QPointF(60, 0))
-        self.assertEqual(len(w.diagrama.prohibidos), 1)
-        e.soltar(centro(e.M, ids["0"]) + QPointF(60, 0))
-        self.assertEqual(e._borrador(d).get("etapa"), None)
-        self.assertEqual(centro_caja(w, d), c, "vuelve a su sitio")
+        e.mover(fija + QPointF(60, 0))
+        self.assertTrue(w.diagrama.prohibidos)
+        e.soltar(fija + QPointF(60, 0))
+        self.assertIsNone(e._borrador(d).get("etapa"))
+        self.assertNotEqual(centro_caja(w, d), c)
 
     def test_SEDI116_lo_escrito_sin_confirmar_no_se_aplica_a_otro_elemento(self):
         """REQ-EDT-02: si el elemento mostrado en el panel de opciones cambia sin clic (deshacer, rehacer o selección por
-        código) con un campo a medio escribir, al perder el foco ese texto no se aplica al elemento nuevo; y una barra
-        soltada encima de una etapa avisa como los demás elementos."""
-        from escritorio.edicion import MSG_SOLAPE
+        código) con un campo a medio escribir, al perder el foco ese texto no se aplica al elemento nuevo."""
+
         w = self.w
         e, ids, ts = self.secuencial()
         e.nueva_variable("CT", "internal", {"kind": "int"})
@@ -4844,11 +4826,7 @@ class Interfaz(unittest.TestCase):
         w.props.s_comentario.setFocus()
         QApplication.processEvents()
         self.assertEqual((e.nombres[ids["0"]], e.nombres[ids["1"]]), ("0", "1"))
-        # una barra encima de una etapa: sin crearse y con el aviso
-        n = len(e.M["bars"])
-        e.mensaje = ""
-        e.colocar("simultaneidad", centro(e.M, ids["0"]))
-        self.assertEqual((len(e.M["bars"]), e.mensaje, e.mensaje_info), (n, MSG_SOLAPE, True))
+
 
 
     def test_SEDI118_nombres_de_variable_con_cifra_delante(self):
@@ -5375,10 +5353,12 @@ class Interfaz(unittest.TestCase):
         e.ed.move(s2, 600, 220)
         e.cambia()
         pos0, pila, modelo = posiciones_modelo(e), len(e.ed.undo_stack), copy.deepcopy(e.ed.model)
-        self.assertEqual(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}), modulo.MSG_SOLAPE)
-        self.assertEqual((len(e.acciones(s1)), posiciones_modelo(e), len(e.ed.undo_stack)), (1, pos0, pila))
+        self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}))
+        self.assertGreater(posiciones_modelo(e)[ts["t2"]][1], pos0[ts["t2"]][1])
+        self.assertEqual(len(e.ed.undo_stack), pila + 1)
+        e.deshacer()
         self.assertEqual(e.ed.model, modelo)
-        self.assertEqual(e.parpadeo.ids, {s1})
+        self.assertEqual(posiciones_modelo(e), pos0)
         e.colocar_acciones(s1, "fila")
         e.ed.move(s2, 220, 220)
         e.cambia()
@@ -5670,13 +5650,13 @@ class Interfaz(unittest.TestCase):
         e, ids, ts, s2 = self._captura1()
         s1 = ids["1"]
         self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q00"}))
-        self._poner_etapa(e, s2, 158)  # la caja de 80 llega a 228; la etapa 2 empieza a 236 (con el margen): cabe justo
+        self._poner_etapa(e, s2, 152)  # quedan dos unidades junto a la caja antes de cambiar de tipo
         pos0, pila = posiciones_modelo(e), len(e.ed.undo_stack)
         e.tipo_accion(e.acciones(s1)[0]["id"], "condicionada")  # sin condición, mide lo mismo
         self.assertEqual(posiciones_modelo(e), pos0)
         pila = len(e.ed.undo_stack)
         e.tipo_accion(e.acciones(s1)[0]["id"], "activacion")  # unos píxeles más ancha
-        self.assertGreater(posiciones_modelo(e)[s2][0], 158)
+        self.assertGreater(posiciones_modelo(e)[s2][0], 152)
         self.assertEqual(len(e.ed.undo_stack), pila + 1)
         self.assertEqual((self._solapes_de_acciones(e), e.mensaje), ([], ""))
         e.deshacer()
@@ -5742,13 +5722,17 @@ class Interfaz(unittest.TestCase):
         s1 = ids["1"]
         self.assertIsNone(e.poner_accion(s1, {"tipo": "continua", "variable": "Q00"}))
         pos0, pila = posiciones_modelo(e), len(e.ed.undo_stack)
-        real, vistos = e._choques, []
+        real, vistos = e._catalogo_hueco, []
+        vista_inicial = e.M
 
-        def terco(clave, disposicion):  # el primer resultado, siempre: como si lo desplazado no bastara
+        def terco(M):
+            if M is vista_inicial:
+                return real(M)
             if not vistos:
-                vistos.extend(real(clave, disposicion))
-            return list(vistos)
-        e._choques = terco
+                vistos.append(real(M))
+            return vistos[0]
+
+        e._catalogo_hueco = terco
         self.assertEqual(e.poner_accion(s1, {"tipo": "continua", "variable": "Q01"}), modulo.MSG_SOLAPE)
         self.assertTrue(vistos, "había con qué chocar")
         self.assertEqual((posiciones_modelo(e), len(e.ed.undo_stack)), (pos0, pila))
@@ -5787,13 +5771,14 @@ class Interfaz(unittest.TestCase):
         e.deshacer()
         rehacer = list(e.ed.redo_stack)
         self.assertEqual(len(rehacer), 1)
-        real, vistos = e._choques, []
+        real, vistos = e._catalogo_hueco, []
 
-        def terco(clave, disposicion):
+        def terco(M):
             if not vistos:
-                vistos.extend(real(clave, disposicion))
-            return list(vistos)
-        e._choques = terco
+                vistos.append(real(M))
+            return vistos[0]
+
+        e._catalogo_hueco = terco
         pos0 = posiciones_modelo(e)
         self.assertFalse(e._despejar(s1))
         self.assertTrue(vistos)
@@ -5887,7 +5872,7 @@ class Interfaz(unittest.TestCase):
     def test_SEDI171_soltar_la_ficha_macroetapa_crea_la_macroetapa_con_su_expansion(self):
         """REQ-EDT-02, REQ-JER-04, REQ-MOD-07, REQ-EDT-05: soltar «Macroetapa» crea la macroetapa en el punto, con su
         expansión (un parcial nuevo dentro del raíz con su entrada y su salida) a la derecha, en una sola operación de
-        deshacer; si esa columna está ocupada la corre a la derecha; encima de otro elemento no se coloca."""
+        deshacer; si esa columna está ocupada la corre a la derecha; al soltar encima, aparta la macroetapa anterior."""
         from escritorio.diagrama import cajas_parciales
         w, e = self.vacio()
         n = len(e.ed.undo_stack)
@@ -5925,11 +5910,17 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((m2["label"], posiciones_modelo(e)[x2.entry]), ("M2", (600.0, 400.0)))
         a, b = (cajas_parciales(e.M)[p] for p in (exp["partialRef"], x2.partial))
         self.assertTrue(a["x1"] < b["x0"] or b["x1"] < a["x0"], "las dos zonas no se tocan")
-        # encima de otro elemento no se coloca
+        # Soltar sobre la primera macroetapa crea otra en el mismo sitio y abre hueco.
         n = len(e.ed.undo_stack)
-        self.soltar_ficha("macroetapa", centro(e.M, mac["id"]))
-        self.assertEqual((len(e.ed.undo_stack), e.mensaje, len(e.ed.model["hierarchy"]["macros"])),
-                         (n, "No se puede poner encima de otro elemento", 2))
+        antes = self.estado(e)
+        punto = centro(e.M, mac["id"])
+        self.soltar_ficha("macroetapa", punto)
+        nueva, = e.sel
+        self.assertEqual(centro(e.M, nueva), punto)
+        self.assertNotEqual(centro(e.M, mac["id"]), punto)
+        self.assertEqual((len(e.ed.undo_stack), len(e.ed.model["hierarchy"]["macros"])), (n + 1, 3))
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
 
     def test_SEDI172_lo_soltado_en_el_marco_de_la_expansion_es_de_su_parcial(self):
         """REQ-JER-04, REQ-MOD-07, REQ-EDT-02: lo que se suelta dentro de la zona de una expansión (etapa, encapsulante,
@@ -6690,10 +6681,12 @@ class Interfaz(unittest.TestCase):
         self.assertTrue(e.borrar())
         self.assertEqual((e.ed.model["forces"], len(e.ed.undo_stack)), ([], n + 1))
         e.deshacer()
-        # nada se coloca encima de su caja (se cuenta como un elemento más)
+        # La caja de la orden cuenta para abrir hueco al soltar una etapa.
         n = len(e.ed.undo_stack)
-        self.soltar_ficha("etapa", self.centro_orden(w, fid))
-        self.assertEqual((len(e.ed.undo_stack), e.mensaje), (n, "No se puede poner encima de otro elemento"))
+        punto = self.centro_orden(w, fid)
+        self.soltar_ficha("etapa", punto)
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        self.assertNotEqual(self.centro_orden(w, fid), punto)
 
     def test_SEDI185_el_panel_de_opciones_muestra_la_ficha_de_jerarquia_con_los_botones_del_menu(self):
         """REQ-EDT-08, REQ-JER-07, REQ-EDT-09: al seleccionar una macroetapa, una encapsulante, una etapa de un recinto, la
@@ -6926,7 +6919,7 @@ class Interfaz(unittest.TestCase):
         self.assertEqual((self.estado(e), cajas_parciales(e.M)[r]), (antes, c0))
         e.rehacer()
         self.assertEqual(self.estado(e), despues)
-        # no encima de otro elemento ni del marco de otro parcial: vuelve a su sitio con el aviso
+        # Sobre otra etapa, el recinto se queda en un hueco cercano.
         e.colocar("etapa", QPointF(c1["x0"] + 600, c1["y0"] + 40))
         otra = e.sel[0]
         n, antes = len(e.ed.undo_stack), self.estado(e)
@@ -6937,19 +6930,24 @@ class Interfaz(unittest.TestCase):
         e.mover(sobre)
         self.assertTrue(e.diagrama.prohibidos, "en rojo mientras tapa algo")
         e.soltar(sobre)
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack), e.mensaje), (antes, n, "No se puede poner encima de otro elemento"))
-        # el marco de otro parcial (otro recinto vacío): tampoco, aunque no tape ninguna etapa
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        self.assertNotEqual(cajas_parciales(e.M)[r], c1)
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
+        # Dos marcos coincidentes requieren salir del radio de búsqueda.
         r2 = e.anadir_recinto(h)
         otro = cajas_parciales(e.M)[r2]
         n, antes = len(e.ed.undo_stack), self.estado(e)
         c1 = cajas_parciales(e.M)[r]
         origen = QPointF(c1["x0"], c1["y0"] + 60)
         e.prensar(origen)
-        sobre = QPointF(otro["x0"] - 90, otro["y0"] + 20 + 60)  # la mitad de un marco sobre la mitad del otro
+        sobre = QPointF(otro["x0"], otro["y0"] + 60)
         e.mover(sobre)
         self.assertTrue(e.diagrama.prohibidos)
         e.soltar(sobre)
-        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
+        self.assertEqual(len(e.ed.undo_stack), n)
+        self.assertEqual(cajas_parciales(e.M)[r2], otro)
+        self.assertEqual(self.estado(e), antes)
         # El marco con etapas también se arrastra por el borde, en una operación reversible.
         self.soltar_ficha("etapa", QPointF((c1["x0"] + c1["x1"]) / 2, (c1["y0"] + c1["y1"]) / 2))
         sid = e.sel[0]

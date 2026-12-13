@@ -7,7 +7,7 @@ from grafcet.routing import TALLO_T, orientacion, punto_t
 from .acciones import acciones_etapa, extra, geometria_acciones
 from .base import H, MARGEN_MARCO_X, MARGEN_MARCO_Y, SX, TB, VACIO_H, VACIO_W
 from .base import MedirComentario, MedirTexto, Punto, Rect, barra, posiciones
-from .choques import MARGEN_SOLAPE
+from .choques import MARGEN_DISTRIBUCION
 from .enlaces import _vigentes, cajas_simultaneidad, enlaces
 from .textos import MARGEN_COMENTARIO, hay_comentarios_anclados, rects_comentarios, rects_textos_t
 
@@ -468,7 +468,7 @@ def desplazamientos_marcos(
     M: dict[str, Any],
     cajas: dict[str, dict[str, float]],
     *,
-    margen: float = MARGEN_SOLAPE,
+    margen: float = MARGEN_DISTRIBUCION,
     ignorar: set[str] | frozenset[str] = frozenset(),
 ) -> dict[str, float]:
     """Desplazamiento horizontal mínimo por parcial para que ningún par no anidado quede a menos de `margen`."""

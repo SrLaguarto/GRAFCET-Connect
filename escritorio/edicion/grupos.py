@@ -91,18 +91,22 @@ class _Grupos:
             sid = elemento.get("stepRef") or elemento["sourceStepRef"]
         return sid, self._pegar_a_etapa(ids, sid, objetivo)
 
-    def pegar(self, ids: list[str], objetivo: str) -> None:
+    def pegar(self, ids: list[str], objetivo: str, *, empujar: bool = True) -> bool:
         """Pega una acción suelta (o un grupo) detrás de otra acción: pasa a su etapa o a su grupo, en una sola operación
         de deshacer."""
         con_destino = self._ordenes_con_destino(ids)
         destino: list[Any] = [(None, [])]
-        motivo = self._atomico("pegar acciones", lambda: destino.__setitem__(0, self._pegar(ids, objetivo)))
-        self._decir(motivo)
+        motivo = self._atomico(
+            "pegar acciones", lambda: destino.__setitem__(0, self._pegar(ids, objetivo)), empujar=empujar,
+        )
         if motivo:
-            self.parpadear(ids)
-            self.cambiado.emit()
-            return
+            if empujar:
+                self._decir(motivo)
+                self.parpadear(ids)
+                self.cambiado.emit()
+            return False
         self._tras_pegar(ids, *destino[0], con_destino)
+        return True
 
     def _tras_pegar(
         self,
@@ -134,21 +138,26 @@ class _Grupos:
             self.informar(MSG_ORDEN_DESTINO_VACIADO)
             self.cambiado.emit()
 
-    def unir_accion(self, did: str, sid: str) -> None:
+    def unir_accion(self, did: str, sid: str, *, empujar: bool = True) -> bool:
         """Une una acción suelta (con las que lleva pegadas) a una etapa, al final de sus acciones. Las completas pasan a
         ser acciones del modelo; las que no, quedan unidas como borradores y, si es una sola, se abre Editar."""
         if not self._es_borrador(did):
-            return
+            return False
         ids = self._ids_grupo(did)
         con_destino = self._ordenes_con_destino(ids)
         promovidas: list[str] = []
-        motivo = self._atomico("unir acciones a la etapa", lambda: promovidas.extend(self._pegar_a_etapa(ids, sid, None)))
-        self._decir(motivo)
+        motivo = self._atomico(
+            "unir acciones a la etapa", lambda: promovidas.extend(self._pegar_a_etapa(ids, sid, None)),
+            empujar=empujar,
+        )
         if motivo:
-            self.parpadear(ids)
-            self.cambiado.emit()
-            return
+            if empujar:
+                self._decir(motivo)
+                self.parpadear(ids)
+                self.cambiado.emit()
+            return False
         self._tras_pegar(ids, sid, promovidas, con_destino)
+        return True
 
     def _separar_todas(self, sid: str) -> list[str]:
         """Las acciones de la etapa dejan de estar unidas a ella: una sola queda suelta sin grupo; dos o más quedan

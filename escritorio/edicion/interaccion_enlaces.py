@@ -10,7 +10,7 @@ from ..geometria.base import ajustar
 from ..geometria.enlaces import IMAN
 from ..geometria.orientacion import orientacion_automatica
 from ..diagrama import SX, anclas, enlaces, posiciones
-from .constantes import DY, HUECOS_DEBAJO, MSG_SOLAPE, MSG_TRAZO_ENCIMA, RADIO_UNION, RADIO_UNION_MAX
+from .constantes import DY, RADIO_UNION, RADIO_UNION_MAX
 from .utilidades import etiqueta_etapa_nueva
 
 
@@ -95,7 +95,9 @@ class _Enlaces:
         if x_dest != x_n:
             self.ed.move(nuevo, x_dest, y_n)
 
-    def _unir_cercanos(self, ids: set[str], *, vista_actual: bool = False, alinear: bool = False) -> bool:
+    def _unir_cercanos(
+        self, ids: set[str], *, vista_actual: bool = False, alinear: bool = False, empujar: bool = True,
+    ) -> bool:
         """Une el par de puntos libres compatibles más cercano, dentro del mismo paso de deshacer."""
         if not vista_actual and not self._vista_al_dia():
             self.reconstruir()
@@ -141,8 +143,9 @@ class _Enlaces:
                 self._alinear_union_en_columna(a["id"], b["id"])
             elif b["id"] in ids and a["id"] not in ids:
                 self._alinear_union_en_columna(b["id"], a["id"])
-        self.unir(*mejor)
-        return True
+        if mejor[0]["lado"] == "izq":
+            return self.unir_accion(mejor[0]["id"], mejor[1]["id"], empujar=empujar)
+        return self.conectar(mejor[0]["id"], mejor[1]["id"], empujar=empujar)
 
     @staticmethod
     def _num(v: float) -> str:
@@ -286,7 +289,9 @@ class _Enlaces:
             altura = self._altura_centrar_rama(base, (x, y))
             if altura is not None:
                 route_pre = {"middleY": self._num(altura)}
-        with ed.group("abrir rama"):
+        hechos = []
+
+        def abrir():
             if es_paso:
                 nuevo, _ = ed.add_transition(
                     parcial, "", [base] if abajo else [], [] if abajo else [base],
@@ -300,10 +305,16 @@ class _Enlaces:
                     to_transition=None if abajo else base,
                 )
             # y, si su otro punto queda muy cerca de uno libre compatible, también se une (P-IMP-114)
-            unido = self._unir_cercanos({nuevo})  # (ya rehízo la vista con el elemento en su sitio: si no unió nada, esa es la de ahora)
+            self._unir_cercanos({nuevo})
+            hechos.append(nuevo)
+        motivo = self._atomico("abrir rama", abrir, hueco=False, piezas=lambda: set(hechos), emitir=False)
+        if motivo:
+            self._rechazar_enlace(motivo, base, base)
+            return None
+        nuevo, = hechos
         self.sel = [nuevo]
         self.informar("Rama abierta: " + ("escribe la receptividad en las propiedades (doble clic en la transición)." if es_paso else "etapa nueva."))
-        self.cambia(reconstruir=unido)
+        self.cambiado.emit()
         return nuevo
 
     def _salidas_rama(self, origen: str) -> list[str]:
@@ -391,7 +402,10 @@ class _Enlaces:
                 self._centrar_rama(origen, nuevo, (x, y))
             self.sel = [nuevo]
 
-        motivo = self._atomico("insertar elemento intermedio", insertar, hueco=False, vista_actual=True, emitir=False)
+        motivo = self._atomico(
+            "insertar elemento intermedio", insertar, hueco=False, vista_actual=True,
+            emitir=False, piezas=lambda: {origen, *self.sel},
+        )
         if motivo:
             self._rechazar_enlace(motivo, origen, destino)
             return
@@ -476,19 +490,29 @@ class _Enlaces:
         elif ba or bb:
             barra_, otro = (origen, destino) if ba else (destino, origen)
             lado = self._lado_en_barra(barra_, otro)
-            try:
-                diag = self.ed.bar_link(barra_["id"], lado, otro["id"])
-                self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
-                if lado != barra_["lado"] and not diag:
-                    self.informar(f"«{self._nom(otro['id'])}» {'sale hacia la barra' if lado == 'arriba' else 'recibe de la barra'}: "
-                                  f"se ha unido por {'arriba' if lado == 'arriba' else 'abajo'}.")
-            except DiagnosticError as exc:
-                self.rechazar("; ".join(self.sust(d.message) for d in exc.diagnostics), barra_["id"], otro["id"])
-            self.cambia()
+            self._unir_barra(barra_, otro, lado)
         elif origen["lado"] == "abajo":  # el punto de abajo emite el enlace
             self.conectar(origen["id"], destino["id"])
         else:  # el punto de arriba lo recibe: se arrastra de la entrada de un elemento a lo que va antes
             self.conectar(destino["id"], origen["id"])
+
+    def _unir_barra(self, barra_, otro, lado):
+        bid, ident = barra_["id"], otro["id"]
+        resultado = []
+
+        def crear():
+            resultado.append(self.ed.bar_link(bid, lado, ident))
+
+        motivo = self._atomico("enlazar barra", crear, hueco=False, piezas={bid, ident}, emitir=False)
+        if motivo:
+            self._rechazar_enlace(motivo, bid, ident)
+            return
+        diag, = resultado
+        self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
+        if lado != barra_["lado"] and not diag:
+            sentido = "sale hacia la barra" if lado == "arriba" else "recibe de la barra"
+            self.informar(f"«{self._nom(ident)}» {sentido}: se ha unido por {lado}.")
+        self.cambiado.emit()
 
     def flecha_visible(self, ident: str) -> bool | None:
         """Si el enlace `ident` se dibuja ahora con su flecha de recorrido; None si no es un enlace."""
@@ -638,13 +662,13 @@ class _Enlaces:
         estilo.setdefault("route", {})["middleY"] = self._num(altura)
         self.ed.set_link_style(ident, estilo)
 
-    def conectar(self, origen: str, destino: str) -> None:
+    def conectar(self, origen: str, destino: str, *, empujar: bool = True) -> bool:
         """Une elementos alternos o inserta el elemento que falta entre dos del mismo tipo."""
         m = self.ed.model
         ids_t = {t["id"] for t in m["transitions"]}
         if (origen in ids_t and destino in ids_t) or (origen in self._pasos() and destino in self._pasos()):
             self._insertar_entre(origen, destino, origen in ids_t)
-            return
+            return True
         t = next((t for t in m["transitions"] if t["id"] in (origen, destino)), None)
         if t is not None:
             v = next(v for v in self.M["transitions"] if v["id"] == t["id"])
@@ -656,38 +680,29 @@ class _Enlaces:
                     "varias en una misma transición son una simultaneidad; usa una barra de «Simultaneidad».",
                     origen, destino,
                 )
-                return
-        try:
-            with self.ed.group("conectar"):
-                diag = self.ed.connect(origen, destino)
-                movida = self._separar_ramas(origen, destino)
-                tid_c = destino if destino in ids_t else origen if origen in ids_t else None
-                if tid_c is not None:
-                    self._ajustar_orientacion((tid_c,), despejar_rama=True, reconstruir_final=False)
-                if destino in ids_t and origen in self._pasos() and not v["simulPre"]:
-                    self._centrar_rama(origen, destino, tuple(movida[1:]) if movida else self.layout()[destino])
-            self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
-        except DiagnosticError as exc:
-            self.rechazar("; ".join(self.sust(d.message) for d in exc.diagnostics), origen, destino)
-            self.cambia()
-            return
-        self.cambia(emitir=False)
-        encima = self._avisar_trazo_encima(t["id"], origen if destino == t["id"] else destino)
-        self.cambiado.emit()
-        self._marcar_encima(encima)
+                return False
+        diagnosticos = []
 
-    def _avisar_trazo_encima(self, tid: str, sid: str) -> list[QRectF]:
-        """Tras unir una etapa con una transición: si el enlace nuevo pasa por encima de un elemento ajeno, se queda como está (unir
-        era la intención) pero se avisa y parpadea. El trazado automático solo rodea las vueltas (`grafcet.routing`, carriles) y los
-        comentarios; un enlace que baja no tiene desvío posible. Devuelve las cajas que cruzan, para marcarlas tras redibujar."""
-        rutas = [r for r in enlaces(self.M) if r["tid"] == tid and r["sid"] == sid]
-        malas = self._encima_de_rutas(rutas, set())
-        if not malas:
-            return []
-        if not self.mensaje:
-            self.informar(MSG_TRAZO_ENCIMA)
-        self.parpadear(list(malas))
-        return [caja for cajas in malas.values() for caja in cajas]
+        def crear():
+            diagnosticos.append(self.ed.connect(origen, destino))
+            movida = self._separar_ramas(origen, destino)
+            tid_c = destino if destino in ids_t else origen if origen in ids_t else None
+            if tid_c is not None:
+                self._ajustar_orientacion((tid_c,), despejar_rama=True, reconstruir_final=False)
+            if destino in ids_t and origen in self._pasos() and not v["simulPre"]:
+                self._centrar_rama(origen, destino, tuple(movida[1:]) if movida else self.layout()[destino])
+
+        motivo = self._atomico(
+            "conectar", crear, hueco=False, piezas={origen, destino}, empujar=empujar, emitir=False,
+        )
+        if motivo and empujar:
+            self._rechazar_enlace(motivo, origen, destino)
+        if motivo:
+            return False
+        diag, = diagnosticos
+        self.mensaje = f"{diag.code}: {self.sust(diag.message)}" if diag else ""
+        self.cambiado.emit()
+        return True
 
     def _crear_debajo(self, ident: str, extra: float) -> list[str] | None:
         """Lo que crea «Añadir debajo» bajo `ident`, `extra` más abajo de lo normal: sus ID (el último, lo que queda
@@ -728,32 +743,24 @@ class _Enlaces:
         self.cambiado.emit()
         return None
 
-    def _debajo_encima(self, ident: str, nuevos: list[str]) -> bool:
-        """Si lo que creó «Añadir debajo» (ya dibujado) queda encima de un elemento ajeno: sus cajas o sus enlaces."""
-        propios = set(nuevos)
-        pares = (par for par in self._pares_solape(propios) if not set(par) <= propios | {ident})
-        return any(True for _ in pares) or bool(self._tramos_encima(propios, completos=False))
-
     def anadir_debajo(self) -> str | None:
-        """Con una etapa seleccionada: transición y etapa enlazadas debajo. Con una transición: la etapa que sigue. Si lo de
-        debajo cae encima de otro elemento (o su enlace lo atraviesa), se prueba más abajo, de DY en DY, hasta HUECOS_DEBAJO
-        sitios; si no hay hueco, no se añade nada y se avisa."""
+        """Añade a la distancia estándar y aparta lo que ocupa el hueco, en un solo deshacer."""
         if len(self.sel) != 1 or self.sel[0] not in posiciones(self.M):
             self.mensaje = "Selecciona una etapa o una transición."
             self.cambiado.emit()
             return None
         ident = self.sel[0]
-        for k in range(HUECOS_DEBAJO):
-            hasta = self._punto_de_deshacer()
-            nuevos = self._crear_debajo(ident, k * DY)
-            if nuevos is None:
-                return None
-            self.reconstruir()
-            if not self._debajo_encima(ident, nuevos):
-                self.sel = [nuevos[-1]]
-                self.cambia()
-                return nuevos[-1]
-            self._deshacer_hasta(hasta)
-        self.informar(MSG_SOLAPE)
+        nuevos = []
+
+        def hacer():
+            nuevos.extend(self._crear_debajo(ident, 0) or ())
+
+        motivo = self._atomico(
+            "añadir debajo", hacer, hueco=False, piezas=lambda: set(nuevos), emitir=False,
+        )
+        if motivo:
+            self.rechazar(motivo, ident)
+        elif nuevos:
+            self.sel = [nuevos[-1]]
         self.cambiado.emit()
-        return None
+        return nuevos[-1] if nuevos and not motivo else None

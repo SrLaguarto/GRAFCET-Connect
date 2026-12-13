@@ -17,47 +17,56 @@ class _Gestos:
         return punto_modelo(p.toTuple())
 
     def colocar(self, tipo: str, p: QPointF) -> None:
-        """Un elemento de la paleta soltado en el dibujo: «etapa», «encapsulante», «macroetapa», «parcial», «transicion»,
-        «simultaneidad», «forzado» o «accion:<tipo>» (continua, condicionada, activacion, desactivacion, evento; «accion» a secas
-        es una continua). Si su caja quedaría encima de la de otro elemento (con un margen pequeño), no se coloca (un grafcet
-        parcial tampoco, encima de otro marco); una acción que toca a otra se pega a ella. Una etapa, una encapsulante, una
-        macroetapa o una transición pertenece al parcial en cuyo marco se suelta (`parcial_en`): una expansión, un recinto; fuera
-        de todo marco, al raíz. Un «parcial» crea un grafcet parcial nuevo y vacío, con su marco (`poner_parcial`). Una orden de
-        forzado se suelta como una acción (`poner_orden_ficha`): suelta, sin efecto en la simulación hasta que se configura y se
-        une a una etapa; soltada sobre una etapa, se une a ella."""
+        """Coloca la ficha y, si ocupa sitio, aparta lo que la rodea en el mismo deshacer."""
         if tipo in ("texto", "imagen"):
             self.poner_anotacion(tipo, p)
-            return
-        if tipo == "forzado":
+        elif tipo == "forzado":
             self.poner_orden_ficha(p)
-            return
-        if self._huella_ficha(tipo, p):
-            self.informar(MSG_SOLAPE_PARCIAL if tipo == "parcial" else MSG_SOLAPE)
-            self.cambiado.emit()
-            return
-        if tipo == "parcial":
+        elif tipo == "parcial":
             self.poner_parcial(p)
-        elif tipo in ("etapa", "etapa_inicial", "encapsulante", "transicion"):
-            with self.ed.group("colocar"):  # (con su enlace, si queda muy cerca de un punto de unión libre: un solo paso)
-                if tipo == "transicion":
-                    nuevo = self.poner_transicion(p)
-                else:
-                    nuevo = self.poner_etapa(p, inicial=tipo == "etapa_inicial", tipo="enclosing" if tipo == "encapsulante" else "ordinary")
-                aviso = self._mensaje if self.mensaje_info else ""  # p. ej. «con su recinto G1»: es de esta operación
-                unido = self._unir_cercanos({nuevo}, vista_actual=True, alinear=True)
-            if aviso and not self._mensaje:
-                self.informar(aviso)
-            if unido:
-                self.cambia()
         elif tipo == "macroetapa":
             self.poner_macro(p)
-        elif tipo in ("simultaneidad", "simultaneidad:apertura", "simultaneidad:cierre"):
-            self.poner_barra(p, "Y")
         elif tipo == "accion" or tipo.startswith("accion:"):
             with self.ed.group("colocar acción"):
                 did = self.poner_accion_suelta(p, tipo.partition(":")[2] or "continua", vista_actual=True)
                 if did:
                     self._unir_cercanos({did}, vista_actual=True)
+        else:
+            self._colocar_nodo_o_barra(tipo, p)
+
+    def _colocar_nodo_o_barra(self, tipo, p):
+        nuevos = set()
+        final = [None]
+
+        def hacer():
+            if tipo.startswith("simultaneidad"):
+                nuevos.add(self.poner_barra(p, "Y"))
+                return
+            if tipo == "transicion":
+                nuevo = self.poner_transicion(p)
+            else:
+                nuevo = self.poner_etapa(
+                    p, inicial=tipo == "etapa_inicial", tipo="enclosing" if tipo == "encapsulante" else "ordinary",
+                )
+            nuevos.add(nuevo)
+            aviso = self._mensaje if self.mensaje_info else ""
+            self._unir_cercanos({nuevo}, vista_actual=True, alinear=True)
+            if aviso and not self._mensaje:
+                self.informar(aviso)
+            if self._mensaje:
+                final[0] = (self._mensaje, self.mensaje_info)
+
+        if tipo in ("etapa", "etapa_inicial", "encapsulante", "transicion") or tipo.startswith("simultaneidad"):
+            motivo = self._atomico("colocar", hacer, hueco=False, piezas=nuevos, emitir=False)
+            if motivo:
+                self.rechazar(motivo)
+            elif final[0] is not None:
+                texto, info = final[0]
+                if info:
+                    self.informar(texto)
+                else:
+                    self.mensaje = texto
+            self.cambiado.emit()
 
     def _zoom(self) -> float:
         escala = getattr(self.diagrama, "escala", None)
@@ -307,7 +316,20 @@ class _Gestos:
             accion_debajo=lambda: bool(self.accion_en(p) or self.marca_en(p) or self.orden_en(p)),
         )
 
+    def cancelar_enlace(self) -> bool:
+        if self.enlace is None:
+            return False
+        self.enlace = None
+        self._clave_antes = self._cajas_gesto = None
+        if self.diagrama is not None:
+            self.diagrama.trazo_provisional(None)
+            self.diagrama.marcar_anclas([])
+        return True
+
     def mover(self, p: QPointF, event: Any = None) -> bool:
+        if event is not None and not event.buttons() & Qt.MouseButton.LeftButton:
+            if self.cancelar_enlace():
+                return True
         a = self.arrastre
         if a and a.get("tipo") in ("anotacion", "tamano_anotacion"):
             if a["tipo"] == "anotacion":
@@ -323,16 +345,12 @@ class _Gestos:
             a["movido"] = True
             self.reconstruir()
             self.redibujar.emit()
-            self._marcar_solape(a)
+            self._marcar_solape(a, p if a["tipo"] == "anotacion" else None)
             return True
         if a and a.get("tipo") in ("flecha", "tramo"):
             if (p-a["start"]).manhattanLength() < 3 and not a["movido"]:
                 return True
-            if a["tipo"] == "flecha":
-                segment, ratio = project_on_link(a["pts"], p.toTuple())
-                a["style"].setdefault("arrows", {}).setdefault(self.flecha, {}).update(segment=segment, ratio=str(ratio))
-            else:
-                self._mover_tramo(a, p)
+            self._ajustar_trazo_arrastrado(a, p)
             a["movido"] = True
             self.reconstruir()
             self.redibujar.emit()
@@ -347,7 +365,7 @@ class _Gestos:
             if a["movido"] and self.diagrama is not None:  # si toca otra acción, el lado donde se pegaría
                 iman = self._iman_del_arrastre(a, p)
                 self.diagrama.marcar_iman(iman["linea"] if iman else None)
-                self._marcar_solape(None if iman else a)
+                self._marcar_solape(None if iman else a, p)
             return True
         if a and a.get("tipo") == "estirar":
             gx = ajustar(p.x() - SX)
@@ -373,7 +391,7 @@ class _Gestos:
                 self._fotograma()
                 self.redibujar.emit()
             if a["movido"]:
-                self._marcar_solape(None if self._marcar_marco_destino(a, p) else a)
+                self._marcar_solape(None if self._marcar_marco_destino(a, p) else a, p)
             return True
         if a:
             x, y = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
@@ -383,7 +401,7 @@ class _Gestos:
                 self._fotograma()
                 self.redibujar.emit()
             if a["movido"]:
-                self._marcar_solape(None if self._marcar_marco_destino(a, p) else a)
+                self._marcar_solape(None if self._marcar_marco_destino(a, p) else a, p)
             return True
         if self.lazo:
             lz = self.lazo
@@ -409,6 +427,14 @@ class _Gestos:
         if event is not None and not event.buttons():
             self.pasar(p)
         return False
+
+    def _ajustar_trazo_arrastrado(self, a, p):
+        if a["tipo"] == "flecha":
+            segmento, ratio = project_on_link(a["pts"], p.toTuple())
+            flecha = a["style"].setdefault("arrows", {}).setdefault(self.flecha, {})
+            flecha.update(segment=segmento, ratio=str(ratio))
+        else:
+            self._mover_tramo(a, p)
 
     def _destino(self, p: QPointF, origen: dict[str, Any] | None = None) -> dict[str, Any] | None:
         """El punto de unión al que llegaría un enlace soltado en p: el más cercano, o el de una acción suelta bajo el
@@ -454,8 +480,14 @@ class _Gestos:
             if self.diagrama is not None and hasattr(self.diagrama, "marcar_destino"):
                 self.diagrama.marcar_destino(None)
             if a.get("tipo") in ("anotacion","tamano_anotacion"):
-                if a["movido"] and self._hay_solape(a):
-                    return self._devolver(a["id"])  # encima de otro elemento: vuelve a su sitio
+                if a["movido"]:
+                    if a["tipo"] == "tamano_anotacion":
+                        datos = {k: a[k] for k in ("width", "height") if k in a}
+                        self._aplicar_edicion_anotacion(a["id"], datos)
+                        self._marcar_solape(None)
+                        return True
+                    if not self._buscar_hueco_arrastre(a, p):
+                        return self._devolver(a["id"])
                 self._marcar_solape(None)
                 if a["movido"]:
                     self.ed.update_annotation(a["id"], **{k: a[k] for k in ("x", "y", "width", "height") if k in a})
@@ -465,7 +497,7 @@ class _Gestos:
                 self._marcar_solape(None)
                 return self._soltar_en_marco(a, destino)
             if a.get("tipo") == "grupo":
-                return self._soltar_grupo(a)
+                return self._soltar_grupo(a, punto=p)
             if a.get("tipo") == "borrador" and self.diagrama is not None:
                 self.diagrama.marcar_iman(None)
             if a["movido"] and a.get("tipo") == "borrador":
@@ -473,23 +505,41 @@ class _Gestos:
                 if iman:  # tocaba otra acción: se pega a ella
                     self._marcar_solape(None)
                     self.reconstruir()
-                    self.pegar(a["ids"], iman["objetivo"])
-                    return True
-                if self._hay_solape(a):
+                    if self.pegar(a["ids"], iman["objetivo"], empujar=False):
+                        return True
+                    self.arrastre = a
+                    self.reconstruir()
+                    self.arrastre = None
+                if not self._buscar_hueco_arrastre(a, p):
                     return self._devolver(a["id"])
                 self._marcar_solape(None)
                 self.mover_grupo(a["ids"], a["x"], a["y"], unir=True)
                 return True
-            if a["movido"] and self._hay_solape(a):
-                return self._devolver(a["id"])  # encima de otro elemento: vuelve a su sitio
+            if a["movido"]:
+                tipo = a.get("tipo")
+                if tipo == "estirar":
+                    motivo = self._atomico(
+                        "estirar barra", lambda: self._estirar_barra(a),
+                        hueco=False, piezas={a["id"]}, emitir=False,
+                    )
+                    self._marcar_solape(None)
+                    if motivo:
+                        return self._devolver(a["id"])
+                    self.cambiado.emit()
+                    return True
+                cabe = (
+                    self._buscar_hueco_trazo(a, p) if tipo in ("flecha", "tramo")
+                    else self._buscar_hueco_arrastre(a, p)
+                )
+                if not cabe:
+                    return self._devolver(a["id"])
             self._marcar_solape(None)
             if a["movido"]:  # un arrastre entero es una sola operación de deshacer
                 if a.get("tipo") == "tramo" and (a["movimientos"] or a.get("mat_nodos") or a.get("mat_barras")):
                     self._mover_con_parciales(a["movimientos"], a, {a["id"]: a["style"]})
                 elif a.get("tipo") in ("flecha", "tramo"):
-                    self.ed.set_link_style(a["id"], a["style"])
-                elif a.get("tipo") == "estirar":
-                    self._estirar_barra(a)
+                    if a["style"] != self.ed.link_styles().get(a["id"], {}):
+                        self.ed.set_link_style(a["id"], a["style"])
                 elif a.get("tipo") == "barra":
                     if self._tiene_materializacion(a):
                         self._mover_con_parciales({a["id"]: (a["x"], a["y"])}, a)
@@ -498,7 +548,7 @@ class _Gestos:
                 else:
                     with self.ed.group("mover"):  # (y, si queda pegado a un punto de unión libre, su enlace: un solo paso)
                         self._mover_con_parciales({a["id"]: (a["x"], a["y"])}, a)
-                        unido = self._unir_cercanos({a["id"]})
+                        unido = self._unir_cercanos({a["id"]}, empujar=False)
                         girado = self._ajustar_orientacion_tras_mover({a["id"]})
                     # `_unir_cercanos` ya reconstruyó con el elemento en su sitio: si no unió nada, esa vista es la de ahora
                     self.cambia(reconstruir=unido or girado or bool(a.get("mat_notas")))
@@ -562,18 +612,24 @@ class _Gestos:
             return True
         return False
 
-    def _marcar_solape(self, a: dict[str, Any] | None) -> None:
+    def _marcar_solape(self, a: dict[str, Any] | None, punto: QPointF | None = None) -> None:
         """Mientras se arrastra `a`: en rojo (y con el cursor de prohibido) lo que no se puede colocar donde está; sin
         arrastre (None), lo quita."""
         if self.diagrama is None or not hasattr(self.diagrama, "marcar_prohibido"):
             return
         malas = self._malas_arrastre(a) if a else []
+        if malas and punto is not None and a is not None:
+            px, py = self._punto_arrastre(a, punto)
+            preciso = round(px - SX), round(py)
+            redondeado = a["x"], a["y"]
+            if preciso != redondeado:
+                if self._probar_posicion_arrastre(a, *preciso):
+                    self.redibujar.emit()
+                    malas = []
+                else:
+                    a.update(x=redondeado[0], y=redondeado[1])
+                    self._fotograma()
         self.diagrama.marcar_prohibido(malas or None)
-
-    def _marcar_encima(self, cajas: list[QRectF]) -> None:
-        """Deja marcado en rojo (hasta el próximo cambio del dibujo) lo que ya está colocado encima de otro elemento."""
-        if cajas and self.diagrama is not None and hasattr(self.diagrama, "marcar_prohibido"):
-            self.diagrama.marcar_prohibido(cajas, cursor=False)
 
     def _devolver(self, ident: str) -> bool:
         """Termina un arrastre prohibido y señala el elemento devuelto a su posición."""
@@ -584,9 +640,8 @@ class _Gestos:
         return True
 
     def sobrevolar(self, ficha: str, p: QPointF) -> bool:
-        """Una ficha que se arrastra desde la paleta pasa por encima del dibujo: una acción resalta el lado de la acción donde
-        se pegaría al soltarla; si quedaría encima de otro elemento se ve en rojo y no se puede soltar (devuelve False). Una orden de
-        forzado, sobre una etapa (o junto a su fila de acciones), resalta la etapa a la que se uniría; en otro sitio, como una acción."""
+        """Señala dónde se pegaría una ficha y las piezas que ocupan el lugar de suelta."""
+
         if self.diagrama is None:
             return True
         if ficha == "forzado" and (sid := self._etapa_para_orden(p)) is not None:
@@ -621,5 +676,5 @@ class _Gestos:
                 self.diagrama.marcar_destino(cajas_parciales(self.M).get(self.parcial_en(p)) if cae else None)
         self.diagrama.marcar_iman(iman["linea"] if iman else None)
         if hasattr(self.diagrama, "marcar_prohibido"):
-            self.diagrama.marcar_prohibido(malas or None)
+            self.diagrama.marcar_prohibido(malas or None, cursor=ficha == "parcial")
         return not malas

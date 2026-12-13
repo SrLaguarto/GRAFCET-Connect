@@ -133,20 +133,23 @@ class VueltaEditada(BaseQt):
                     self.assertEqual(post_nuevo["pts"][1][1], 300)
                     self.assertEqual(post_nuevo["pts"][-2][1], 32)
 
-    def test_P11_sin_hueco_conserva_posiciones_y_avisa(self):
-        """Sin hueco no se mueve nada; desde ENL4 (P-IMP-242) se avisa de que el texto queda encima."""
+    def test_P11_receptividad_larga_aparta_lo_que_estorba(self):
+        """Si la transición no se puede recolocar sola, la edición abre hueco en el resto del dibujo."""
+        from escritorio.geometria.huecos import choques, nuevos_choques
+
         e, t, _ = self.vuelta(bloqueo=True)
+        antes = self.estado(e)
         posiciones = e.layout()
-        enlaces = dg.enlaces(e.M)
+        cruces = list(choques(*e._catalogo_hueco(e.M)))
         formula = " AND ".join(["true"] * 13)
+        n = len(e.ed.undo_stack)
         e.poner_condicion(t, formula)
-        self.assertEqual(e.layout(), posiciones)
-        self.assertEqual(dg.enlaces(e.M), enlaces)
+        self.assertNotEqual(e.layout(), posiciones)
         self.assertEqual(e.texto_condicion(t), formula)
-        self.assertEqual(e.mensaje, "El texto de la transición queda encima de otro elemento: apártalo")
-        transicion = next(x for x in e.M["transitions"] if x["id"] == t)
-        _, texto = dg.rects_textos_t(transicion, *dg.posiciones(e.M)[t])
-        self.assertTrue(any(Rect(*texto.getRect()).intersects(r) for l in enlaces for r in segmentos(l["pts"])))
+        self.assertEqual(nuevos_choques(cruces, choques(*e._catalogo_hueco(e.M))), [])
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
 
 
 def contador(tipo="activation"):

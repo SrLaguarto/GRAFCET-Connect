@@ -2,14 +2,14 @@
 from __future__ import annotations
 
 from typing import Any, Callable
-from grafcet.diagnostics import Diagnostic, DiagnosticError
-from .constantes import MSG_SOLAPE
+from grafcet.diagnostics import DiagnosticError
 
 
 class _Historial:
     def _atomico(
         self, etiqueta: str, fn: Callable[[], Any], hueco: bool = True, vista_actual: bool = False,
         antes_de_notificar: Callable[[], None] | None = None, vista_al_final: bool = False, emitir: bool = True,
+        piezas=None, empujar: bool = True,
     ) -> str | None:
         """Varias operaciones como una sola de deshacer; si una falla, no queda ninguna y se devuelve el motivo. Con `hueco`
         (lo normal), lo que ensanchó o añadió acciones aparta lo que estorba; sin él, la operación ya cuida de dónde pone
@@ -20,13 +20,12 @@ class _Historial:
             with self.ed.group(etiqueta):
                 if not vista_actual and not self._vista_al_dia():
                     self.reconstruir()
-                antes = self._firmas() if hueco else {}
-                uniones = self._geometria_acciones()[1] if hueco else []
+                vista_anterior = self.M
+                antes = self._firmas() if hueco else None
                 fn()
-                if hueco:
-                    self._asegurar_hueco(antes)
-                    if self._acciones_encima(antes, uniones):
-                        raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+                if hueco or piezas is not None:
+                    propios = piezas() if callable(piezas) else piezas
+                    self._asegurar_hueco(vista_anterior, antes, propios or (), empujar=empujar)
         except DiagnosticError as exc:
             while len(self.ed.undo_stack) > n:
                 self.ed.undo()
@@ -41,7 +40,7 @@ class _Historial:
         # Con `hueco`, `_asegurar_hueco` acaba con la vista rehecha (y `_despejar` la rehace tras cada desplazamiento): rehacerla otra vez
         # daría la misma, salvo que `antes_de_notificar` toque el modelo o las posiciones. Cada `reconstruir` cuesta ~0,75 s en un proyecto de 108 etapas.
         necesita_vista = not (
-            (hueco and (vista_actual or antes_de_notificar is None))
+            ((hueco or piezas is not None) and (vista_actual or antes_de_notificar is None))
             or vista_al_final
             or self._vista_al_dia()
         )

@@ -9,7 +9,7 @@ from .. import orden_acciones
 from ..geometria.acciones import IMAN_ACCION
 from ..geometria.base import ajustar
 from ..diagrama import ACT_LINK, H, SX, elemento_en, posiciones
-from .constantes import FORMAS_FORZADO, MSG_ORDEN_SIN_ETAPAS, MSG_SIN_DESTINO, MSG_SOLAPE
+from .constantes import FORMAS_FORZADO, MSG_ORDEN_SIN_ETAPAS, MSG_SIN_DESTINO
 
 
 class _Forzados:
@@ -355,10 +355,6 @@ class _Forzados:
         sid = self._etapa_para_orden(p)
         if sid is not None:
             return self._poner_orden_unida(sid)
-        if self._huella_ficha("forzado", p):
-            self.informar(MSG_SOLAPE)
-            self.cambiado.emit()
-            return None
         return self.poner_accion_suelta(p, "forzado") or None
 
     def _poner_orden_unida(self, sid: str) -> str | None:

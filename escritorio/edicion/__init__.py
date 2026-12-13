@@ -123,7 +123,6 @@ class Edicion(
         self.seleccion_aviso = ((), None)
         from ..vigencia_avisos import VigenciaAviso
         self.vigencia_aviso = VigenciaAviso(self.ed)
-        self._previas: tuple[Any, ...] = ()  # ver `_choques`
         self.opciones = normalize_options(None)
         self.diagrama: Any = None
         self.parpadeo = Parpadeo(self)  # lo que parpadea en naranja tras un error

@@ -9,7 +9,7 @@ from grafcet.routing import orientacion
 from . import enlaces, marcos, textos
 from .acciones import grupos_sueltos
 from .base import SX, MedirComentario, MedirTexto, Rect, cruza
-from .choques import MARGEN_SOLAPE
+from .choques import MARGEN_DISTRIBUCION
 from .indice_filas import IndiceFilas
 
 _ELEMENTOS = ("steps", "macros", "transitions", "bars", "annotations")
@@ -505,9 +505,9 @@ def _desplazamientos_raiz_en_franja(
         y1 = max(r.bottom() for r in rects)
         dx = 0.0
         for orig_x0, fy0, fx1, fy1 in movidos:
-            if x0 >= orig_x0 and y0 < fy1 + MARGEN_SOLAPE and fy0 < y1 + MARGEN_SOLAPE:
-                if x0 + dx < fx1 + MARGEN_SOLAPE:
-                    dx = max(dx, fx1 + MARGEN_SOLAPE - x0)
+            if x0 >= orig_x0 and y0 < fy1 + MARGEN_DISTRIBUCION and fy0 < y1 + MARGEN_DISTRIBUCION:
+                if x0 + dx < fx1 + MARGEN_DISTRIBUCION:
+                    dx = max(dx, fx1 + MARGEN_DISTRIBUCION - x0)
         if dx:
             for ident in grupo:
                 dxs[ident] = dx

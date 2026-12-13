@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import defaultdict
+from copy import deepcopy
 from fractions import Fraction
 from typing import Any
 from PySide6.QtCore import QPointF, QRectF
@@ -309,8 +310,11 @@ class _Arrastre:
         frag = self.copiar_fragmento(ids + barras)
         x0, y0 = self._esquina_fragmento(frag)
         punto = QPointF(x0 + a.get("despl_x", 0.0) + dx + SX, y0 + dy)
-        motivo = self._atomico("mover a otro marco", lambda: self._mover_fragmento(frag, punto, destino),
-                               hueco=False, emitir=False)
+        motivo = self._atomico(
+            "mover a otro marco",
+            lambda: self._mover_fragmento(frag, punto, destino, radio=geo_choques.RADIO_HUECO_ARRASTRE),
+            hueco=False, emitir=False,
+        )
         if motivo:
             self.rechazar(motivo, a["id"])
         else:
@@ -336,7 +340,64 @@ class _Arrastre:
             self.arrastre = None
         return self._soltar_grupo(a, unir=False)  # con las flechas no se une solo: es un ajuste fino
 
-    def _soltar_grupo(self, a: dict[str, Any], unir: bool = True) -> bool:
+    def _buscar_hueco_arrastre(self, a: dict[str, Any], punto: QPointF) -> bool:
+        if not self._hay_solape(a):
+            return True
+        x, y = a["x"], a["y"]
+        px, py = self._punto_arrastre(a, punto)
+        candidatos = geo_choques.posiciones_hueco(
+            (px, py), ancla=(x, y), radio=geo_choques.RADIO_HUECO_ARRASTRE,
+        )
+        self.arrastre = a
+        try:
+            # La rejilla no añade una separación obligatoria cuando redondear deja la pieza encima.
+            preciso = (round(px - SX), round(py))
+            if preciso != (x, y) and self._probar_posicion_arrastre(a, *preciso):
+                return True
+            return any(
+                self._probar_posicion_arrastre(a, x + dx, y + dy) for dx, dy in candidatos if dx or dy
+            )
+        finally:
+            self.arrastre = None
+
+    @staticmethod
+    def _punto_arrastre(a, punto):
+        """Punto de suelta de la pieza antes del redondeo de la rejilla, en coordenadas del dibujo."""
+        return punto.x() - a["dx"] - a.get("despl_x", 0.0), punto.y() - a["dy"]
+
+    def _buscar_hueco_trazo(self, a, punto):
+        """Busca el punto más cercano que pueda alcanzar el tirador o la flecha sin tapar nada."""
+        if not self._hay_solape(a):
+            return True
+        eje = a["handle"]["axis"] if a["tipo"] == "tramo" else None
+        opciones = geo_choques.posiciones_hueco(
+            punto.toTuple(), ancla=(punto.x() - SX, punto.y()), radio=geo_choques.RADIO_HUECO_ARRASTRE,
+        )
+        vistos = [a["style"]]
+        try:
+            for dx, dy in opciones:
+                if (dx == dy == 0) or (eje == "x" and dy) or (eje == "y" and dx):
+                    continue
+                candidato = {**a, "style": deepcopy(a["style"])}
+                self.arrastre = candidato
+                self._ajustar_trazo_arrastrado(candidato, punto + QPointF(dx, dy))
+                if candidato["style"] in vistos:
+                    continue
+                vistos.append(candidato["style"])
+                self.reconstruir()
+                if not self._hay_solape(candidato):
+                    a.update(candidato)
+                    return True
+            return False
+        finally:
+            self.arrastre = None
+
+    def _probar_posicion_arrastre(self, a, x, y):
+        a.update(x=x, y=y)
+        self._fotograma()
+        return not self._hay_solape(a)
+
+    def _soltar_grupo(self, a: dict[str, Any], unir: bool = True, punto: QPointF | None = None) -> bool:
         """Termina el arrastre de varios seleccionados: sin haberse movido (un clic), la selección se queda en el elemento
         pulsado; encima de algo que no se mueve, vuelven a su sitio; si no, se mueven todos con una sola operación de
         deshacer, con las rutas de los enlaces entre ellos."""
@@ -344,7 +405,8 @@ class _Arrastre:
         if not a["movido"]:
             self.sel, self.accion, self.ver_accion = a["pendiente"]
         elif (a["x"], a["y"]) != (a["x0"], a["y0"]):
-            if self._hay_solape(a):
+            cabe = self._buscar_hueco_arrastre(a, punto) if punto is not None else not self._hay_solape(a)
+            if not cabe:
                 return self._devolver(a["id"])
             dx, dy = a["x"] - a["x0"], a["y"] - a["y0"]
             with self.ed.group("mover"):
@@ -354,7 +416,7 @@ class _Arrastre:
                     self._rutas_con_grupo(set(a["ids"]), dx, dy),
                 )
                 if unir:
-                    self._unir_cercanos(set(a["ids"]))
+                    self._unir_cercanos(set(a["ids"]), empujar=False)
                 self._ajustar_orientacion_tras_mover(set(a["ids"]))
         self.cambia()
         return True
@@ -379,5 +441,5 @@ class _Arrastre:
         with self.ed.group("mover"):
             self.ed.update_draft_actions({i: {"x": x, "y": y} for i in ids})
             if unir:
-                self._unir_cercanos(set(ids))
+                self._unir_cercanos(set(ids), empujar=False)
         self.cambia()

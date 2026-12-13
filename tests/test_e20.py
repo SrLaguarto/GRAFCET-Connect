@@ -282,12 +282,13 @@ class Ramas(BaseQt):
         self.assertAlmostEqual(pos2[tid_salto][0] - x61_2, 160.0)
 
         e3, s61_3, s63_3 = self._abrir_linea_larga()
+        s62_3 = next(s["id"] for s in e3.M["steps"] if s["label"] == "62")
         x61_3 = dg.posiciones(e3.M)[s61_3][0]
         e3.conectar(s61_3, s63_3)
         tid_entre = e3.sel[0]
         pos3 = dg.posiciones(e3.M)
-        self.assertEqual(pos3[s61_3][0], x61_3)
-        self.assertAlmostEqual(pos3[tid_entre][0] - x61_3, 160.0)
+        self.assertEqual([pos3[i][0] for i in (s61_3, s62_3, s63_3)], [x61_3, x61_3, x61_3])
+        self.assertAlmostEqual(pos3[tid_entre][0] - x61_3, 280.0)
 
     def test_linea_larga_colocar_paleta_y_separar_ramas_sin_desfase(self):
         for tipo, punto in (
@@ -306,14 +307,15 @@ class Ramas(BaseQt):
                 self.assertAlmostEqual(pos[nuevo][0], punto.x())
 
         e, s61, s63 = self._abrir_linea_larga()
+        s62 = next(s["id"] for s in e.M["steps"] if s["label"] == "62")
         x61 = dg.posiciones(e.M)[s61][0]
         pid = e.parcial_de(s61)
         tid, _ = e.ed.add_transition(pid, "", [], [s63], at=(3000, 620))
         e.reconstruir()
         e.conectar(s61, tid)
         pos = dg.posiciones(e.M)
-        self.assertEqual(pos[s61][0], x61)
-        self.assertAlmostEqual(pos[tid][0] - x61, 160.0)
+        self.assertEqual([pos[i][0] for i in (s61, s62, s63)], [x61, x61, x61])
+        self.assertAlmostEqual(pos[tid][0] - x61, 280.0)
 
     def _diagrama_encapsulado(self, *, comentario_raiz: bool = False, g1_desplazado: bool = False):
         _, e = self.vacio()

@@ -120,6 +120,9 @@ class PorGesto(TestCase):
     def test_SESC73_equidistanciar_hace_un_refresco_y_dos_vistas_y_deja_todo_al_dia(self):
         """REQ-EDT-01: Equidistanciar refresca la ventana una vez (con su mensaje) y rehace la `Vista` dos veces (antes 4), y
         paneles, estado y marcas quedan como tras un refresco completo."""
+        # Aquí se mide el coste de equidistanciar sin abrir huecos. En este ejemplo,
+        # las dependencias visibles de los recintos cruzarían la cadena recolocada.
+        self.d.mostrar_dependencias(False)
         c = self.contar()
         e, w = self.e, self.w
         e.seleccionar([self.sid()])

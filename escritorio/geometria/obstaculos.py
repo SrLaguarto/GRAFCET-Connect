@@ -6,9 +6,9 @@ from grafcet.routing import TALLO_T, orientacion, punto_t
 from .acciones import rect_marca_accion
 from .base import H, SX, Punto, Rect, posiciones
 from .choques import caja_trazo
-from .enlaces import enlaces, simul_d
+from .enlaces import enlaces, simul_d, tallos_cubiertos_por_barra
 from .indice_filas import IndiceFilas
-from .marcos import _dependencia_cajas, _dependencias_recinto
+from .marcos import _dependencia_cajas, _dependencias_recinto, ancestros_visuales, parciales_dibujo
 from .seleccion import _segmento
 
 
@@ -40,6 +40,27 @@ def marcos_visibles(M, cajas, medir, ascenso):
         if p["kind"] == "enclosure":
             nombre = nombres.get(p["ownerStep"], p["ownerStep"])
             yield pid, Rect(x0 + 27, y0 + arriba, medir([{"t": nombre}], 14) + 6, alto), ""
+
+
+def marcos_de_trazos(M, trazos):
+    """Marcos que el trazo atraviesa al entrar en un parcial o al salir de él."""
+    pertenencia = parciales_dibujo(M)
+    parciales = {pid: {pid} | ancestros_visuales(M, pid) for pid in set(pertenencia.values()) if pid}
+    marcos = {ident: parciales.get(pid, set()) for ident, pid in pertenencia.items()}
+    for b in M.get("bars", ()):
+        extremos = b["arriba"] + b["abajo"]
+        marcos[b["id"]] = set().union(*(marcos.get(ident, set()) for ident in extremos))
+    resultado = {}
+    for trazo in trazos:
+        grupos = [marcos.get(i, set()) for i in trazo.extremos]
+        if len(grupos) < 2:
+            continue
+        union = set.union(*grupos)
+        if trazo.id.endswith("|barra") or trazo.id.startswith("dependencia:"):
+            resultado[trazo.id] = union
+        else:
+            resultado[trazo.id] = union - set.intersection(*grupos)
+    return resultado
 
 
 def marca_ficha(tipo, x, y, medir):
@@ -75,7 +96,7 @@ def _trazo_segmentos(ident, extremos, segmentos):
     return Trazo(ident, frozenset(extremos), tuple(cajas), tuple(diagonales))
 
 
-def _tallos_transicion(t, pos):
+def _tallos_transicion(t, pos, cubiertos):
     tid = t["id"]
     x, y = pos[tid]
     pre = [pos[p] for p in t.get("preDib", t["pre"]) if p in pos]
@@ -84,7 +105,7 @@ def _tallos_transicion(t, pos):
         if doble:
             distancia = simul_d(t, x, y, otros, signo)
             yield (x, y), punto_t(t, x, y, signo * distancia)
-        if not otros:
+        if not otros and (orientacion(t) != "abajo" or signo not in cubiertos):
             yield (x, y), punto_t(t, x, y, signo * TALLO_T)
 
 
@@ -117,11 +138,12 @@ def trazos(M, uniones, dependencias, cajas_parciales, zona=None, propios=None):
             yield Trazo(ruta["id"], extremos, tuple(huella_ruta(ruta)))
     yield from trazos_acciones(uniones, propios)
     pos = posiciones(M)
+    cubiertos = tallos_cubiertos_por_barra(M)
     for t in M["transitions"]:
         tid = t["id"]
         if propios is not None and tid not in propios:
             continue
-        tallos = tuple(_tallos_transicion(t, pos))
+        tallos = tuple(_tallos_transicion(t, pos, cubiertos.get(tid, ())))
         if tallos:
             yield _trazo_segmentos(f"tallos:{tid}", (tid,), tallos)
     for d in M.get("drafts", ()):
@@ -190,14 +212,16 @@ def _es_propio_trazo(trazo, ident: str, dueno: str, propietario: str) -> bool:
     return trazo.id.startswith(("enlaceacc:", "enlacegrupo:")) and propietario in trazo.extremos
 
 
-def _cajas_intersecan(trazo: Trazo, rect: Rect) -> list[Rect]:
-    cajas = [caja for caja in trazo.cajas if rect.intersects(caja)]
+def cajas_diagonales(trazo: Trazo, rect: Rect):
     for a, b in trazo.diagonales:
         if _diagonal_interseca(a, b, rect):
-            x0, x1 = min(a[0], b[0]), max(a[0], b[0])
-            y0, y1 = min(a[1], b[1]), max(a[1], b[1])
-            cajas.append(Rect(x0 - 1, y0 - 1, max(2.0, x1 - x0 + 2), max(2.0, y1 - y0 + 2)))
-    return cajas
+            x0, x1 = sorted((a[0], b[0]))
+            y0, y1 = sorted((a[1], b[1]))
+            yield Rect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2), (a, b)
+
+
+def _cajas_intersecan(trazo: Trazo, rect: Rect) -> list[Rect]:
+    return [caja for caja in trazo.cajas if rect.intersects(caja)] + [r for r, _ in cajas_diagonales(trazo, rect)]
 
 
 def _limites_trazo(trazo: Trazo) -> tuple[float, float, float, float] | None:

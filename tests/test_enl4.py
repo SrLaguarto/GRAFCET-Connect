@@ -12,9 +12,10 @@ if QT:
 
     from escritorio.diagrama import SX, VistaDiagrama, _Pintor, cajas_parciales, posiciones, rects_textos_t
     from escritorio.edicion import Edicion
-    from escritorio.edicion.constantes import MSG_EQUIDISTANCIA, MSG_SOLAPE, MSG_TEXTO_ENCIMA
+    from escritorio.edicion.constantes import MSG_SOLAPE
     from escritorio.geometria.base import Rect
     from escritorio.geometria.choques import marca_activacion
+    from escritorio.geometria.huecos import choques, nuevos_choques
     from grafcet.persistence import open_project
     from tools.qt_pruebas import preparar_fuentes_offscreen
 
@@ -68,16 +69,22 @@ class SolapesDelDibujo(unittest.TestCase):
         self.e.cambia()
         return paso, tid
 
-    def arrastre_rechazado(self, inicio, destino):
+    def solapes(self):
+        return list(choques(*self.e._catalogo_hueco(self.e.M)))
+
+    def arrastre_recolocado(self, inicio, destino):
         antes = self.estado()
+        cruces = self.solapes()
         self.e.prensar(inicio)
         self.assertIsNotNone(self.e.arrastre)
         self.e.mover(destino)
         self.assertTrue(self.vista.prohibidos)
         self.e.soltar(destino)
-        self.assertEqual(self.e.mensaje, MSG_SOLAPE)
-        self.assertEqual(self.estado(), antes)
+        self.assertEqual(len(self.ed.undo_stack), antes[1] + 1)
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
         self.assertFalse(self.vista.prohibidos)
+        self.e.deshacer()
+        self.assertEqual(self.ed.presentation, antes[0])
 
     def obstaculo(self, ident, r):
         """Una sonda en la pieza se rechaza; la misma huella propia se puede omitir."""
@@ -89,7 +96,7 @@ class SolapesDelDibujo(unittest.TestCase):
         """REQ-EDT-02. El arrastre simple no lleva una acción sobre la receptividad vecina."""
         paso, _ = self.escena()
         p = self.punto(paso)
-        self.arrastre_rechazado(p, p + QPointF(0, -120))
+        self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL402_teclado_comprueba_la_posicion_final(self):
         """REQ-EDT-02. Las flechas no desplazan etapa y acción sobre el comentario de una transición."""
@@ -107,33 +114,38 @@ class SolapesDelDibujo(unittest.TestCase):
         self.e.cambia()
         self.e.seleccionar([paso, otro])
         p = self.punto(paso)
-        self.arrastre_rechazado(p, p + QPointF(0, -120))
+        self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL404_soltar_ficha_de_accion_sobre_receptividad(self):
-        """REQ-EDT-02. La paleta señala la receptividad y no crea la acción."""
-        self.escena(accion=False)
+        """REQ-EDT-02. La paleta señala la receptividad y aparta lo que estorba."""
+        _, tid = self.escena(accion=False)
         destino = QPointF(220 + SX, 200)
-        antes = self.estado()
+        antes, punto = self.estado(), self.punto(tid)
         self.assertFalse(self.e.sobrevolar("accion", destino))
         self.assertTrue(self.vista.prohibidos)
         self.e.colocar("accion", destino)
-        self.assertEqual(self.e.mensaje, MSG_SOLAPE)
-        self.assertEqual(self.estado(), antes)
+        self.assertEqual(len(self.ed.draft_actions()), 1)
+        self.assertNotEqual(self.punto(tid), punto)
+        self.assertEqual(self.solapes(), [])
+        self.assertEqual(len(self.ed.undo_stack), antes[1] + 1)
 
     def test_SENL405_accion_suelta_arrastrada_sobre_receptividad(self):
-        """REQ-EDT-02. El borrador suelto vuelve a su sitio sin historial."""
+        """REQ-EDT-02. El borrador suelto se mueve al hueco más cercano."""
         self.escena(accion=False)
         self.e.poner_accion_suelta(QPointF(220 + SX, 380))
-        self.arrastre_rechazado(QPointF(250 + SX, 380), QPointF(250 + SX, 200))
+        self.arrastre_recolocado(QPointF(250 + SX, 380), QPointF(250 + SX, 200))
 
-    def test_SENL406_anadir_accion_sin_hueco_no_la_crea(self):
-        """REQ-EDT-02. Si no se puede apartar la transición, se deshace toda la operación."""
-        paso, _ = self.escena(y=200, accion=False)
-        antes = self.estado()
-        self.assertFalse(self.e.anadir_accion(paso))
-        self.assertEqual(self.e.mensaje, MSG_SOLAPE)
-        self.assertEqual(self.estado(), antes)
-        self.assertEqual(self.ed.draft_actions(), [])
+    def test_SENL406_anadir_accion_baja_la_etapa_si_la_receptividad_estorba(self):
+        """REQ-EDT-02. La edición y el desplazamiento se deshacen juntos."""
+        paso, tid = self.escena(y=200, accion=False)
+        antes, punto = self.estado(), self.punto(tid)
+        self.assertTrue(self.e.anadir_accion(paso))
+        self.assertEqual(self.punto(tid), punto)
+        self.assertGreater(self.punto(paso).y(), 200)
+        self.assertEqual(self.solapes(), [])
+        self.assertEqual(len(self.ed.undo_stack), antes[1] + 1)
+        self.e.deshacer()
+        self.assertEqual(self.ed.presentation, antes[0])
 
     def test_SENL407_pegar_con_marca_busca_un_hueco(self):
         """REQ-EDT-02. La búsqueda de hueco comprueba también la marca de la copia."""
@@ -155,10 +167,12 @@ class SolapesDelDibujo(unittest.TestCase):
         origen = self.ed.add_step("g", "2", at=(200, 80))
         transicion = self.transicion(200, 140, "", pre=[origen], post=[paso])
         self.e.cambia()
-        antes = self.estado()
-        self.assertIsNone(self.e.equidistanciar([origen, transicion, paso]))
-        self.assertEqual(self.e.mensaje, MSG_EQUIDISTANCIA)
-        self.assertEqual(self.estado(), antes)
+        antes, cruces = self.estado(), self.solapes()
+        self.assertTrue(self.e.equidistanciar([origen, transicion, paso]))
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
+        self.assertEqual(len(self.ed.undo_stack), antes[1] + 1)
+        self.e.deshacer()
+        self.assertEqual(self.ed.presentation, antes[0])
 
     def test_SENL409_anadir_debajo_evitar_marca_ajena(self):
         """REQ-EDT-02. El pie de una etapa nueva evitaría una marca aunque no toque la caja."""
@@ -168,26 +182,25 @@ class SolapesDelDibujo(unittest.TestCase):
         self.e.cambia()
         self.e.seleccionar([origen])
         antes = len(self.ed.undo_stack)
+        cruces = self.solapes()
         nueva = self.e.anadir_debajo()
-        if nueva is None:
-            self.assertEqual(self.e.mensaje, MSG_SOLAPE)
-            self.assertEqual(len(self.ed.undo_stack), antes)
-        else:
-            self.assertGreater(self.punto(nueva).y(), 200)
-            self.assertEqual(len(self.ed.undo_stack), antes + 1)
+        self.assertEqual(self.punto(nueva).y(), 200)
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
+        self.assertEqual(len(self.ed.undo_stack), antes + 1)
 
-    def test_SENL410_editar_comentario_advierte_y_marca_sin_rechazar(self):
+    def test_SENL410_editar_comentario_aparta_la_accion(self):
         """REQ-EDT-02. Se guarda el comentario aun cuando, al crecer, cruza una acción."""
         _, tid = self.escena(y=200, comentario=True)
         self.ed.set_comment(tid, "")
         self.e.cambia()
         antes = len(self.ed.undo_stack)
+        cruces = self.solapes()
         texto = "Comentario que crece hasta la acción " * 4
         self.e.poner_comentario(tid, texto)
         self.assertEqual(self.e.comentario(tid), texto.strip())
         self.assertEqual(len(self.ed.undo_stack), antes + 1)
-        self.assertEqual(self.e.mensaje, MSG_TEXTO_ENCIMA)
-        self.assertTrue(self.vista.prohibidos)
+        self.assertFalse(self.vista.prohibidos)
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
         self.e.deshacer()
         self.assertFalse(self.e.comentario(tid))
 
@@ -200,7 +213,7 @@ class SolapesDelDibujo(unittest.TestCase):
         caja, = self.vista.cajas_acciones
         self.assertFalse(receptividad.intersects(self._rect(caja["rect"], -100)))
         self.assertTrue(receptividad.intersects(self._rect(caja["marca"], -100)))
-        self.arrastre_rechazado(p, p + QPointF(0, -100))
+        self.arrastre_recolocado(p, p + QPointF(0, -100))
 
     @staticmethod
     def _rect(vals, dy):
@@ -287,7 +300,7 @@ class SolapesDelDibujo(unittest.TestCase):
         self.ed.add_force(paso, destino, "empty")
         self.e.cambia()
         p = self.punto(paso)
-        self.arrastre_rechazado(p, p + QPointF(0, -120))
+        self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL419_etapa_no_tapa_una_anotacion(self):
         """REQ-EDT-02. El arrastre de elemento también consulta la caja de un texto independiente."""
@@ -295,7 +308,7 @@ class SolapesDelDibujo(unittest.TestCase):
         self.ed.add_annotation("text", (180, 190), text="Nota", width=120, height=40)
         self.e.cambia()
         p = self.punto(etapa)
-        self.arrastre_rechazado(p, p + QPointF(0, -120))
+        self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL420_borrador_diagonal_solo_obstruye_su_trazo(self):
         """REQ-EDT-02. El enlace borrador bloquea encima de su diagonal, no en toda la caja envolvente."""
@@ -315,7 +328,7 @@ class SolapesDelDibujo(unittest.TestCase):
         self.assertTrue(self.e._choques_huella([Rect(*huella[0].getRect())], set(), margen=0))
 
 
-    def test_SENL422_editar_receptividad_sin_hueco_conserva_el_cambio_y_avisa(self):
+    def test_SENL422_editar_receptividad_aparta_sin_desplazar_el_retorno(self):
         """REQ-EDT-02. El aviso aparece aunque el ajuste automático no encuentre sitio."""
         paso = self.ed.add_step("g", "1", True, at=(200, 200))
         self.accion(paso, True)
@@ -324,17 +337,18 @@ class SolapesDelDibujo(unittest.TestCase):
         self.ed.add_annotation("text", (410, 163), text="Derecha", width=1800, height=31)
         self.e.cambia()
         antes = len(self.ed.undo_stack)
+        cruces = self.solapes()
         self.e.condicion(tid, LARGA)
         self.assertIn("Caja_delante", self.e.texto_condicion(tid))
         self.assertEqual(len(self.ed.undo_stack), antes + 1)
-        self.assertEqual(self.e.mensaje, MSG_TEXTO_ENCIMA)
-        self.assertTrue(self.vista.prohibidos)
+        self.assertFalse(self.vista.prohibidos)
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
 
-    def test_SENL423_mover_receptividad_sobre_marca_se_rechaza(self):
+    def test_SENL423_mover_receptividad_sobre_marca_recoloca(self):
         """REQ-EDT-02. La protección entre receptividad y marca funciona al mover cualquiera."""
         _, tid = self.escena(y=240, yt=180, condicionada=True)
         p = self.punto(tid)
-        self.arrastre_rechazado(p, p + QPointF(0, 20))
+        self.arrastre_recolocado(p, p + QPointF(0, 20))
 
     def test_SENL424_la_punta_de_enlace_cuenta_aunque_el_tramo_no_toque(self):
         """REQ-EDT-02. La punta ocupa espacio a ambos lados del trazo."""
@@ -416,7 +430,7 @@ class SolapesDelDibujo(unittest.TestCase):
         self.ed.add_annotation("text", (234, 198), text="Nota", width=4, height=4)
         self.e.cambia()
         p = self.punto(paso)
-        self.arrastre_rechazado(p, p + QPointF(0, -120))
+        self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL431_un_texto_horizontal_sigue_siendo_obstaculo_al_equidistanciar(self):
         """REQ-EDT-02. El retorno no fija el paso vertical, pero su receptividad tampoco se puede tapar."""
@@ -425,7 +439,9 @@ class SolapesDelDibujo(unittest.TestCase):
         origen = self.ed.add_step("g", "2", at=(200, 80))
         transicion = self.transicion(200, 140, "", pre=[origen], post=[paso])
         self.e.cambia()
-        antes = self.estado()
-        self.assertIsNone(self.e.equidistanciar([origen, transicion, paso]))
-        self.assertEqual(self.e.mensaje, MSG_EQUIDISTANCIA)
-        self.assertEqual(self.estado(), antes)
+        antes, cruces = self.estado(), self.solapes()
+        self.assertTrue(self.e.equidistanciar([origen, transicion, paso]))
+        self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
+        self.assertEqual(len(self.ed.undo_stack), antes[1] + 1)
+        self.e.deshacer()
+        self.assertEqual(self.ed.presentation, antes[0])

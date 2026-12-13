@@ -163,14 +163,24 @@ class LazoMarcos(BaseQt):
         x,y=self.pos(e)[sid]; e.prensar(QPointF(x+SX,y)); e.soltar(QPointF(x+SX,y))
         self.assertEqual(e.sel, [sid])
 
-    def test_SLAZ10_marco_lleno_rechaza_solape_sin_historial(self):
-        """REQ-EDT-03, REQ-EDT-05: el arrastre por borde conserva el rechazo y aviso de solape del movimiento múltiple."""
-        from escritorio.diagrama import SX
-        w,e,d=self.con_recinto(); c=cajas_parciales(e.M)[d["r"]]
-        pos=self.pos(e); dx=pos[d["h"]][0]-pos[d["a"]][0]; dy=pos[d["h"]][1]-pos[d["a"]][1]
-        antes,n=self.estado(e),len(e.ed.undo_stack); avisos=[]; e.informar=avisos.append; e.sel=[]
-        p=QPointF(c["x0"],c["y0"]+12); e.prensar(p); e.mover(p+QPointF(dx,dy)); e.soltar(p+QPointF(dx,dy))
-        self.assertEqual(self.estado(e),antes); self.assertEqual(len(e.ed.undo_stack),n); self.assertTrue(avisos)
+    def test_SLAZ10_marco_lleno_se_recoloca_sin_mover_la_etapa_ajena(self):
+        """REQ-EDT-03, REQ-EDT-05: el marco se recoloca como grupo al soltarlo encima de una etapa."""
+        w, e, d = self.con_recinto()
+        caja = cajas_parciales(e.M)[d["r"]]
+        pos = self.pos(e)
+        dx, dy = (pos[d["h"]][i] - pos[d["a"]][i] for i in range(2))
+        antes, n = self.estado(e), len(e.ed.undo_stack)
+        e.sel = []
+        p = QPointF(caja["x0"], caja["y0"] + 12)
+        e.prensar(p)
+        e.mover(p + QPointF(dx, dy))
+        e.soltar(p + QPointF(dx, dy))
+        self.assertEqual(self.pos(e)[d["h"]], pos[d["h"]])
+        self.assertNotEqual(self.pos(e)[d["a"]], pos[d["h"]])
+        self.assertNotEqual(self.pos(e)[d["a"]], pos[d["a"]])
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        e.deshacer()
+        self.assertEqual(self.estado(e), antes)
 
     def test_SLAZ11_marco_lleno_lleva_hijo_vacio_sin_doble_desplazamiento(self):
         """REQ-JER-05, REQ-EDT-03: un recinto anidado vacío acompaña al contenido y se deshace con él."""
