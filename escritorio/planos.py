@@ -881,11 +881,14 @@ class PaginaPlanos(QWidget):
         self.vacio.actualizar_resumen(catalogo_traer(e) if e is not None else None)
 
     def actualizar_aviso_desborde(self):
+        doc = self.editor.documento if self.editor is not None else None
+        desborde = doc is not None and doc.se_sale()
+        if self.editor is not None:
+            self.editor.aviso_desborde(AVISO_DESBORDE if desborde else "")
         if self.a_cortar_grafcet.isChecked() or self.ventana.paginas_es.currentIndex() != 2:
             return
         barra = self.ventana.statusBar()
-        doc = self.editor.documento if self.editor is not None else None
-        if doc is not None and doc.se_sale():
+        if desborde:
             if barra.currentMessage() != AVISO_DESBORDE:
                 barra.showMessage(AVISO_DESBORDE)
         elif barra.currentMessage() == AVISO_DESBORDE:
@@ -943,6 +946,8 @@ class PaginaPlanos(QWidget):
             self.editor.centrar = self.centrar_grafico
             self.editor.vista.colocar = self.colocar
             self.editor.vista.al_mover_capa = self.actualizar_aviso_desborde
+            self.editor.vista.pintar_corte = self.corte.pintar
+            self.editor.b_cortar_aviso.setDefaultAction(self.a_cortar_grafcet)
             self.editor.vista.elegir_capa = self.elegir_grafico
             self.editor.vista.eliminar_grafico = self.eliminar_grafico
             self.editor.vista.desplazar_grupo = self.desplazar_seleccion
@@ -1262,14 +1267,8 @@ class PaginaPlanos(QWidget):
             h.setValue(round(h.value()+delta.x()));v.setValue(round(v.value()+delta.y()));return True
         if event.type()==QEvent.Type.NativeGesture and event.gestureType()==Qt.NativeGestureType.ZoomNativeGesture:
             self.zoom(max(.2,1+event.value()));return True  # el pellizco de un panel táctil (macOS, Linux)
-        if obj is self.editor.vista and self.a_cortar_grafcet.isChecked():
-            if event.type() == QEvent.Type.KeyPress and event.key() == Qt.Key.Key_Escape:
-                self.corte.cancelar()
-                return True
-            if (event.type() == QEvent.Type.MouseButtonPress
-                    and event.button() == Qt.MouseButton.LeftButton):
-                self.corte.pulsar(obj.punto_hoja(event.position()))
-                return True
+        if obj is self.editor.vista and self.a_cortar_grafcet.isChecked() and self.corte.evento(obj, event):
+            return True
         if event.type()==QEvent.Type.MouseButtonPress and event.button()==Qt.MouseButton.LeftButton and obj is self.editor.vista:
             vista=self.editor.vista;t=vista.textos
             if vista.gesto_grupo(event):
@@ -1287,7 +1286,9 @@ class PaginaPlanos(QWidget):
         if self.pan and event.type()==QEvent.Type.MouseMove:
             p,h,v=self.pan;delta=event.globalPosition()-p;a=self.editor.area;a.horizontalScrollBar().setValue(round(h-delta.x()));a.verticalScrollBar().setValue(round(v-delta.y()));return True
         if self.pan and event.type()==QEvent.Type.MouseButtonRelease:
-            self.pan=None;self.editor.vista.unsetCursor();return True
+            self.pan = None
+            self.corte.actualizar_cursor(self.editor.vista)
+            return True
         return super().eventFilter(obj,event)
 
     @staticmethod

@@ -130,9 +130,9 @@ class PlanosIntegrados(BaseQt):
         self.assertEqual(len(w.edicion.ed.sheet_plans()),2);self.assertEqual(len(w.edicion.ed.sheet_links()),3);self.assertEqual(len(w.edicion.ed.sheet_links()[0]['grafcets']),2)
 
     def test_SPAG12_tamano_impreso_50_200_no_modifica_original(self):
-        """REQ-EDT-11: cada GRAFCET se escala del 50 al 200 %, conservando los 11,64 mm de referencia al 100 %."""
+        """REQ-EDT-11: cada GRAFCET se escala del 50 al 200 %, con una etapa de 7 mm por fuera al 100 %."""
         w,e,s=self.preparar();ident=self.crear_hoja(e,[s]);p=self.pulsar_planos();m=copy.deepcopy(e.ed.model);f=p.editor.documento.capas[0].factor
-        self.assertAlmostEqual(f*44,11.6416666667)
+        self.assertAlmostEqual(f * 45.6, 7.0)
         for porcentaje in (50,200,100):
             p.tamano.setValue(porcentaje);self.assertAlmostEqual(p.editor.documento.capas[0].factor,f*porcentaje/100);self.assertEqual(e.ed.sheet_links()[0]['grafcets'][0]['porcentaje'],porcentaje)
         self.assertEqual((p.tamano.minimum(),p.tamano.maximum()),(50,200));self.assertEqual(e.ed.model,m)

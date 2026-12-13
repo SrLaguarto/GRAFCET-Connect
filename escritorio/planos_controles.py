@@ -156,7 +156,7 @@ class ControlesPlanos:
 
         p.a_cortar_grafcet = QAction("Cortar", p)
         p.a_cortar_grafcet.setCheckable(True)
-        p.a_cortar_grafcet.setToolTip("Cortar el GRAFCET en el enlace de una transición a una etapa")
+        p.a_cortar_grafcet.setToolTip("Sitúa la línea a la altura de un enlace de transición a etapa y haz clic")
         p.a_cortar_grafcet.toggled.connect(p.corte.al_alternar)
         p.barra.registrar_accion(
             p.a_cortar_grafcet,

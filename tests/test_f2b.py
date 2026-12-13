@@ -138,10 +138,10 @@ class PruebasF2bPlanos(BaseQt):
         w.cancelar_traer()
 
     def test_SF2B_03_crear_al_100_y_encajar_manualmente(self):
-        """La pantalla vacía propone A4 autoencajado o A3 horizontal y los preajustes de escala funcionan."""
+        """REQ-EDT-11: se crea al 100 % aunque desborde y el usuario puede encajar después."""
         w, e, s1 = self._preparar()
-        # Diagrama alto (~1020 u ≈ 270 mm) que requiere encaje para caber en A4 vertical.
-        e.ed.add_step("g", "2", at=(0, 1020))
+        # Un diagrama que sobrepasa el límite del cajetín A4 incluso a la nueva escala.
+        e.ed.add_step("g", "2", at=(0, 1720))
         e.cambia()
         p = self._ir_planos()
 

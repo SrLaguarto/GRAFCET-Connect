@@ -87,7 +87,7 @@ class PlanosPLN1(BaseQt):
 
     def test_SPLN101_enviar_cadena_larga_y_corta_a_a3(self):
         """REQ-EDT-11: Enviar conserva el 100 % y marca la cadena larga aunque rebase el papel."""
-        etapas, transiciones = self.cadena(12)
+        etapas, transiciones = self.cadena(18)
         corta = self.enviar(etapas[:8] + transiciones[:7])
         self.assertEqual(self.p.graficos[0]["porcentaje"], 100)
         self.assertFalse(self.p.editor.documento.se_sale())
@@ -110,7 +110,7 @@ class PlanosPLN1(BaseQt):
 
     def test_SPLN102_traer_directo_y_sin_hueco_conservan_100(self):
         """REQ-EDT-11: Traer directo coloca debajo de las capas existentes si no hay hueco."""
-        etapas, transiciones = self.cadena(12)
+        etapas, transiciones = self.cadena(18)
         self.enviar(etapas[:1])
         self.p.traer_directo(etapas + transiciones)
         self.assertEqual([g["porcentaje"] for g in self.p.graficos], [100, 100])
@@ -120,14 +120,14 @@ class PlanosPLN1(BaseQt):
 
     def test_SPLN103_mover_y_escalar_pueden_salirse_y_volver(self):
         """REQ-EDT-11: El arrastre y el tamaño permiten desbordar y recuperar la colocación."""
-        etapas, transiciones = self.cadena(8)
+        etapas, transiciones = self.cadena(9)
         self.enviar(etapas + transiciones)
         p = self.p
         inicial = p.graficos[0]["offset_mm"][:]
         vista = p.editor.vista
         punto = p.editor.documento.capas[0].destino(0).center()
         a = self.en_vista(punto)
-        b = self.en_vista(punto + QPointF(0, 115))
+        b = self.en_vista(punto + QPointF(0, 235))
         QTest.mousePress(vista, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.AltModifier, a)
         QTest.mouseMove(vista, b)
         QTest.mouseRelease(vista, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.AltModifier, b)

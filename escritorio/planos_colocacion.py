@@ -36,7 +36,7 @@ def calcular_encaje(modelo, cfg):
     """Busca una escala para el botón Encajar, con la geometría real de Planos."""
     capa = CapaHoja(modelo, {}, cfg)
     for porcentaje in PORCENTAJES_ENCAJE:
-        capa.factor = (25.4 / 96) * porcentaje / 100
+        capa.factor = capa.ajustes["unidad_mm"] * porcentaje / 100
         rect = capa.destino(0)
         centrado = rect.translated(capa.contenido.center() - rect.center())
         destino = capa.ajustar_posicion(centrado, rect)

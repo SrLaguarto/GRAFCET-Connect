@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QWidget, QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QFrame, QScrollArea,
     QComboBox, QLineEdit, QCheckBox, QPushButton, QLabel, QFileDialog, QMessageBox,
     QMenuBar, QInputDialog, QStackedWidget, QSizePolicy, QGraphicsScene, QGraphicsTextItem,
-    QGraphicsRectItem, QGraphicsPathItem, QGraphicsPixmapItem, QButtonGroup, QPlainTextEdit,
+    QGraphicsRectItem, QGraphicsPathItem, QGraphicsPixmapItem, QButtonGroup, QPlainTextEdit, QToolButton,
 )
 from grafcet.laminas import FORMATOS, CAMPOS, ajustes_lamina
 from . import estilo
@@ -28,6 +28,9 @@ from .dialogo_base import DialogoBase, avisar, confirmar, pedir_entero
 from .geometria.marcos import _dependencias_recinto
 from .guias_planos import GuiasPlanos
 from .planos_vinculos import dibujar_terminales
+
+# 100 % = etapa de 7 mm por fuera (2 * H más el trazo exterior de 1,6).
+UNIDAD_PLANOS_MM = 7 / (2 * H + 1.6)
 
 ORDEN_FORMATOS = ("A5", "A4", "A3", "A2", "A1", "A0")
 ESCALAS_ISO = (
@@ -109,9 +112,11 @@ class DocumentoLaminas:
         self.escena=QGraphicsScene();dibujar(self.escena,self.modelo,self.estado,dependencias=dependencias)
         for item in list(self.escena.items()):
             if item.zValue()>=Z_EDIT:self.escena.removeItem(item)
-        if not paginar:
+        limites = self.escena.itemsBoundingRect()
+        self.limites_sin_terminales = limites.adjusted(-4, -4, 4, 4)
+        if not paginar and self.modelo.get("_terminales"):
             dibujar_terminales(self.escena, self.modelo)
-        limites=self.escena.itemsBoundingRect()
+            limites = self.escena.itemsBoundingRect()
         self.limites=limites.adjusted(-4,-4,4,4) if not limites.isEmpty() else QRectF(0,0,1,1)
         plantilla=self.ajustes['plantilla']
         if plantilla:w,h=plantilla['size']
@@ -338,7 +343,7 @@ class CapaHoja(DocumentoLaminas):
     """Una colocación de Planos con una única escena y escala física fija."""
 
     def __init__(self, modelo, estado, ajustes, porcentaje=100.0, offset_mm=(0.0, 0.0)):
-        cfg = dict(ajustes, modo="escala", escala=100 / porcentaje, unidad_mm=25.4 / 96,
+        cfg = dict(ajustes, modo="escala", escala=100 / porcentaje, unidad_mm=UNIDAD_PLANOS_MM,
                    offset_mm=list(offset_mm), _interior_completo=True)
         super().__init__(modelo, estado, cfg, False, paginar=False)
 
@@ -357,7 +362,7 @@ class DocumentoHoja(DocumentoLaminas):
             vacio[k] = []
         vacio.pop("_graficos", None)
         cfg = copy.deepcopy(ajustes)
-        cfg.update(modo="escala", escala=1.0, unidad_mm=25.4 / 96, offset_mm=[0.0, 0.0], _interior_completo=True)
+        cfg.update(modo="escala", escala=1.0, unidad_mm=UNIDAD_PLANOS_MM, offset_mm=[0.0, 0.0], _interior_completo=True)
         self.nombre = modelo.get("_nombre_hoja", "Hoja 1")
         self.numero = modelo.get("_numero_hoja", 1)
         self.hojas = modelo.get("_total_hojas", 1)
@@ -664,6 +669,7 @@ class VistaLamina(QWidget):
         self.deseleccionar_todo = None
         self.limites_planos = None
         self.al_mover_capa = None
+        self.pintar_corte = None
 
     def paintEvent(self, event):
         self._pintar_hoja()
@@ -727,6 +733,8 @@ class VistaLamina(QWidget):
                 p.drawRect(QRectF(*self.lazo).normalized())
         if self.guias is not None:
             self.guias.pintar(p, d.ancho, d.alto)
+        if self.pintar_corte is not None:
+            self.pintar_corte(p, escala)
 
     def transformacion_hoja(self):
         d = self.documento
@@ -1372,6 +1380,8 @@ class DialogoLaminas(DialogoBase):
                 btn.setFixedHeight(estilo.ALTO_ESTANDAR)
                 ajustar_boton(btn)
                 self.pie.agregar_izquierda(btn)
+        self._texto_error = ""
+        self._aviso_desborde = ""
         self._marco_error = QFrame()
         self._marco_error.setObjectName("avisoPlanos")
         self._marco_error.setStyleSheet(
@@ -1384,6 +1394,9 @@ class DialogoLaminas(DialogoBase):
         self.error = QLabel(self._marco_error)
         self.error.setWordWrap(True)
         lay_err.addWidget(self.error, 1)
+        self.b_cortar_aviso = QToolButton(self._marco_error)
+        self.b_cortar_aviso.hide()
+        lay_err.addWidget(self.b_cortar_aviso)
         self._marco_error.hide()
         raiz.addWidget(self._marco_error)
         self.anterior.clicked.connect(lambda: self.ir(self.indice - 1))
@@ -1662,7 +1675,18 @@ class DialogoLaminas(DialogoBase):
         self.modificado.emit()
 
     def _fijar_error(self, texto: str = '') -> None:
+        self._texto_error = texto
+        self._refrescar_aviso()
+
+    def aviso_desborde(self, texto):
+        if self._aviso_desborde != texto:
+            self._aviso_desborde = texto
+            self._refrescar_aviso()
+
+    def _refrescar_aviso(self):
+        texto = self._texto_error or self._aviso_desborde
         self.error.setText(texto)
+        self.b_cortar_aviso.setVisible(bool(self._aviso_desborde and not self._texto_error))
         self._marco_error.setVisible(bool(texto))
 
     def ir(self,indice):
