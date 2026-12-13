@@ -81,7 +81,8 @@ class TestC3PropiedadesYRemates(unittest.TestCase):
         for tipo in ("activacion", "desactivacion"):
             with self.subTest(tipo=tipo):
                 c, p, v = _contexto(self, tipo, 1366, 768)
-                self.assertEqual(v.height(), 380)
+                # NRM10b (P-IMP-233): el campo de comentario está desde el borrador, desactivado, y no hace saltar la ventana.
+                self.assertEqual(v.height(), 440)
                 self.assertFalse(v.accion.scroll.verticalScrollBar().isVisible())
                 self.assertTrue(p.accion.l_var_bool.isHidden())
                 self.assertTrue(v.caja_dest.isVisible())

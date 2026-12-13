@@ -42,6 +42,9 @@ class PanelErroresBarraEstadoTests(unittest.TestCase):
         )
         cls.patch_docs.start()
         cls.app = QApplication.instance() or QApplication([])
+        from tools.qt_pruebas import vaciar_pendientes
+
+        vaciar_pendientes(cls.app)
         estilo_botones.instalar(cls.app)
         from escritorio.ventana import Ventana
 

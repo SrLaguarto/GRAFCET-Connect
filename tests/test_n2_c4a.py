@@ -64,7 +64,9 @@ class MarcoVentanaN2C4a(unittest.TestCase):
 
     def test_decision8_fusion_y_paleta_clara_fija(self) -> None:
         from escritorio import estilo, estilo_botones
+        from tools.qt_pruebas import vaciar_pendientes
 
+        vaciar_pendientes(self.app)
         self.app.setStyle("windows11")
         estilo_botones.instalar(self.app)
         st = self.app.style()
@@ -75,6 +77,7 @@ class MarcoVentanaN2C4a(unittest.TestCase):
         hints = self.app.styleHints()
         if hints is not None and hasattr(hints, "colorScheme"):
             self.assertNotEqual(hints.colorScheme(), Qt.ColorScheme.Dark)
+            vaciar_pendientes(self.app)
             self.app.setStyle("windows11")
             with mock.patch.object(hints, "setColorScheme") as m_scheme:
                 estilo_botones.instalar(self.app)
