@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSizePolicy,
     QStyle,
+    QStyleOptionComboBox,
     QStyleOptionMenuItem,
     QToolButton,
     QVBoxLayout,
@@ -490,6 +491,13 @@ def acotar_desplegable(
     if isinstance(control, QComboBox):
         alto_fila = max(24, estilo.ALTO_FILA or 30)
         control.setMaxVisibleItems(max(3, (alto - 4) // alto_fila))
+        opcion = QStyleOptionComboBox()
+        control.initStyleOption(opcion)
+        if (control.style().styleHint(QStyle.StyleHint.SH_ComboBox_Popup, opcion, control)
+                and "combobox-popup" not in control.styleSheet()):
+            hoja = control.styleSheet()
+            regla = "QComboBox { combobox-popup:0; }"
+            control.setStyleSheet(f"{hoja}\n{regla}" if hoja else regla)
         vista = control.view()
     else:
         vista = control

@@ -318,6 +318,7 @@ QAbstractSpinBox::up-arrow { image:url(:/grafconnect/subir.svg); width:8px; heig
 QAbstractSpinBox::down-arrow { image:url(:/grafconnect/desplegar.svg); width:8px; height:5px; }
 QAbstractSpinBox::up-arrow:disabled, QAbstractSpinBox::down-arrow:disabled { image:none; }
 QAbstractSpinBox QLineEdit, QAbstractSpinBox QLineEdit:focus { border:0; background:transparent; min-height:0; padding:0 0 0 8px; margin:0; }
+QComboBox { combobox-popup:0; }
 QComboBox::drop-down { subcontrol-origin:padding; subcontrol-position:top right; width:24px; border:0; background:transparent; }
 QComboBox::down-arrow { image:url(:/grafconnect/desplegar.svg); width:12px; height:8px; }
 QComboBox QAbstractItemView { background:$superficie; border:1px solid $borde_control; selection-background-color:$acento_suave; selection-color:$tinta; outline:0; }

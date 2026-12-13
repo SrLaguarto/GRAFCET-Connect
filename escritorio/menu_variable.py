@@ -135,7 +135,7 @@ class DelegadoMenu(QStyledItemDelegate):
             p.drawText(QRect(fila.left() + MARGEN, fila.top(), fila.width() - 2 * MARGEN, fm.height() + estilo.E1),
                        Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, rotulo)
             fila.setTop(fila.top() + fm.height() + estilo.E1)
-        elegida = bool(opt.state & (QStyle.StateFlag.State_Selected | QStyle.StateFlag.State_MouseOver)) and habil
+        elegida = bool(opt.state & QStyle.StateFlag.State_Selected) and habil
         if elegida:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(estilo.ACENTO_SUAVE))
