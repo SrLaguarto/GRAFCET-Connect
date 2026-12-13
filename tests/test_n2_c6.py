@@ -208,6 +208,8 @@ class GeometriaDibujoN2C6(unittest.TestCase):
             "transitions": [
                 {
                     "id": "t1",
+                    "pre": [],
+                    "post": [],
                     "x": 100,
                     "y": 140,
                     "cond": [{"t": "marcha · paro · cinta_transportadora_entrada_principal"}],
@@ -216,7 +218,7 @@ class GeometriaDibujoN2C6(unittest.TestCase):
             ],
         }
         col = acciones.colocadas(M, _medir)
-        elems = choques.elementos(M, col, [], _medir, _medir_comentario)
+        elems = choques.elementos(M, col, _medir, _medir_comentario)
         coments = {i: r for i, r, _ in elems if i.startswith("coment:")}
         esperados = {f"coment:{i}": r for i, r in textos.rects_comentarios(M, _medir, _medir_comentario)}
         self.assertEqual(coments, esperados)

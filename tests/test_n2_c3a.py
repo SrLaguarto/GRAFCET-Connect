@@ -279,6 +279,12 @@ class PruebasN2C3aFlotantesYBloques(unittest.TestCase):
             self.assertTrue(p.t_etiqueta.isVisible())
             self.assertFalse(p.s_etiqueta.isVisible())
 
+            # Proyecto nuevo: cada `_flotante` vuelve a poner el ejemplo en el mismo lienzo, y desde ENL4
+            # (P-IMP-242) no se puede añadir una acción encima de las copias anteriores.
+            c.e.ed.dirty = False
+            c.w.nuevo()
+            c.e = c.w.edicion
+            c.e.pedir_texto = lambda titulo, etiqueta, actual: actual
             HC._props_elemento("accion_limitada")(c)
             c.w._abrir_opciones()
             HC._bombear(8)

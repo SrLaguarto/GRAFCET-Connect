@@ -66,7 +66,6 @@ def muestra(c, aid, perfil=None):
         perfil.disable()
     borradores = e.ed.draft_actions()
     assert len(borradores) == 1 and borradores[0].get("etapa")
-    assert not e._encima
     assert e.deshacer()
     hc._bombear(5)
     return {"suelta_ms": (suelta - inicio) / 1e6, "total_ms": (total - inicio) / 1e6}

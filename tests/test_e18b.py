@@ -133,7 +133,8 @@ class VueltaEditada(BaseQt):
                     self.assertEqual(post_nuevo["pts"][1][1], 300)
                     self.assertEqual(post_nuevo["pts"][-2][1], 32)
 
-    def test_P11_sin_hueco_conserva_posiciones_sin_aviso(self):
+    def test_P11_sin_hueco_conserva_posiciones_y_avisa(self):
+        """Sin hueco no se mueve nada; desde ENL4 (P-IMP-242) se avisa de que el texto queda encima."""
         e, t, _ = self.vuelta(bloqueo=True)
         posiciones = e.layout()
         enlaces = dg.enlaces(e.M)
@@ -142,7 +143,7 @@ class VueltaEditada(BaseQt):
         self.assertEqual(e.layout(), posiciones)
         self.assertEqual(dg.enlaces(e.M), enlaces)
         self.assertEqual(e.texto_condicion(t), formula)
-        self.assertEqual(e.mensaje, "")
+        self.assertEqual(e.mensaje, "El texto de la transición queda encima de otro elemento: apártalo")
         transicion = next(x for x in e.M["transitions"] if x["id"] == t)
         _, texto = dg.rects_textos_t(transicion, *dg.posiciones(e.M)[t])
         self.assertTrue(any(Rect(*texto.getRect()).intersects(r) for l in enlaces for r in segmentos(l["pts"])))
