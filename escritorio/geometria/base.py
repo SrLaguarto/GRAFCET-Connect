@@ -1,4 +1,5 @@
 """Coordenadas, medidas compartidas y rectángulos del lienzo."""
+from math import ceil
 from typing import Any, Callable, NamedTuple
 
 from grafcet.routing import TALLO_T, orientacion
@@ -17,16 +18,29 @@ TMR_EXTRA = 14
 MARGEN_MARCO_X = 26
 MARGEN_MARCO_Y = 22
 REJILLA = 20
+MARGEN_SOLAPE = 2
 ALTO_T = 14
 ANCLA = TALLO_T
 ANCLA_S = 28
 SIMUL = 14
 PASO = 60
 DISTANCIA_TRANSICION_BARRA = PASO - REJILLA
+# Entre los centros de una transición y una etapa al crearlas: media etapa (H) libre
+# hasta el borde, redondeada por arriba a la rejilla. Quedan unas 70 unidades entre dos etapas.
+SEPARACION_CADENA = ceil(2 * H / REJILLA) * REJILLA
 RADIO_ANCLA = 14
 EVOLUCION_HORIZONTAL = ("derecha", "izquierda")
 BARRA_GROSOR = 8
 VACIO_W, VACIO_H = 180, 120
+
+
+def separacion_transicion_etapa(abajo_transicion: float = 0, arriba_etapa: float = 0) -> int:
+    """Separación vertical en rejilla entre una transición y una etapa o barra al crearlas."""
+    minimo = SEPARACION_CADENA
+    if arriba_etapa > 0:
+        minimo = max(minimo, H + arriba_etapa + MARGEN_SOLAPE + abajo_transicion)
+    return ceil(minimo / REJILLA) * REJILLA
+
 
 Punto = tuple[float, float]
 MedirTexto = Callable[[list[dict[str, Any]], int], float]

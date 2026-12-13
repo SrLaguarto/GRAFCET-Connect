@@ -7,12 +7,11 @@ from typing import Any, NamedTuple
 
 from .acciones import acciones_etapa, colocadas, firma, geometria_acciones, grupos_sueltos, rect_marca_accion
 from .acciones import situacion
-from .base import ACT_MIN, EVOLUCION_HORIZONTAL, H, REJILLA, SX, TB, VACIO_H, VACIO_W
+from .base import ACT_MIN, EVOLUCION_HORIZONTAL, H, MARGEN_SOLAPE, REJILLA, SX, TB, VACIO_H, VACIO_W
 from .base import Rect, ajustar, barra, caja_barra, caja_etapa, cruza, orientaciones, posiciones, rect_marco
 from .enlaces import cajas_simultaneidad
 from .textos import hay_comentarios_anclados, rects_comentarios, rects_textos_t, textos_transiciones
 
-MARGEN_SOLAPE = 2
 MARGEN_DISTRIBUCION = 8
 BARRA_ALTO_MIN = 4
 DESPLAZA_MAX = 600

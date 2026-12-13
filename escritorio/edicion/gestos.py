@@ -50,7 +50,7 @@ class _Gestos:
                 )
             nuevos.add(nuevo)
             aviso = self._mensaje if self.mensaje_info else ""
-            self._unir_cercanos({nuevo}, vista_actual=True, alinear=True)
+            self._unir_cercanos({nuevo}, vista_actual=True, alinear=True, separar=True)
             if aviso and not self._mensaje:
                 self.informar(aviso)
             if self._mensaje:

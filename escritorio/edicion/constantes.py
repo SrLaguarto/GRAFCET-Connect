@@ -3,13 +3,13 @@ from __future__ import annotations
 
 import re
 from grafcet.expressions import FUNCS_EXPR, FUNCS_REF, KEYWORDS
-from ..geometria.base import PASO
+from ..geometria.base import SEPARACION_CADENA
 from ..diagrama import FICHAS_ACCION, H
 
 
 HERRAMIENTAS = ("seleccionar",)  # el ratón selecciona, mueve y enlaza; los elementos nuevos solo se colocan arrastrándolos
 MAX_ETIQUETA_ETAPA = 4  # lo más largo que se escribe en la etiqueta de una etapa: más no cabe en su cuadro (lo ya guardado con más se abre igual)
-DY = PASO  # distancia vertical estándar: tres pasos de rejilla entre etapa y transición
+DY = SEPARACION_CADENA  # distancia vertical estándar al crear y equidistanciar (tres pasos de rejilla)
 RADIO_UNION = 8  # a qué distancia (px al 100 %) dos puntos de unión libres compatibles se unen solos al soltar un elemento
 RADIO_UNION_MAX = 12  # tope en unidades del dibujo: con zoom bajo no une lo que no está casi encima
 TIPOS_ACCION = FICHAS_ACCION  # continua, condicionada, al activar, al desactivar, por evento (+ «limitada» de ficheros antiguos)

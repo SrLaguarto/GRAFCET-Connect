@@ -6,10 +6,12 @@ from typing import Any
 from PySide6.QtCore import QPointF, QRectF
 from grafcet.diagnostics import DiagnosticError
 from ..geometria import enlaces as geo_enlaces
-from ..geometria.base import ajustar
+from ..geometria.acciones import acciones_etapa, extra as extra_accion
+from ..geometria.base import ajustar, separacion_transicion_etapa
 from ..geometria.enlaces import IMAN
 from ..geometria.orientacion import orientacion_automatica
-from ..diagrama import SX, anclas, enlaces, posiciones
+from ..geometria.textos import rects_textos_t
+from ..diagrama import SX, _Pintor, anclas, enlaces, posiciones
 from .constantes import DY, RADIO_UNION, RADIO_UNION_MAX
 from .utilidades import etiqueta_etapa_nueva
 
@@ -76,27 +78,63 @@ class _Enlaces:
                 return x, y
         return None
 
-    def _alinear_union_en_columna(self, nuevo: str, otro: str) -> None:
-        """Alinea un elemento recién colocado con el eje del elemento al que se auto-enlaza si este lleva `dxs`."""
-        parcial = self.parcial_de(nuevo)
-        if parcial != self.parcial_de(otro):
-            return
-        pos_dib = posiciones(self.M)
-        pos_sin = posiciones(self._vista_sin_distribuir)
-        if nuevo not in pos_dib or otro not in pos_dib or otro not in pos_sin:
-            return
-        dx_otro = pos_dib[otro][0] - pos_sin[otro][0]
-        extra_dx = dx_otro - self._dx_parcial(parcial)
-        if abs(extra_dx) <= 1e-6:
-            return
+    def _hueco_etapa_transicion(self, tid: str | None, sid: str) -> int:
+        """Separación vertical en rejilla entre una transición y una etapa o barra."""
+        abajo_t = 0.0
+        arriba_s = 0.0
+        if tid is not None:
+            t = next((u for u in self.M["transitions"] if u["id"] == tid), None)
+            if t is not None:
+                pos = posiciones(self.M)
+                if tid in pos:
+                    tx, ty = pos[tid]
+                    etq, cond = rects_textos_t(t, tx, ty, _Pintor.ancho)
+                    abajo_t = max(
+                        [0.0] + [rect.bottom() - ty for rect in (etq, cond) if rect is not None]
+                    )
+        etapa = next((s for s in self.M["steps"] if s["id"] == sid), None)
+        if etapa is not None:
+            arriba_s = max((extra_accion(a)[0] for a in acciones_etapa(self.M, etapa)), default=0)
+        return separacion_transicion_etapa(abajo_t, arriba_s)
+
+    def _colocar_junto_a_union(
+        self, nuevo: str, otro: str, signo: int, alinear: bool, separar: bool,
+    ) -> None:
+        """Alinea en columna y/o ajusta la separación vertical de un elemento recién unido desde la paleta."""
         x_n, y_n = self._pos_modelo_de(nuevo)
-        x_o, _ = self._pos_modelo_de(otro)
-        x_dest = x_o if abs(pos_dib[nuevo][0] - pos_dib[otro][0]) <= RADIO_UNION else ajustar(x_n - extra_dx)
-        if x_dest != x_n:
-            self.ed.move(nuevo, x_dest, y_n)
+        x_dest, y_dest = x_n, y_n
+        if alinear:
+            parcial = self.parcial_de(nuevo)
+            if parcial == self.parcial_de(otro):
+                pos_dib = posiciones(self.M)
+                pos_sin = posiciones(self._vista_sin_distribuir)
+                if nuevo in pos_dib and otro in pos_dib and otro in pos_sin:
+                    dx_otro = pos_dib[otro][0] - pos_sin[otro][0]
+                    extra_dx = dx_otro - self._dx_parcial(parcial)
+                    if abs(extra_dx) > 1e-6:
+                        x_o, _ = self._pos_modelo_de(otro)
+                        if abs(pos_dib[nuevo][0] - pos_dib[otro][0]) <= RADIO_UNION:
+                            x_dest = x_o
+                        else:
+                            x_dest = ajustar(x_n - extra_dx)
+        if separar:
+            _, y_o = self._pos_modelo_de(otro)
+            if signo > 0:
+                hueco = self._hueco_etapa_transicion(otro, nuevo) if nuevo in self._pasos() else DY
+            else:
+                hueco = self._hueco_etapa_transicion(nuevo, otro) if otro in self._pasos() else DY
+            y_dest = ajustar(y_o + signo * hueco)
+        if x_dest != x_n or y_dest != y_n:
+            self.ed.move(nuevo, x_dest, y_dest)
 
     def _unir_cercanos(
-        self, ids: set[str], *, vista_actual: bool = False, alinear: bool = False, empujar: bool = True,
+        self,
+        ids: set[str],
+        *,
+        vista_actual: bool = False,
+        alinear: bool = False,
+        separar: bool = False,
+        empujar: bool = True,
     ) -> bool:
         """Une el par de puntos libres compatibles más cercano, dentro del mismo paso de deshacer."""
         if not vista_actual and not self._vista_al_dia():
@@ -137,12 +175,12 @@ class _Enlaces:
                     menor, mejor = distancia, par
         if mejor is None:
             return False
-        if alinear and {mejor[0]["lado"], mejor[1]["lado"]} == {"abajo", "arriba"}:
+        if (alinear or separar) and {mejor[0]["lado"], mejor[1]["lado"]} == {"abajo", "arriba"}:
             a, b = mejor
             if a["id"] in ids and b["id"] not in ids:
-                self._alinear_union_en_columna(a["id"], b["id"])
+                self._colocar_junto_a_union(a["id"], b["id"], -1, alinear, separar)
             elif b["id"] in ids and a["id"] not in ids:
-                self._alinear_union_en_columna(b["id"], a["id"])
+                self._colocar_junto_a_union(b["id"], a["id"], 1, alinear, separar)
         if mejor[0]["lado"] == "izq":
             return self.unir_accion(mejor[0]["id"], mejor[1]["id"], empujar=empujar)
         return self.conectar(mejor[0]["id"], mejor[1]["id"], empujar=empujar)
@@ -268,7 +306,10 @@ class _Enlaces:
         en_eje = abs(p.x() - bx) <= IMAN
         if en_eje:
             x_dib = bx - SX
-        paso = DY if abajo else -DY
+        if es_paso and not abajo:
+            paso = -self._hueco_etapa_transicion(None, base)
+        else:
+            paso = DY if abajo else -DY
         y = ajustar(by + paso)
         salidas = self._salidas_rama(base) if abajo else []
         if salidas:
