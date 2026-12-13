@@ -296,16 +296,20 @@ class SubmenusDeTipo(BaseQt):
     def test_SMTP12_ciclo_de_forzado_al_convertir_una_accion_no_cambia_nada(self):
         """REQ-JER-02, REQ-EDT-09: si el núcleo rechaza la orden (ciclo, D-JERARQUIA-CICLO), la acción sigue donde
         estaba: la conversión es atómica."""
+        from escritorio.diagrama import cajas_parciales
         w, e, d = self.con_recinto()
         e.pedir_accion = lambda *a: None
-        h, r, a = d["h"], d["r"], d["a"]
+        r, a = d["r"], d["a"]
+        g2 = e.poner_parcial(QPointF(900, 300))
+        c2_caja = cajas_parciales(e.M)[g2]
+        c2 = e.poner_etapa(QPointF((c2_caja["x0"] + c2_caja["x1"]) / 2, (c2_caja["y0"] + c2_caja["y1"]) / 2))
         e.nueva_variable("Q00", "output")
-        e.pedir_forzado = lambda datos: {"destino": r, "forma": "empty", "etapas": []}
-        self.assertIsNotNone(e.forzar(h))  # H (raíz) fuerza al recinto
-        self.assertIsNone(e.poner_accion(a, {"tipo": "continua", "variable": "Q00"}))
+        e.pedir_forzado = lambda datos: {"destino": g2, "forma": "empty", "etapas": []}
+        self.assertIsNotNone(e.forzar(a))  # R fuerza a G2
+        self.assertIsNone(e.poner_accion(c2, {"tipo": "continua", "variable": "Q00"}))
         (aid,) = [x["id"] for x in e.ed.model["actions"]]
-        # A (del recinto) fuerza al raíz
-        e.pedir_forzado = lambda datos: {"destino": "g", "forma": "empty", "etapas": []}
+        # G2 fuerza al recinto R: ciclo R -> G2 -> R
+        e.pedir_forzado = lambda datos: {"destino": r, "forma": "empty", "etapas": []}
         antes, n = self.estado(e), len(e.ed.undo_stack)
         e.parpadeo.parar()
         self.assertIsNone(e.accion_a_orden(aid))

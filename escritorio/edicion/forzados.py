@@ -51,15 +51,18 @@ class _Forzados:
                 + ("" if b.get("etapa") else ": hay que unirla a una etapa" if not falta else " hasta que esté unida a una etapa y completa"))
 
     def _destinos_forzado(self, sid: str | None) -> list[tuple[str, str]]:
-        """Los parciales a los que una etapa puede forzar: todos menos el suyo, como (ID, nombre). Una orden que aún no está
-        unida a una etapa no sabe cuál será: no se ofrece el destino que formaría un ciclo con la etapa de cualquier otro
-        parcial (con un solo parcial, ninguno; tampoco uno desde el que ya se fuerza, directa o indirectamente, a todos los
-        demás). Lo que dependa de la etapa concreta a la que se una, lo sigue rechazando el núcleo al unirla (D-JERARQUIA-CICLO)."""
+        """Los parciales a los que una etapa puede forzar: todos menos el suyo y el grafcet principal sin marco
+        (la raíz), como (ID, nombre). Una orden que aún no está unida a una etapa no sabe cuál será: no se ofrece
+        el destino que formaría un ciclo con la etapa de cualquier otro parcial (con un solo parcial aparte de la
+        raíz, ninguno si está en él; tampoco uno desde el que ya se fuerza, directa o indirectamente, a todos los
+        demás). Lo que dependa de la etapa concreta a la que se una, lo sigue rechazando el núcleo al unirla
+        (D-JERARQUIA-CICLO)."""
         m = self.ed.model
         todos = [p["id"] for p in m["partials"]]
+        destinos = [p for p in todos if p != self.raiz]
         if sid:
             propio = self.parcial_de(sid)
-            return [(p, self.nombre(p)) for p in todos if p != propio]
+            return [(p, self.nombre(p)) for p in destinos if p != propio]
         de = {s["id"]: s["partialRef"] for s in m["steps"]}
         fuerza: dict[str, set[str]] = {}  # parcial de la etapa que da la orden -> parciales que fuerza
         for f in m["forces"]:
@@ -74,7 +77,7 @@ class _Forzados:
                         vistos.add(r)
                         pila.append(r)
             return vistos
-        return [(q, self.nombre(q)) for q in todos if any(p != q and p not in alcanza(q) for p in todos)]
+        return [(q, self.nombre(q)) for q in destinos if any(p != q and p not in alcanza(q) for p in todos)]
 
     def _ciclos_forzado(
         self,
@@ -155,7 +158,12 @@ class _Forzados:
         f = next((f for f in self.ed.model["forces"] if f["id"] == fid), None)
         if f is None:
             return None
-        eleccion = self.pedir_forzado(self._datos_forzado(f["sourceStepRef"], f))
+        datos = self._datos_forzado(f["sourceStepRef"], f)
+        if not datos["destinos"]:
+            self.rechazar(MSG_SIN_DESTINO, fid)
+            self.cambiado.emit()
+            return None
+        eleccion = self.pedir_forzado(datos)
         return None if eleccion is None else self._poner_orden(f["sourceStepRef"], fid, eleccion)
 
     def accion_a_orden(self, aid: str) -> str | None:

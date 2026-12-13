@@ -2013,8 +2013,8 @@ class EncuadrarYDependencias(BaseQt):
             self.assertAlmostEqual(d.escala(), ZOOM_AJUSTE_MAX, places=6, msg=f"{como}: una etapa es pequeña, el tope es 1,6")
             e.parpadeo.parar()
         self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n), "solo navegación")
-        self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))][-5:],
-                         ["Encuadrar la macroetapa", "Forzar un parcial…", "-", "Propiedades…", "Eliminar"])
+        self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))][-4:],
+                         ["Encuadrar la macroetapa", "-", "Propiedades…", "Eliminar"])
 
     def test_SEDI293_encuadrar_el_recinto_y_la_encapsulante_en_los_dos_sentidos(self):
         """REQ-EDT-08, REQ-JER-07: desde una encapsulante, «Encuadrar el recinto» (o «los recintos», con varios, todos juntos)
@@ -2294,7 +2294,7 @@ class OrdenDeForzadoSuelta(BaseQt):
         n = len(e.ed.undo_stack)
         self.assertEqual(e.configurar_orden(did), did)
         self.assertEqual((pedidas[0]["origen"], pedidas[0]["actual"], [x[0] for x in pedidas[0]["destinos"]]),
-                         ("a la que se una", None, [e.raiz, g1]), "suelta: puede forzar cualquiera, aún no hay etapa")
+                         ("a la que se una", None, [g1]), "suelta: ofrece G1 y nunca el grafcet principal sin marco")
         orden = next(x for x in e.ed.draft_actions() if x["id"] == did)
         self.assertEqual((orden["destino"], orden["forma"], orden["etapas"], len(e.ed.undo_stack)), (g1, "explicit", [b], n + 1))
         self.assertIn("G1{B}", textos())
@@ -2484,15 +2484,15 @@ class OrdenDeForzadoSuelta(BaseQt):
         self.assertEqual((e.mensaje, e.mensaje_info), (MSG_SIN_DESTINO, False))
         self.assertIn("grafcet parcial", e.mensaje)
         e.parpadeo.parar()
-        # un parcial más: desde cada uno se puede forzar al otro
+        # un parcial más: ofrece G1 y no el grafcet principal sin marco
         w, e, d = self.con_parcial()
         h, g1, b = d["h"], d["g1"], d["b"]
         did = self.suelta(w, e)
         vistos = []
         e.pedir_forzado = lambda datos: vistos.append(datos["destinos"]) or None
         e.configurar_orden(did)
-        self.assertEqual(vistos[-1], [(e.raiz, e.nombre(e.raiz)), (g1, "G1")])
-        # el raíz ya fuerza a G1 (con H): forzar al raíz desde G1 formaría un ciclo, y desde el raíz no tiene sentido; solo queda G1
+        self.assertEqual(vistos[-1], [(g1, "G1")])
+        # el raíz ya fuerza a G1 (con H): G1 sigue disponible para otra orden desde el raíz
         e.pedir_forzado = lambda datos: {"destino": g1, "forma": "empty", "etapas": []}
         self.assertIsNotNone(e.forzar(h))
         e.pedir_forzado = lambda datos: vistos.append(datos["destinos"]) or None
@@ -2505,9 +2505,9 @@ class OrdenDeForzadoSuelta(BaseQt):
         e.pedir_forzado = lambda datos: vistos.append(datos["destinos"]) or None
         e.configurar_orden(did)
         self.assertEqual(vistos[-1], [(g1, "G1"), (g2, "G2")])
-        # unida a una etapa, la lista de siempre: todos menos el parcial de la etapa (el núcleo rechaza los ciclos al unirla)
+        # unida a una etapa: todos menos el parcial de la etapa y el raíz (el núcleo rechaza ciclos al unirla)
         self.assertEqual(e._destinos_forzado(h), [(g1, "G1"), (g2, "G2")])
-        self.assertEqual(e._destinos_forzado(b), [(e.raiz, e.nombre(e.raiz)), (g2, "G2")])
+        self.assertEqual(e._destinos_forzado(b), [(g2, "G2")])
         e.parpadeo.parar()
 
 

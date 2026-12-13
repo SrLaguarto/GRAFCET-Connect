@@ -6177,7 +6177,7 @@ class Interfaz(unittest.TestCase):
         mid = e.poner_macro(QPointF(260, 400))
         x = e.ed.macro_info(mid)
         self.assertEqual([t for t, _ in e.menu(centro(e.M, x.entry))],
-                         ["Colocación de las acciones", "Encuadrar la macroetapa", "Forzar un parcial…",
+                         ["Colocación de las acciones", "Encuadrar la macroetapa",
                           "-", "Propiedades…", "Eliminar"])
         antes = self.estado(e)
         e.tipo_encapsulante(x.exit, True)
@@ -6618,17 +6618,31 @@ class Interfaz(unittest.TestCase):
             self.assertIn(dibujo, self.textos_dibujo(w))
         conflicto = [x for x in e.diagnosticos() if x["code"] == "D-FORZADO-CONFLICTO"]
         self.assertTrue(conflicto and not conflicto[0]["blocks"] and self.sin_ids(conflicto[0]["message"]))
-        # una explícita sin etapas, y un ciclo (A, del recinto, fuerza al raíz que H ya fuerza al recinto): rechazos
+        # una explícita sin etapas, y un ciclo (R fuerza a G2 y G2 intenta forzar a R): rechazos
+        from escritorio.diagrama import cajas_parciales
         antes, n = self.estado(e), len(e.ed.undo_stack)
-        for caso, origen, motivo in (({"destino": r, "forma": "explicit", "etapas": []}, h, "al menos una etapa"),
-                                     ({"destino": "g", "forma": "empty", "etapas": []}, a, "ciclo")):
-            respuesta[0] = caso
-            e.parpadeo.parar()
-            self.assertIsNone(e.forzar(origen))
-            self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
-            self.assertTrue(e.mensaje and not e.mensaje_info and motivo in e.mensaje and self.sin_ids(e.mensaje), e.mensaje)
-            self.assertEqual(e.parpadeo.ids, {origen})
-        self.assertEqual([x for _, x in pedidas[-1]["destinos"]], ["g"], "el parcial de la propia etapa no se ofrece")
+        respuesta[0] = {"destino": r, "forma": "explicit", "etapas": []}
+        e.parpadeo.parar()
+        self.assertIsNone(e.forzar(h))
+        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
+        self.assertTrue(e.mensaje and not e.mensaje_info and "al menos una etapa" in e.mensaje and self.sin_ids(e.mensaje),
+                        e.mensaje)
+        self.assertEqual(e.parpadeo.ids, {h})
+        self.assertNotIn("Forzar un parcial…", dict(e.menu(centro(e.M, a))), "el grafcet principal no se ofrece")
+        g2 = e.poner_parcial(QPointF(900, 300))
+        c2_caja = cajas_parciales(e.M)[g2]
+        c2 = e.poner_etapa(QPointF((c2_caja["x0"] + c2_caja["x1"]) / 2, (c2_caja["y0"] + c2_caja["y1"]) / 2))
+        respuesta[0] = {"destino": g2, "forma": "empty", "etapas": []}
+        self.assertIsNotNone(e.forzar(a))
+        antes, n = self.estado(e), len(e.ed.undo_stack)
+        respuesta[0] = {"destino": r, "forma": "empty", "etapas": []}
+        e.parpadeo.parar()
+        self.assertIsNone(e.forzar(c2))
+        self.assertEqual((self.estado(e), len(e.ed.undo_stack)), (antes, n))
+        self.assertTrue(e.mensaje and not e.mensaje_info and "ciclo" in e.mensaje and self.sin_ids(e.mensaje), e.mensaje)
+        self.assertEqual(e.parpadeo.ids, {c2})
+        self.assertEqual([x for _, x in pedidas[-1]["destinos"]], ["recinto R"],
+                         "el parcial de la propia etapa y el grafcet principal no se ofrecen")
         e.parpadeo.parar()
 
     def test_SEDI184_la_caja_de_la_orden_se_selecciona_y_se_edita_o_se_quita_desde_su_menu(self):

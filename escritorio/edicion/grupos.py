@@ -5,6 +5,7 @@ from typing import Any
 from .. import orden_acciones
 from ..geometria.base import ajustar
 from ..diagrama import H, SX, posiciones
+from .constantes import MSG_ORDEN_DESTINO_VACIADO
 
 
 class _Grupos:
@@ -36,14 +37,34 @@ class _Grupos:
         orden = previos[:k] + list(ids) + previos[k:]
         self.ed.update_draft_actions({i: {"grupo": g, "orden": n, "x": x, "y": y, "etapa": None} for n, i in enumerate(orden)})
 
+    def _ordenes_con_destino(self, ids: list[str], excluir: set[str] | frozenset[str] = frozenset()) -> list[str]:
+        """Los ID de `ids` que son órdenes de forzado sin completar con un destino elegido fuera de `excluir`."""
+        objetivos = set(ids)
+        return [
+            b["id"]
+            for b in self.ed.draft_actions()
+            if b["id"] in objetivos and b["tipo"] == "forzado" and b.get("destino") and b["destino"] not in excluir
+        ]
+
     def _pegar_a_etapa(self, ids: list[str], sid: str, objetivo: str | None) -> list[str]:
-        """Une las acciones sueltas `ids` (en orden) a la etapa, detrás de la acción `objetivo` (al final, sin objetivo). Las
-        completas pasan al modelo (se devuelven sus ID, también el de una orden de forzado completa); las demás quedan como
-        borradores unidos a la etapa."""
+        """Une las acciones sueltas `ids` (en orden) a la etapa, detrás de la acción `objetivo` (al final, sin
+        objetivo). Las completas pasan al modelo (se devuelven sus ID, también el de una orden de forzado completa);
+        las demás quedan como borradores unidos a la etapa. Si una orden ya tenía un destino inválido, se vacía."""
         previos = [b["id"] for b in self._borradores_ordenados() if b.get("etapa") == sid and b["id"] not in ids]
         k = previos.index(objetivo) + 1 if objetivo in previos else 0 if objetivo else len(previos)
         orden = previos[:k] + list(ids) + previos[k:]
-        self.ed.update_draft_actions({i: {"etapa": sid, "grupo": None, "orden": n} for n, i in enumerate(orden)})
+        validos = {pid for pid, _ in self._destinos_forzado(sid)}
+        vaciadas = set(self._ordenes_con_destino(ids, validos))
+        cambios = {
+            i: {
+                "etapa": sid,
+                "grupo": None,
+                "orden": n,
+                **({"destino": None, "etapas": None} if i in vaciadas else {}),
+            }
+            for n, i in enumerate(orden)
+        }
+        self.ed.update_draft_actions(cambios)
         orden_acciones.colocar_tras(self.ed, sid, ids, objetivo)
         promovidas, ordenes = [], []
         for did in ids:
@@ -73,6 +94,7 @@ class _Grupos:
     def pegar(self, ids: list[str], objetivo: str) -> None:
         """Pega una acción suelta (o un grupo) detrás de otra acción: pasa a su etapa o a su grupo, en una sola operación
         de deshacer."""
+        con_destino = self._ordenes_con_destino(ids)
         destino: list[Any] = [(None, [])]
         motivo = self._atomico("pegar acciones", lambda: destino.__setitem__(0, self._pegar(ids, objetivo)))
         self._decir(motivo)
@@ -80,9 +102,15 @@ class _Grupos:
             self.parpadear(ids)
             self.cambiado.emit()
             return
-        self._tras_pegar(ids, *destino[0])
+        self._tras_pegar(ids, *destino[0], con_destino)
 
-    def _tras_pegar(self, ids: list[str], sid: str | None, promovidas: list[str] = ()) -> None:
+    def _tras_pegar(
+        self,
+        ids: list[str],
+        sid: str | None,
+        promovidas: list[str] = (),
+        con_destino: list[str] = (),
+    ) -> None:
         """Deja la selección en lo pegado y, si es una sola acción que aún necesita su variable o su valor, abre Editar."""
         vivos = [i for i in ids if self._es_borrador(i)]
         ordenes = [i for i in promovidas if any(o["id"] == i for o in self.ed.model["forces"])]  # las que pasaron a `forces`
@@ -102,6 +130,9 @@ class _Grupos:
             self.pedir_accion(None, vivos[0])
         elif len(ids) == 1 and vivos and sid and set(self.faltan(self._datos_borrador(self._borrador(vivos[0])), self.parcial_de(sid))) & {"variable", "valor"}:
             self.pedir_accion(sid, vivos[0])
+        if any(self.es_orden_suelta(i) and not self._borrador(i).get("destino") for i in con_destino):
+            self.informar(MSG_ORDEN_DESTINO_VACIADO)
+            self.cambiado.emit()
 
     def unir_accion(self, did: str, sid: str) -> None:
         """Une una acción suelta (con las que lleva pegadas) a una etapa, al final de sus acciones. Las completas pasan a
@@ -109,6 +140,7 @@ class _Grupos:
         if not self._es_borrador(did):
             return
         ids = self._ids_grupo(did)
+        con_destino = self._ordenes_con_destino(ids)
         promovidas: list[str] = []
         motivo = self._atomico("unir acciones a la etapa", lambda: promovidas.extend(self._pegar_a_etapa(ids, sid, None)))
         self._decir(motivo)
@@ -116,7 +148,7 @@ class _Grupos:
             self.parpadear(ids)
             self.cambiado.emit()
             return
-        self._tras_pegar(ids, sid, promovidas)
+        self._tras_pegar(ids, sid, promovidas, con_destino)
 
     def _separar_todas(self, sid: str) -> list[str]:
         """Las acciones de la etapa dejan de estar unidas a ella: una sola queda suelta sin grupo; dos o más quedan

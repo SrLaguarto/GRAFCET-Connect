@@ -47,3 +47,6 @@ MSG_TRAZO_ENCIMA = "El enlace pasa por encima de otro elemento: apártalo o muev
 HUECOS_DEBAJO = 6  # cuántos sitios (de DY en DY, hacia abajo) prueba «Añadir debajo» antes de rechazarlo
 MSG_ORDEN_SUELTA = ("Orden de forzado suelta: no se simula. Elige su parcial destino con doble clic (o en el panel de opciones) y "
                     "arrástrala hasta una etapa (desde el punto de unión de su izquierda) para unirla, o pégala al lado de otra acción.")
+MSG_ORDEN_DESTINO_VACIADO = (
+    "Se ha vaciado el destino de la orden de forzado porque esa etapa no puede forzarlo: elige otro."
+)
