@@ -291,6 +291,7 @@ class _Modelo:
             self._mensaje, self.mensaje_info = "", False
         if reconstruir and not self._vista_al_dia():
             self.reconstruir()
+        self.control_solapes.actualizar(self)
         if emitir:
             self.cambiado.emit()
 

@@ -295,6 +295,8 @@ class Modos:
             self._marcas_diagnostico,
             e.parpadeo.activos() | self._resaltado_diagnostico,
         )
+        if not e.arrastre and e.control_solapes.cajas:
+            self.diagrama.marcar_prohibido(e.control_solapes.cajas, cursor=False)
         if getattr(self, "solo_lectura", False):
             self._poner_chip("lectura", "EJEMPLO · SOLO LECTURA", "Ejemplo de solo lectura: se puede simular; para editar, abre un proyecto o crea uno nuevo")
         else:

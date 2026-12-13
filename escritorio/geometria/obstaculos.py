@@ -7,6 +7,7 @@ from .acciones import rect_marca_accion
 from .base import H, SX, Punto, Rect, posiciones
 from .choques import caja_trazo
 from .enlaces import enlaces, simul_d
+from .indice_filas import IndiceFilas
 from .marcos import _dependencia_cajas, _dependencias_recinto
 from .seleccion import _segmento
 
@@ -183,6 +184,60 @@ def chocan_trazos_movidos(solidos, trazos, propios):
             and any(_interseca(trazo, r) for trazo in movidos)]
 
 
+def _es_propio_trazo(trazo, ident: str, dueno: str, propietario: str) -> bool:
+    if ident in trazo.extremos or (dueno in trazo.extremos and ident.startswith(("coment:", "texto:"))):
+        return True
+    return trazo.id.startswith(("enlaceacc:", "enlacegrupo:")) and propietario in trazo.extremos
+
+
+def _cajas_intersecan(trazo: Trazo, rect: Rect) -> list[Rect]:
+    cajas = [caja for caja in trazo.cajas if rect.intersects(caja)]
+    for a, b in trazo.diagonales:
+        if _diagonal_interseca(a, b, rect):
+            x0, x1 = min(a[0], b[0]), max(a[0], b[0])
+            y0, y1 = min(a[1], b[1]), max(a[1], b[1])
+            cajas.append(Rect(x0 - 1, y0 - 1, max(2.0, x1 - x0 + 2), max(2.0, y1 - y0 + 2)))
+    return cajas
+
+
+def _limites_trazo(trazo: Trazo) -> tuple[float, float, float, float] | None:
+    xs: list[float] = []
+    ys: list[float] = []
+    for caja in trazo.cajas:
+        l, t, r, b = caja.limites()
+        xs.extend((l, r))
+        ys.extend((t, b))
+    for a, b in trazo.diagonales:
+        xs.extend((a[0] - 1, a[0] + 1, b[0] - 1, b[0] + 1))
+        ys.extend((a[1] - 1, a[1] + 1, b[1] - 1, b[1] + 1))
+    if not xs:
+        return None
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def cruces_trazos(solidos, trazos):
+    """Cruces exactos entre cada trazo y las piezas sólidas o marcos ajenos."""
+    indice: IndiceFilas[tuple[str, Rect, str, tuple[float, float, float, float]]] = IndiceFilas()
+    for ident, rect, dueno in solidos:
+        if rect.w and rect.h:
+            lim = rect.limites()
+            indice.agregar(lim[1], lim[3], (ident, rect, dueno, lim))
+    for trazo in trazos:
+        zona = _limites_trazo(trazo)
+        if zona is None:
+            continue
+        zx0, zy0, zx1, zy1 = zona
+        for _, (ident, rect, dueno, lim) in indice.buscar(zy0, zy1):
+            if lim[0] >= zx1 or lim[2] <= zx0:
+                continue
+            propietario = dueno or ident
+            if _es_propio_trazo(trazo, ident, dueno, propietario):
+                continue
+            cajas = _cajas_intersecan(trazo, rect)
+            if cajas:
+                yield trazo, ident, rect, dueno, cajas
+
+
 def pares_trazos(solidos, trazos, propios):
     pares = set()
     for trazo in trazos:
@@ -193,9 +248,7 @@ def pares_trazos(solidos, trazos, propios):
             propietario = dueno or ident
             if movil == (propietario in propios):
                 continue
-            if ident in trazo.extremos or (dueno in trazo.extremos and ident.startswith(("coment:", "texto:"))):
-                continue
-            if trazo.id.startswith(("enlaceacc:", "enlacegrupo:")) and propietario in trazo.extremos:
+            if _es_propio_trazo(trazo, ident, dueno, propietario):
                 continue
             if _interseca(trazo, rect):
                 pares.add(tuple(sorted((propietario, trazo.id))))
