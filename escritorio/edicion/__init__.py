@@ -122,9 +122,7 @@ class Edicion(
         self._mensaje, self.mensaje_info = "", False
         self.seleccion_aviso = ((), None)
         from ..vigencia_avisos import VigenciaAviso
-        from ..aviso_solapes import ControlSolapes
         self.vigencia_aviso = VigenciaAviso(self.ed)
-        self.control_solapes = ControlSolapes()
         self._previas: tuple[Any, ...] = ()  # ver `_choques`
         self.opciones = normalize_options(None)
         self.diagrama: Any = None
@@ -176,13 +174,3 @@ class Edicion(
     @property
     def _desplazamiento_maximo(self) -> int:
         return DESPLAZA_MAX
-
-    def revisar_solapes_apertura(self, *, emitir: bool = True) -> str:
-        aviso = self.control_solapes.iniciar(self)
-        if aviso:
-            self.informar(aviso)
-            if emitir:
-                self.cambiado.emit()
-            if self.diagrama is not None and not getattr(self.diagrama, "prohibidos", None):
-                self._marcar_encima(self.control_solapes.cajas)
-        return aviso

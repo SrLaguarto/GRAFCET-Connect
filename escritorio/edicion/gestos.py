@@ -572,13 +572,8 @@ class _Gestos:
 
     def _marcar_encima(self, cajas: list[QRectF]) -> None:
         """Deja marcado en rojo (hasta el próximo cambio del dibujo) lo que ya está colocado encima de otro elemento."""
-        if not cajas or self.diagrama is None or not hasattr(self.diagrama, "marcar_prohibido"):
-            return
-        if not self.control_solapes.cajas or cajas is self.control_solapes.cajas:
-            todas = cajas
-        else:
-            todas = [*self.control_solapes.cajas, *cajas]
-        self.diagrama.marcar_prohibido(todas, cursor=False)
+        if cajas and self.diagrama is not None and hasattr(self.diagrama, "marcar_prohibido"):
+            self.diagrama.marcar_prohibido(cajas, cursor=False)
 
     def _devolver(self, ident: str) -> bool:
         """Termina un arrastre prohibido y señala el elemento devuelto a su posición."""

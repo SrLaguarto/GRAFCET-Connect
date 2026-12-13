@@ -68,11 +68,6 @@ class Archivos:
             if self.edicion is not None:
                 self.edicion.ed.dirty = True  # guardar escribe el arreglo; abrir solo no firma ni guarda nada
             avisar(self, TITULO, aviso_valores_iniciales(quitadas), nivel="info")
-        if self.edicion is not None:
-            aviso = self.edicion.revisar_solapes_apertura(emitir=False)
-            if aviso:
-                from ..vigencia_avisos import presentar_estado
-                presentar_estado(self, aviso, True)
         self._recordar_carpeta(ruta)
         return True
 

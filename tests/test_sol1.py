@@ -12,14 +12,13 @@ from unittest.mock import patch
 
 from test_editor_cadenas import QT, BaseQt
 
-from escritorio.geometria.base import SX
 from escritorio.geometria.solapes import solapes_modelo
 from grafcet.editor import Editor, new_grafcet_document
 from grafcet.profile import normalize_options
 from grafcet.view import Vista, layout_from_presentation
 
 if QT:
-    from PySide6.QtCore import QEvent, QPointF
+    from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QApplication, QMessageBox
 
 
@@ -134,7 +133,8 @@ class SolapesEnVentana(BaseQt):
         self._guardar_actual(ruta)
         return s16, s21
 
-    def test_abrir_avisa_marca_no_modifica_y_guardar_mantiene_bytes(self):
+    def test_abrir_no_avisa_ni_marca_ni_modifica_y_guardar_mantiene_bytes(self):
+        """Decisión del responsable (13-dic): al abrir no se avisa ni se marca nada de los solapes antiguos."""
         ruta = Path(self.tmp.name) / "solapado.gcnet"
         self._crear_con_solape(ruta)
         bytes_antes = ruta.read_bytes()
@@ -145,10 +145,8 @@ class SolapesEnVentana(BaseQt):
         self.assertTrue(w.abrir_ruta(ruta))
 
         e = w.edicion
-        esperado = "2 elementos se tapan: se marcan en rojo; muévelos para separarlos"
-        self.assertEqual(w.statusBar().currentMessage(), esperado)
-        self.assertEqual(w.ayuda.text(), esperado)
-        self.assertTrue(w.diagrama.prohibidos)
+        self.assertNotIn("se tapan", w.statusBar().currentMessage())
+        self.assertFalse(w.diagrama.prohibidos)
         self.assertEqual(e.ed.model, modelo_antes)
         self.assertEqual(e.ed.presentation, pres_antes)
         self.assertFalse(e.ed.dirty)
@@ -163,32 +161,6 @@ class SolapesEnVentana(BaseQt):
             mock_dt.fromisoformat.side_effect = datetime.fromisoformat
             self.assertTrue(w.guardar())
         self.assertEqual(ruta.read_bytes(), bytes_antes)
-
-    def test_mover_pieza_quita_su_marca(self):
-        ruta = Path(self.tmp.name) / "dos_solapes.gcnet"
-        s16, s21 = self._crear_con_solape(ruta, segundo_solape=True)
-
-        w, _ = self.vacio()
-        self.assertTrue(w.abrir_ruta(ruta))
-        e = w.edicion
-        self.assertEqual(len(w.diagrama.prohibidos), 4)
-
-        p16 = QPointF(180 + SX, 100)
-        destino16 = QPointF(420 + SX, 100)
-        e.prensar(p16)
-        e.mover(destino16)
-        e.soltar(destino16)
-        self.assertEqual(len(w.diagrama.prohibidos), 2)
-
-        p21 = QPointF(120 + SX, 320)
-        destino21 = QPointF(420 + SX, 320)
-        e.prensar(p21)
-        e.mover(destino21)
-        e.soltar(destino21)
-        self.assertEqual(w.diagrama.prohibidos, [])
-        self.assertFalse(e.control_solapes.activo)
-        self.assertIn(s16, {s["id"] for s in e.M["steps"]})
-        self.assertIn(s21, {s["id"] for s in e.M["steps"]})
 
     def test_revisar_solapes_herramienta_solo_lectura(self):
         with tempfile.TemporaryDirectory(dir=self.tmp.name) as carpeta_tmp:
