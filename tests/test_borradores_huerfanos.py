@@ -139,8 +139,8 @@ class BorradoDeBorradores(unittest.TestCase):
                 elif kind == "recinto":
                     owner = ed.add_step("g", "Encapsulante")
                     ed.set_step_kind(owner, "enclosing")
-                    partial = ed.new_enclosure(owner, "G1").partial
-                    target = owner
+                    enclosure = ed.new_enclosure(owner, "G1")
+                    partial, target = enclosure.partial, enclosure.enclosure
                     inner = ed.add_step(partial, "Interior")
                 else:
                     partial = ed.add_partial("G1")

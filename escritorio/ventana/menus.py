@@ -434,7 +434,10 @@ class Menus:
         if hay_formula:
             clipboard.clear()
         self._portapapeles = fragmento
-        e.informar("Selección cortada" if operacion == "cortar" else "Selección copiada")
+        if operacion != "cortar":
+            e.informar("Selección copiada")
+        elif not e.mensaje_info:
+            e.informar("Selección cortada")
         e.cambiado.emit()
         self._actualizar_portapapeles()
         return True

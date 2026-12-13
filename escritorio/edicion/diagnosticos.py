@@ -449,8 +449,12 @@ class _Diagnosticos:
         fuerza el parcial a vacío. El borrado sigue siendo el de `delete` (se queda el conjunto reducido)."""
         m, nom, doomed = self.ed.model, self._nom, set(plan["elements"])
         afectados, out = set(plan["affectedHierarchy"]), []
+        separados = set(plan["detachedEnclosures"])
         for x in m["hierarchy"]["enclosures"]:
-            if x["id"] in afectados:
+            if x["id"] in separados:
+                out.append(f"etapa {nom(x['ownerStepRef'])} borrada. "
+                           f"El recinto {nom(x['partialRef'])} queda como grafcet parcial suelto")
+            elif x["id"] in afectados:
                 perdidas = [s for s in x["activationRefs"] if s in doomed]
                 out.append(f"el recinto {nom(x['partialRef'])} pierde su enlace de activación en "
                            f"{', '.join(nom(s) for s in perdidas)}")

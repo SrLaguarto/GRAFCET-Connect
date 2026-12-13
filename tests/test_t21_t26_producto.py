@@ -157,7 +157,7 @@ class Editor_(unittest.TestCase):
             m["hierarchy"]["enclosures"].append({"id": "encR", "ownerStepRef": h, "partialRef": r, "activationRefs": [k]})
         ed._txn("crear recinto", fn)
         full = copy.deepcopy((ed.model, ed.presentation))
-        plan = ed.delete([h])
+        plan = ed.delete([h, r])
         self.assertTrue({h, "encR", r, i, k} <= set(plan["elements"]))
         self.assertNotIn(h, ed.model["transitions"][0]["postRefs"])
         deleted = copy.deepcopy((ed.model, ed.presentation))

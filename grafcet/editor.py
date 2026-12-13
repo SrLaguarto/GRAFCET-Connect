@@ -1640,22 +1640,32 @@ class Editor:
         recintos = [r for r in m["hierarchy"]["enclosures"] if r["ownerStepRef"] == step]
         if not recintos:
             return
-        partes = {q["id"]: q for q in m["partials"]}
-        ocupados = {q.get("ownerRef") for q in partes.values()}
-        ocupados.update(q["partialRef"] for q in m["hierarchy"]["macros"])
-        ocupados.update(n.get("partialRef") for n in self.annotations())
-        vacios = []
-        for r in recintos:
-            pid = r["partialRef"]
-            parte = partes[pid]
-            if parte["stepRefs"] or parte["transitionRefs"] or pid in ocupados:
-                parte.pop("ownerRef", None)
-                m["hierarchy"]["enclosures"].remove(r)
-            else:
-                vacios.append(pid)
+        ocupados = self._parciales_con_contenido()
+        self._desvincular_recintos(m, {r["id"] for r in recintos if r["partialRef"] in ocupados})
+        vacios = [r["partialRef"] for r in recintos if r["partialRef"] not in ocupados]
         if vacios:
             plan = self.plan_delete(vacios)
             self._borrar_elementos(m, p, set(plan["elements"]), keep_dangling=False)
+
+    def _parciales_con_contenido(self) -> set[str]:
+        m = self.model
+        ocupados = {p["id"] for p in m["partials"] if p["stepRefs"] or p["transitionRefs"]}
+        ocupados.update(p["ownerRef"] for p in m["partials"] if p.get("ownerRef"))
+        ocupados.update(q["partialRef"] for q in m["hierarchy"]["macros"])
+        ocupados.update(n["partialRef"] for n in self.annotations() if n.get("partialRef"))
+        return ocupados
+
+    @staticmethod
+    def _desvincular_recintos(m: dict[str, Any], recintos: set[str]) -> None:
+        """Quita la pertenencia y el enlace de activación, conservando el parcial."""
+        if not recintos:
+            return
+        enclosures = m["hierarchy"]["enclosures"]
+        parciales = {r["partialRef"] for r in enclosures if r["id"] in recintos}
+        for parte in m["partials"]:
+            if parte["id"] in parciales:
+                parte.pop("ownerRef", None)
+        m["hierarchy"]["enclosures"] = [r for r in enclosures if r["id"] not in recintos]
 
     def _etapa_a_macro(self, st: dict[str, Any]) -> None:
         """Una etapa pasa a macroetapa con su ID, su nombre y su posición (los enlaces con las transiciones, las barras
@@ -1892,20 +1902,27 @@ class Editor:
 
     # -- borrado con dependencias (REQ-EDT-05, documento 07 «Borrado y reparación»)
     def plan_delete(self, ids: list[str]) -> dict[str, list[str]]:
-        """Todo lo que se llevaría borrar `ids`. Una macroetapa se va con su expansión (y al revés: sin expansión no hay
-        macroetapa) y un recinto con su encapsulante, con todo lo que contienen; un parcial, con lo que tiene dentro. Una
-        orden de forzado se va con su etapa de origen o con su parcial destino; los enlaces en borrador, con cualquiera
-        de sus extremos. `affectedHierarchy` son los recintos y las
-        órdenes que se quedan y pierden una etapa de su enlace de activación o de su conjunto explícito."""
+        """Calcula el alcance del borrado. Una macroetapa se va con su expansión y un parcial con su contenido.
+        Al borrar una encapsulante se borran sus recintos vacíos. Los que tienen contenido quedan sueltos
+        (`detachedEnclosures`), salvo si también se borra su marco o el parcial que contiene a la encapsulante.
+        Las órdenes de forzado se van con su origen o destino y los borradores de enlace con cualquiera de sus extremos.
+        `affectedHierarchy` recoge los recintos y órdenes que quedan y pierden alguna referencia a una etapa."""
         m = self.model
         doomed = set(ids)
         expansions = {e["id"]: e for e in m["hierarchy"]["expansions"]}
+        enclosures = m["hierarchy"]["enclosures"]
+        occupied = self._parciales_con_contenido() if enclosures else set()
+        step_partials = {s["id"]: s["partialRef"] for s in m["steps"]}
         changed = True
         while changed:
             changed = False
-            for x in m["hierarchy"]["enclosures"]:
+            for x in enclosures:
                 own = {x["id"], x["partialRef"]}
-                if (x["ownerStepRef"] in doomed or doomed & own) and not own <= doomed:
+                owner = x["ownerStepRef"]
+                cascade = owner in doomed and (
+                    x["partialRef"] not in occupied or step_partials.get(owner) in doomed
+                )
+                if (cascade or doomed & own) and not own <= doomed:
                     doomed |= own
                     changed = True
             for x in m["hierarchy"]["macros"]:
@@ -1930,12 +1947,18 @@ class Editor:
         doomed |= {f["id"] for f in m["forces"] if f["sourceStepRef"] in doomed or f["targetPartialRef"] in doomed}
         doomed |= {d["id"] for d in m.get("draftLinks", []) if d["fromRef"] in doomed or d["toRef"] in doomed}
         doomed |= {n["id"] for n in self.annotations() if n.get("partialRef") in doomed}
-        links = [t["id"] for t in m["transitions"] if t["id"] not in doomed and (set(t["preRefs"]) | set(t["postRefs"])) & doomed]
-        marks = [x["id"] for x in m["hierarchy"]["enclosures"] if x["id"] not in doomed and set(x["activationRefs"]) & doomed]
+        detached = {x["id"] for x in enclosures if x["ownerStepRef"] in doomed and x["id"] not in doomed}
+        links = [t["id"] for t in m["transitions"]
+                 if t["id"] not in doomed and (set(t["preRefs"]) | set(t["postRefs"])) & doomed]
+        marks = [x["id"] for x in enclosures
+                 if x["id"] not in doomed and x["id"] not in detached and set(x["activationRefs"]) & doomed]
         marks += [f["id"] for f in m["forces"] if f["id"] not in doomed and set(f.get("targetSteps", [])) & doomed]
-        return {"elements": sorted(doomed), "affectedTransitions": sorted(links), "affectedHierarchy": sorted(marks),
-                "sharedVariablesKept": sorted({v["id"] for v in m["variables"]} & {u for e in m["expressions"]
-                                                                                    for u in e.get("bindings", {}).values()})}
+        shared = {u for e in m["expressions"] for u in e.get("bindings", {}).values()}
+        return {
+            "elements": sorted(doomed), "affectedTransitions": sorted(links), "affectedHierarchy": sorted(marks),
+            "detachedEnclosures": sorted(detached),
+            "sharedVariablesKept": sorted({v["id"] for v in m["variables"]} & shared),
+        }
 
     def delete(self, ids: list[str], keep_dangling: bool = False) -> dict[str, list[str]]:
         visuales = {n["id"] for n in self.annotations()}
@@ -1958,6 +1981,7 @@ class Editor:
                     f"«{name_of(x['ownerMacroRef'])}». Elimina la macroetapa entera.", element=sueltas[0]))
 
         def fn(m: dict[str, Any], p: dict[str, Any]) -> dict[str, list[str]]:
+            self._desvincular_recintos(m, set(plan["detachedEnclosures"]))
             self._borrar_elementos(m, p, doomed, keep_dangling)
             return plan
         return self._txn("borrar", fn)
