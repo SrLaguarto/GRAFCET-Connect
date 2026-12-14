@@ -511,7 +511,7 @@ def _aplicar_marcos(
     dx_parcial: dict[str, float],
     dx_elems: dict[str, float],
 ) -> dict[str, Any]:
-    nueva = {**vista}
+    nueva = {**vista, "_dx_parcial": dict(dx_parcial)}
     nodos = _centros(vista)
     for clave in _ELEMENTOS:
         if clave in vista:

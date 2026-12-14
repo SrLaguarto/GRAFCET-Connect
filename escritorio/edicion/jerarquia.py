@@ -26,12 +26,13 @@ class _Jerarquia:
         salida, a la derecha en la primera columna libre, unidas a la macroetapa por los trazos discontinuos del dibujo. Se
         rellena soltando etapas y transiciones dentro de su zona. Una sola operación de deshacer. Devuelve el ID de la
         macroetapa, o None si no se pudo (el motivo, en el mensaje)."""
-        x, y = self._modelo(p)
-        parcial, xe = self.parcial_en(p), self._columna_expansion(x, y)
+        x_dib, y = self._modelo(p)
+        parcial, xe = self.parcial_en(p), self._columna_expansion(x_dib, y)
         if xe is None:
             self.rechazar(MSG_SIN_SITIO)
             self.cambiado.emit()
             return None
+        x = self._x_en_parcial(x_dib, parcial)
         m = self.ed.model
         etiqueta = self._etiqueta_libre("M", {label_key(a["label"]) for a in m["hierarchy"]["macros"] + m["partials"]})
         hecho: list[Any] = []

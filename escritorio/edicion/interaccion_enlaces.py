@@ -192,7 +192,7 @@ class _Enlaces:
         """Arrastrar de un punto de unión a un hueco crea lo que sigue y lo enlaza: de una etapa, una transición (una rama
         nueva si ya tenía otra); de una transición, una etapa. Hacia arriba, lo que va antes."""
         base, abajo = origen["id"], origen["lado"] == "abajo"
-        x, y = self._modelo(p)
+        x_dib, y = self._modelo(p)
         es_paso = base in self._pasos()  # una macroetapa se enlaza como una etapa
         t = next((t for t in self.ed.model["transitions"] if t["id"] == base), None)
         if t is not None and not abajo and t["preRefs"]:
@@ -204,18 +204,20 @@ class _Enlaces:
             self.rechazar("De una barra se enlaza con las etapas y transiciones existentes.", base)
             self.cambiado.emit()
             return None
+        ed, parcial = self.ed, self.parcial_de(base)  # lo que nace de un elemento es de su parcial
         bx, by = posiciones(self.M)[base]
-        if abs(p.x() - bx) <= IMAN:
-            x = ajustar(bx - SX)
+        en_eje = abs(p.x() - bx) <= IMAN
+        if en_eje:
+            x_dib = bx - SX
         paso = DY if abajo else -DY
         y = ajustar(by + paso)
         salidas = self._salidas_rama(base) if abajo else []
         if salidas:
-            x = self._columna_rama(base, salidas, y, x)
+            x = self._columna_rama(base, salidas, y, x_dib)
         else:
-            while self._ocupado(x, y):
+            while self._ocupado(x_dib, y):
                 y += paso
-        ed, parcial = self.ed, self.parcial_de(base)  # lo que nace de un elemento es de su parcial
+            x = self._pos_modelo_de(base)[0] if en_eje else self._x_en_parcial(x_dib, parcial)
         visibles = self.etiquetas_visibles()
         route_pre = None
         if es_paso and abajo:
@@ -249,8 +251,16 @@ class _Enlaces:
             return t["postRefs"]
         return [t["id"] for t in transiciones if origen in t["preRefs"]]
 
+    def _dx_salto(self, origen: str, destino: str) -> float:
+        """Desplazamiento horizontal que recibirá una transición suelta entre `origen` y `destino`."""
+        pos_sin = posiciones(self._vista_sin_distribuir)
+        if pos_sin[origen][0] == pos_sin[destino][0]:
+            return posiciones(self.M)[origen][0] - pos_sin[origen][0]
+        return self._dx_parcial(self.parcial_de(origen))
+
     def _columna_rama(
         self, origen: str, salidas: list[str], y: float, preferida: float, alto: float = 46,
+        *, dx: float | None = None,
     ) -> float:
         """Busca a ambos lados de la divergencia, empezando junto a la última rama."""
         pos = posiciones(self.M)
@@ -261,12 +271,13 @@ class _Enlaces:
         lado = 1 if ultima > eje or (ultima == eje and preferida > eje) else -1
         ejes = [px - SX for px, _ in pos.values()]
         parcial = self.parcial_de(origen)
+        despl = self._dx_parcial(parcial) if dx is None else dx
         while True:
             izq, der = ajustar(izq - 160), ajustar(der + 160)
             for x in (der, izq) if lado > 0 else (izq, der):
                 huella = QRectF(x + SX - 23, y - 23, 46, alto)
                 if all(abs(x - otro) >= 45 for otro in ejes) and self._libre(huella, parcial):
-                    return x
+                    return ajustar(x - despl) if despl else x
 
     def _ocupado(self, x: float, y: float, margen: float = 45) -> bool:
         """Si ya hay una etapa, macroetapa o transición a menos de `margen` del punto del modelo (x, y), a lo ancho y a lo alto
@@ -286,15 +297,20 @@ class _Enlaces:
                 self._rechazar_enlace("La entrada de la transición ya está unida a una etapa.", origen, destino)
                 return
         pos = posiciones(self.M)
-        x, y = pos[origen][0] - SX, pos[origen][1] + DY
+        x_dib, y = pos[origen][0] - SX, pos[origen][1] + DY
         salidas = self._salidas_rama(origen)
+        dx = None if crear_etapa else self._dx_salto(origen, destino)
         if salidas:
-            x = self._columna_rama(origen, salidas, y, pos[destino][0] - SX)
-        elif self._ocupado(x, y):
+            x = self._columna_rama(origen, salidas, y, pos[destino][0] - SX, dx=dx)
+        elif self._ocupado(x_dib, y):
             # El lugar natural ya lo ocupa otra rama. Se deja intacta y se abre sitio por el lado.
-            izquierda = min(x, pos[destino][0] - SX)
+            izquierda = min(x_dib, pos[destino][0] - SX)
             candidatos = (izquierda - 160 * i for i in range(1, len(pos) + 2))
-            x = next(candidato for candidato in candidatos if not self._ocupado(candidato, y))
+            elegida = next(c for c in candidatos if not self._ocupado(c, y))
+            despl = self._dx_parcial(parcial) if dx is None else dx
+            x = ajustar(elegida - despl) if despl else elegida
+        else:
+            x, _ = self._pos_modelo_de(origen)
         def insertar():
             if crear_etapa:
                 t_orig = next(t for t in ed.model["transitions"] if t["id"] == origen)
@@ -340,20 +356,23 @@ class _Enlaces:
     def saltar(self, origen: str, destino: str) -> str:
         """Salto de secuencia: una transición nueva (receptividad pendiente) de la etapa origen a la etapa destino, junto
         a las transiciones que se saltan."""
+        parcial = self.parcial_de(origen)
         pos = posiciones(self.M)
-        x = min(pos[origen][0], pos[destino][0]) - SX - 160
+        x_dib = min(pos[origen][0], pos[destino][0]) - SX - 160
         y = ajustar(pos[origen][1] + DY)
+        dx = self._dx_salto(origen, destino)
         salidas = self._salidas_rama(origen)
         if salidas:
-            x = self._columna_rama(origen, salidas, y, x)
+            x = self._columna_rama(origen, salidas, y, x_dib, dx=dx)
         else:
+            x = ajustar(x_dib - dx) if dx else x_dib
             ocupados = {tuple(p) for p in self.layout().values()}
             while (x, y) in ocupados:
                 x -= 160
         visibles = self.etiquetas_visibles()
         with self.ed.group("crear transición"):
             tid, _ = self.ed.add_transition(
-                self.parcial_de(origen), "", [origen], [destino], at=(x, y), label_visible=visibles,
+                parcial, "", [origen], [destino], at=(x, y), label_visible=visibles,
             )
             self._ajustar_orientacion((tid,), despejar_rama=True, reconstruir_final=False)
             self._centrar_rama(origen, tid, (x, y))
@@ -454,9 +473,20 @@ class _Enlaces:
 
     def _separar_ramas(self, origen: str, destino: str) -> tuple[str, float, float] | None:
         nueva = geo_enlaces.separar_ramas(self.ed.model["transitions"], posiciones(self.M), origen, destino)
-        if nueva is not None:
-            self.ed.move(*nueva)
-        return nueva
+        if nueva is None:
+            return None
+        ident, x_dib, y = nueva
+        etapa = origen if ident == destino else destino
+        t = next((x for x in self.ed.model["transitions"] if x["id"] == ident), None)
+        otros = [s for s in (t["preRefs"] + t["postRefs"]) if s != etapa] if t is not None else []
+        pos_sin = posiciones(self._vista_sin_distribuir)
+        if otros and all(pos_sin.get(s, (None,))[0] == pos_sin[etapa][0] for s in otros):
+            dx = posiciones(self.M)[etapa][0] - pos_sin[etapa][0]
+            x = ajustar(x_dib - dx) if dx else x_dib
+        else:
+            x = self._x_en_parcial(x_dib, self.parcial_de(ident))
+        self.ed.move(ident, x, y)
+        return ident, x, y
 
     def _despejar_rama_horizontal(self, tid: str) -> None:
         """Si una transición horizontal recién creada coincide en altura con la transición del tallo, la sube a media altura."""
@@ -477,12 +507,13 @@ class _Enlaces:
         objetivo = ajustar((salida + base) / 2)
         if not (lo <= objetivo <= hi):
             objetivo = round((lo + hi) / 2)
-        x_mod = tx - SX
+        x_dib = tx - SX
         ocupado = any(
-            abs(px - SX - x_mod) < 45 and abs(py - objetivo) < 45
+            abs(px - SX - x_dib) < 45 and abs(py - objetivo) < 45
             for ident, (px, py) in pos.items() if ident != tid
         )
         if not ocupado:
+            x_mod, _ = self._pos_modelo_de(tid)
             self.ed.move(tid, x_mod, objetivo)
 
     def _puede_ajustar_orientacion(self, t: dict[str, Any] | None, despejar_rama: bool) -> bool:
@@ -532,8 +563,8 @@ class _Enlaces:
         return self._ajustar_orientacion(candidatas, reconstruir_final=False)
 
     def _altura_centrar_rama(self, etapa: str, destino: tuple[float, float], tid: str = "") -> float | None:
-        pos = posiciones(self.M)
-        base = geo_enlaces.transicion_base_rama(self.M, etapa, tid)
+        pos = posiciones(self._vista_sin_distribuir)
+        base = geo_enlaces.transicion_base_rama(self._vista_sin_distribuir, etapa, tid)
         return geo_enlaces.altura_rama(pos[etapa], (destino[0] + SX, destino[1]), base)
 
     def _centrar_rama(self, etapa: str, tid: str, destino: tuple[float, float]) -> None:
@@ -585,12 +616,14 @@ class _Enlaces:
             self.cambiado.emit()
             return None
         ident = self.sel[0]
-        x, y = posiciones(self.M)[ident][0] - SX, posiciones(self.M)[ident][1]
+        x_dib, y = posiciones(self.M)[ident][0] - SX, posiciones(self.M)[ident][1]
         ed, parcial = self.ed, self.parcial_de(ident)  # lo de debajo es del parcial de lo seleccionado
         salidas = self._salidas_rama(ident)
         es_paso = ident in self._pasos()
         if salidas:
-            x = self._columna_rama(ident, salidas, y + DY, x, alto=46 + (DY if es_paso else 0))
+            x = self._columna_rama(ident, salidas, y + DY, x_dib, alto=46 + (DY if es_paso else 0))
+        else:
+            x, _ = self._pos_modelo_de(ident)
         if es_paso:
             visibles = self.etiquetas_visibles()
             route_pre = None

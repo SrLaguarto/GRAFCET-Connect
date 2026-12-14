@@ -366,11 +366,32 @@ class _Modelo:
                 candidatas.append(((x1 - x0) * (y1 - y0), [i for i in comp if i in pasos_raiz]))
         return min(candidatas, key=lambda item: item[0])[1] if candidatas else None
 
+    def _dx_parcial(self, parcial: str) -> float:
+        """Desplazamiento horizontal que aplicó la separación de recuadros al parcial indicado."""
+        return float(self.M.get("_dx_parcial", {}).get(parcial, 0.0))
+
+    def _x_en_parcial(self, x_dib: float, parcial: str) -> float:
+        """Convierte una X del dibujo (sin SX) a coordenada del modelo dentro de `parcial`."""
+        dx = self._dx_parcial(parcial)
+        return ajustar(x_dib - dx) if dx else x_dib
+
+    def _modelo_en(self, p: QPointF, parcial: str) -> tuple[int, int]:
+        """Punto del modelo para un punto del dibujo `p` dentro de `parcial`."""
+        dx = self._dx_parcial(parcial)
+        if dx:
+            return ajustar(p.x() - SX - dx), ajustar(p.y())
+        return self._modelo(p)
+
+    def _pos_modelo_de(self, ident: str) -> tuple[float, float]:
+        """Posición (x, y) del modelo sin distribuir de un elemento ya dibujado."""
+        px, py = posiciones(self._vista_sin_distribuir)[ident]
+        return px - SX, py
+
     def poner_etapa(self, p: QPointF, inicial: bool = False, tipo: str = "ordinary") -> str:
         """Una etapa (o, con `tipo` «enclosing», una encapsulante) en el punto dado, en el parcial de su marco."""
         parcial = self.parcial_en(p)
         etiqueta = etiqueta_etapa_nueva(self.ed.model, self._referencia_etapa_en(p, parcial))
-        sid = self.ed.add_step(parcial, etiqueta, inicial, tipo, at=self._modelo(p))
+        sid = self.ed.add_step(parcial, etiqueta, inicial, tipo, at=self._modelo_en(p, parcial))
         self.sel = [sid]
         self.cambia()
         return sid
@@ -378,8 +399,9 @@ class _Modelo:
     def poner_transicion(self, p: QPointF, pedir: bool = False) -> str:
         """Una transición sin receptividad (pendiente: D-EXP-PENDIENTE) en el punto dado, en el parcial de su marco. La
         receptividad se escribe después, en el panel de propiedades o con doble clic."""
+        parcial = self.parcial_en(p)
         visibles = self.etiquetas_visibles()
-        tid, _ = self.ed.add_transition(self.parcial_en(p), "", at=self._modelo(p), label_visible=visibles)
+        tid, _ = self.ed.add_transition(parcial, "", at=self._modelo_en(p, parcial), label_visible=visibles)
         self.sel = [tid]
         self.cambia()
         if pedir:

@@ -197,3 +197,120 @@ class Ramas(BaseQt):
         nuevo = e.crear_desde({"id": origen, "lado": "abajo"}, p + QPointF(-160, 120))
         self.assertEqual(e.parcial_de(nuevo), parcial)
         self.assertEqual(e.layout()[nuevo][0], 340)
+
+    def _abrir_linea_larga(self):
+        from escritorio.proyecto_archivo import abrir_grafnet
+        from escritorio.edicion import Edicion
+        from escritorio.geometria import acciones as geo_acciones
+
+        ruta = RAIZ / "artifacts" / "escena_larga" / "Linea larga.grafnet"
+        if not ruta.is_file():
+            self.skipTest("falta artifacts/escena_larga/Linea larga.grafnet")
+        cont = abrir_grafnet(ruta, b"0" * 32)
+        self.addCleanup(cont.cerrar)
+        doc = cont.proyecto.models()[0]
+        pres = next(d for d in cont.proyecto.documents.values() if "elementLayouts" in d)
+        e = Edicion.desde(doc, {}, "Linea larga", presentacion=pres)
+
+        class _DiagramaCajas:
+            cajas_ordenes: list = []
+
+            def escala(self):
+                return 1.0
+
+            @property
+            def cajas_acciones(self):
+                return geo_acciones.colocadas(e.M, dg._Pintor.ancho)
+
+        e.diagrama = _DiagramaCajas()
+        s61 = next(s["id"] for s in e.M["steps"] if s["label"] == "61")
+        s63 = next(s["id"] for s in e.M["steps"] if s["label"] == "63")
+        return e, s61, s63
+
+    def test_linea_larga_anadir_debajo_encadenado_sin_escalera(self):
+        e, s61, _ = self._abrir_linea_larga()
+        x61_antes = dg.posiciones(e.M)[s61][0]
+        e.seleccionar([s61])
+        n1 = e.anadir_debajo()
+        n2 = e.anadir_debajo()
+        n3 = e.anadir_debajo()
+        pos = dg.posiciones(e.M)
+        x61 = pos[s61][0]
+        self.assertEqual(x61, x61_antes)
+        self.assertGreater(pos[n1][0], x61)
+        self.assertLessEqual(pos[n1][0] - x61, 400.0)
+        self.assertEqual(pos[n2][0], pos[n1][0])
+        self.assertEqual(pos[n3][0], pos[n2][0])
+        self.assertLess(pos[n1][1], pos[n2][1])
+        self.assertLess(pos[n2][1], pos[n3][1])
+
+    def test_anadir_debajo_encadenado_sin_comentarios_conserva_posicion(self):
+        _, e = self.vacio()
+        s0 = e.ed.add_step("g", "0", True, at=(300, 160))
+        t0, _ = e.ed.add_transition("g", "true", [s0], at=(300, 220))
+        e.ed.add_step("g", "1", at=(300, 280), from_transition=t0)
+        e.cambia()
+        e.seleccionar([s0])
+        n1 = e.anadir_debajo()
+        n2 = e.anadir_debajo()
+        n3 = e.anadir_debajo()
+        lay = e.layout()
+        pos = dg.posiciones(e.M)
+        self.assertEqual([lay[i][0] for i in (n1, n2, n3)], [140.0, 140.0, 140.0])
+        self.assertEqual([lay[i][1] for i in (n1, n2, n3)], [280.0, 400.0, 520.0])
+        self.assertEqual([pos[i][0] for i in (n1, n2, n3)], [240.0, 240.0, 240.0])
+
+    def test_linea_larga_crear_desde_saltar_e_insertar_entre_sin_desfase(self):
+        e, s61, _ = self._abrir_linea_larga()
+        x61, y61 = dg.posiciones(e.M)[s61]
+        orig = next(a for a in dg.anclas(e.M, s61) if a["lado"] == "abajo")
+        t1 = e.crear_desde(orig, QPointF(x61 + 320, y61 + 60))
+        orig2 = next(a for a in dg.anclas(e.M, t1) if a["lado"] == "abajo")
+        pt1 = dg.posiciones(e.M)[t1]
+        s_nueva = e.crear_desde(orig2, QPointF(pt1[0], pt1[1] + 60))
+        pos = dg.posiciones(e.M)
+        self.assertEqual(pos[s61][0], x61)
+        self.assertGreater(pos[s_nueva][0], x61)
+        self.assertLessEqual(pos[s_nueva][0] - x61, 400.0)
+        self.assertEqual(pos[t1][0], pos[s_nueva][0])
+
+        e2, s61_2, s63_2 = self._abrir_linea_larga()
+        x61_2 = dg.posiciones(e2.M)[s61_2][0]
+        tid_salto = e2.saltar(s61_2, s63_2)
+        pos2 = dg.posiciones(e2.M)
+        self.assertEqual(pos2[s61_2][0], x61_2)
+        self.assertAlmostEqual(pos2[tid_salto][0] - x61_2, 160.0)
+
+        e3, s61_3, s63_3 = self._abrir_linea_larga()
+        x61_3 = dg.posiciones(e3.M)[s61_3][0]
+        e3.conectar(s61_3, s63_3)
+        tid_entre = e3.sel[0]
+        pos3 = dg.posiciones(e3.M)
+        self.assertEqual(pos3[s61_3][0], x61_3)
+        self.assertAlmostEqual(pos3[tid_entre][0] - x61_3, 160.0)
+
+    def test_linea_larga_colocar_paleta_y_separar_ramas_sin_desfase(self):
+        for tipo, punto in (
+            ("etapa", QPointF(5340, 620)),
+            ("transicion", QPointF(5340, 560)),
+            ("macroetapa", QPointF(5340, 620)),
+        ):
+            with self.subTest(tipo=tipo):
+                e, s61, _ = self._abrir_linea_larga()
+                x61 = dg.posiciones(e.M)[s61][0]
+                e.colocar(tipo, punto)
+                nuevo = e.sel[0]
+                pos = dg.posiciones(e.M)
+                self.assertEqual(e.parcial_de(nuevo), e.parcial_de(s61))
+                self.assertEqual(pos[s61][0], x61)
+                self.assertAlmostEqual(pos[nuevo][0], punto.x())
+
+        e, s61, s63 = self._abrir_linea_larga()
+        x61 = dg.posiciones(e.M)[s61][0]
+        pid = e.parcial_de(s61)
+        tid, _ = e.ed.add_transition(pid, "", [], [s63], at=(3000, 620))
+        e.reconstruir()
+        e.conectar(s61, tid)
+        pos = dg.posiciones(e.M)
+        self.assertEqual(pos[s61][0], x61)
+        self.assertAlmostEqual(pos[tid][0] - x61, 160.0)
