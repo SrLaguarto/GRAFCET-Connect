@@ -44,15 +44,31 @@ class DistanciasReferenciasInterfaz(BaseQt):
     def tearDown(self):
         self.w.hide();super().tearDown();QApplication.sendPostedEvents(None,QEvent.Type.DeferredDelete)
 
-    def test_SDRF03_anadir_automatico_y_equidistanciar_comparten_60_y_deshacer(self):
-        """REQ-EDT-03, REQ-EDT-05: Ctrl+Intro añade a 60 y equidistanciar usa el mismo paso en una operación reversible."""
-        w,e=self.vacio();w.resize(1366,768);w.show();s=e.ed.add_step('g','1',True,at=(120,100));e.seleccionar([s]);e.cambia();w.diagrama.setFocus();QApplication.processEvents()
-        QTest.keyClick(w.diagrama,Qt.Key.Key_Return,Qt.KeyboardModifier.ControlModifier);QApplication.processEvents()
-        t=e.ed.model['transitions'][0]['id'];z=e.sel[0];p=self.pos(e)
-        self.assertEqual((p[t][1],p[z][1]),(160,220))
-        e.ed.move(z,120,400);e.cambia();antes=copy.deepcopy(e.ed.presentation);n=len(e.ed.undo_stack)
-        e.equidistanciar([s]);self.assertEqual((self.pos(e)[t][1],self.pos(e)[z][1]),(160,220));self.assertEqual(len(e.ed.undo_stack),n+1)
-        e.ed.undo();self.assertEqual(e.ed.presentation,antes)
+    def test_SDRF03_anadir_automatico_y_equidistanciar_comparten_44_y_deshacer(self):
+        """REQ-EDT-03, REQ-EDT-05: Ctrl+Intro y equidistanciar usan el mismo paso, en operaciones reversibles."""
+        w, e = self.vacio()
+        w.resize(1366, 768)
+        w.show()
+        s = e.ed.add_step("g", "1", True, at=(120, 100))
+        e.seleccionar([s])
+        e.cambia()
+        w.diagrama.setFocus()
+        QApplication.processEvents()
+        QTest.keyClick(w.diagrama, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+        QApplication.processEvents()
+        t = e.ed.model["transitions"][0]["id"]
+        z = e.sel[0]
+        esperada = (144, 188)
+        self.assertEqual(tuple(self.pos(e)[i][1] for i in (t, z)), esperada)
+        e.ed.move(z, 120, 400)
+        e.cambia()
+        antes = copy.deepcopy(e.ed.presentation)
+        n = len(e.ed.undo_stack)
+        self.assertTrue(e.equidistanciar([s]))
+        self.assertEqual(tuple(self.pos(e)[i][1] for i in (t, z)), esperada)
+        self.assertEqual(len(e.ed.undo_stack), n + 1)
+        e.ed.undo()
+        self.assertEqual(e.ed.presentation, antes)
 
     def test_SDRF04_supr_no_expone_ids_en_qt_js_ni_tras_reabrir(self):
         """REQ-EDT-05, REQ-EDT-09, REQ-DAT-02: Supr conserva subíndices legibles, bloquea Play y se guarda/abre sin IDs visibles."""

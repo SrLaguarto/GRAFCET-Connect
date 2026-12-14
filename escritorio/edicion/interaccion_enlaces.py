@@ -7,7 +7,7 @@ from PySide6.QtCore import QPointF, QRectF
 from grafcet.diagnostics import DiagnosticError
 from ..geometria import enlaces as geo_enlaces
 from ..geometria.acciones import acciones_etapa, extra as extra_accion
-from ..geometria.base import ajustar, separacion_transicion_etapa
+from ..geometria.base import REJILLA_Y, ajustar, separacion_transicion_etapa
 from ..geometria.enlaces import IMAN
 from ..geometria.orientacion import orientacion_automatica
 from ..geometria.textos import rects_textos_t
@@ -123,7 +123,7 @@ class _Enlaces:
                 hueco = self._hueco_etapa_transicion(otro, nuevo) if nuevo in self._pasos() else DY
             else:
                 hueco = self._hueco_etapa_transicion(nuevo, otro) if otro in self._pasos() else DY
-            y_dest = ajustar(y_o + signo * hueco)
+            y_dest = y_o + signo * hueco
         if x_dest != x_n or y_dest != y_n:
             self.ed.move(nuevo, x_dest, y_dest)
 
@@ -135,6 +135,7 @@ class _Enlaces:
         alinear: bool = False,
         separar: bool = False,
         empujar: bool = True,
+        y_suelta: float | None = None,
     ) -> bool:
         """Une el par de puntos libres compatibles más cercano, dentro del mismo paso de deshacer."""
         if not vista_actual and not self._vista_al_dia():
@@ -167,7 +168,11 @@ class _Enlaces:
         for punto in propios:
             for otro in ajenos:
                 diferencia = punto["pos"] - otro["pos"]
-                distancia = diferencia.x() ** 2 + diferencia.y() ** 2
+                dx, dy = diferencia.x(), diferencia.y()
+                if y_suelta is not None and punto["id"] in pos:
+                    dy_suelta = dy + y_suelta - pos[punto["id"]][1]
+                    dy = min(abs(dy), abs(dy_suelta))
+                distancia = dx ** 2 + dy ** 2
                 if distancia > menor or (distancia == menor and mejor is not None):
                     continue
                 par = self._par_union(punto, otro)
@@ -289,7 +294,7 @@ class _Enlaces:
         """Arrastrar de un punto de unión a un hueco crea lo que sigue y lo enlaza: de una etapa, una transición (una rama
         nueva si ya tenía otra); de una transición, una etapa. Hacia arriba, lo que va antes."""
         base, abajo = origen["id"], origen["lado"] == "abajo"
-        x_dib, y = self._modelo(p)
+        x_dib, _ = self._modelo(p)
         es_paso = base in self._pasos()  # una macroetapa se enlaza como una etapa
         t = next((t for t in self.ed.model["transitions"] if t["id"] == base), None)
         if t is not None and not abajo and t["preRefs"]:
@@ -310,12 +315,12 @@ class _Enlaces:
             paso = -self._hueco_etapa_transicion(None, base)
         else:
             paso = DY if abajo else -DY
-        y = ajustar(by + paso)
+        y = by + paso
         salidas = self._salidas_rama(base) if abajo else []
         if salidas:
             x = self._columna_rama(base, salidas, y, x_dib)
         else:
-            while self._ocupado(x_dib, y):
+            while self._ocupado(x_dib, y, margen=min(45, abs(paso)), origen=base):
                 y += paso
             if en_eje:
                 x = self._pos_modelo_de(base)[0]
@@ -393,10 +398,12 @@ class _Enlaces:
                 if all(abs(x - otro) >= 45 for otro in ejes) and self._libre(huella, parcial):
                     return ajustar(x - despl) if despl else x
 
-    def _ocupado(self, x: float, y: float, margen: float = 45) -> bool:
-        """Si ya hay una etapa, macroetapa o transición a menos de `margen` del punto del modelo (x, y), a lo ancho y a lo alto
-        (para no colocar encima una transición nueva)."""
-        return any(abs(px - SX - x) < margen and abs(py - y) < margen for px, py in posiciones(self.M).values())
+    def _ocupado(self, x: float, y: float, margen: float = 45, *, origen: str | None = None) -> bool:
+        """Busca otros nodos dentro del margen horizontal y vertical del punto del modelo."""
+        return any(
+            ident != origen and abs(px - SX - x) < margen and abs(py - y) < margen
+            for ident, (px, py) in posiciones(self.M).items()
+        )
 
     def _insertar_entre(self, origen: str, destino: str, crear_etapa: bool) -> None:
         """Completa la alternancia bajo el origen, como una sola operación de deshacer."""
@@ -411,16 +418,17 @@ class _Enlaces:
                 self._rechazar_enlace("La entrada de la transición ya está unida a una etapa.", origen, destino)
                 return
         pos = posiciones(self.M)
-        x_dib, y = pos[origen][0] - SX, pos[origen][1] + DY
+        x_dib = pos[origen][0] - SX
+        y = pos[origen][1] + DY
         salidas = self._salidas_rama(origen)
         dx = None if crear_etapa else self._dx_salto(origen, destino)
         if salidas:
             x = self._columna_rama(origen, salidas, y, pos[destino][0] - SX, dx=dx)
-        elif self._ocupado(x_dib, y):
+        elif self._ocupado(x_dib, y, margen=DY, origen=origen):
             # El lugar natural ya lo ocupa otra rama. Se deja intacta y se abre sitio por el lado.
             izquierda = min(x_dib, pos[destino][0] - SX)
             candidatos = (izquierda - 160 * i for i in range(1, len(pos) + 2))
-            elegida = next(c for c in candidatos if not self._ocupado(c, y))
+            elegida = next(c for c in candidatos if not self._ocupado(c, y, origen=origen))
             despl = self._dx_parcial(parcial) if dx is None else dx
             x = ajustar(elegida - despl) if despl else elegida
         else:
@@ -476,7 +484,7 @@ class _Enlaces:
         parcial = self.parcial_de(origen)
         pos = posiciones(self.M)
         x_dib = min(pos[origen][0], pos[destino][0]) - SX - 160
-        y = ajustar(pos[origen][1] + DY)
+        y = pos[origen][1] + DY
         dx = self._dx_salto(origen, destino)
         salidas = self._salidas_rama(origen)
         if salidas:
@@ -626,12 +634,15 @@ class _Enlaces:
             return
         pos = posiciones(self.M)
         tx, ty = pos[tid]
-        salida = pos[etapa][1] + geo_enlaces.routing.H
+        y_etapa = pos[etapa][1]
+        if ty == y_etapa + DY:
+            return
+        salida = y_etapa + geo_enlaces.routing.H
         lo = salida + geo_enlaces.routing.TALLO_E
         hi = base - geo_enlaces.routing.TALLO_CORTO
         if lo > hi or ty < hi:
             return
-        objetivo = ajustar((salida + base) / 2)
+        objetivo = ajustar((salida + base) / 2, REJILLA_Y)
         if not (lo <= objetivo <= hi):
             objetivo = round((lo + hi) / 2)
         x_dib = tx - SX
@@ -748,35 +759,35 @@ class _Enlaces:
     def _crear_debajo(self, ident: str, extra: float) -> list[str] | None:
         """Lo que crea «Añadir debajo» bajo `ident`, `extra` más abajo de lo normal: sus ID (el último, lo que queda
         seleccionado), o None si no se puede añadir nada debajo (ya se avisó)."""
-        x_dib, y = posiciones(self.M)[ident][0] - SX, posiciones(self.M)[ident][1] + extra
+        x_dib, y_origen = posiciones(self.M)[ident]
+        y = y_origen + extra + DY
         ed, parcial = self.ed, self.parcial_de(ident)  # lo de debajo es del parcial de lo seleccionado
         salidas = self._salidas_rama(ident)
         es_paso = ident in self._pasos()
         if salidas:
-            x = self._columna_rama(ident, salidas, y + DY, x_dib, alto=46 + (DY if es_paso else 0))
+            x = self._columna_rama(ident, salidas, y, x_dib - SX, alto=46 + (DY if es_paso else 0))
         else:
-            x, y = self._pos_modelo_de(ident)
-            y += extra
+            x, _ = self._pos_modelo_de(ident)
         if es_paso:
             visibles = self.etiquetas_visibles()
             route_pre = None
             if salidas:
-                altura = self._altura_centrar_rama(ident, (x, y + DY))
+                altura = self._altura_centrar_rama(ident, (x, y))
                 if altura is not None:
                     route_pre = {"middleY": self._num(altura)}
             with ed.group("añadir debajo"):
                 tid, _ = ed.add_transition(
-                    parcial, "", [ident], at=(x, y + DY), label_visible=visibles, route_pre=route_pre,
+                    parcial, "", [ident], at=(x, y), label_visible=visibles, route_pre=route_pre,
                 )
                 nid = ed.add_step(
-                    parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + 2 * DY), from_transition=tid,
+                    parcial, etiqueta_etapa_nueva(ed.model, ident), at=(x, y + DY), from_transition=tid,
                 )
             return [tid, nid]
         t_orig = next((t for t in self.ed.model["transitions"] if t["id"] == ident), None)
         if t_orig is not None:
             with ed.group("añadir debajo"):
                 nid = ed.add_step(
-                    parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y + DY),
+                    parcial, etiqueta_etapa_nueva(ed.model, t_orig["preRefs"]), at=(x, y),
                     from_transition=ident,
                 )
             return [nid]

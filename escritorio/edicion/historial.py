@@ -9,7 +9,7 @@ class _Historial:
     def _atomico(
         self, etiqueta: str, fn: Callable[[], Any], hueco: bool = True, vista_actual: bool = False,
         antes_de_notificar: Callable[[], None] | None = None, vista_al_final: bool = False, emitir: bool = True,
-        piezas=None, empujar: bool = True,
+        piezas=None, empujar: bool = True, textos=(),
     ) -> str | None:
         """Varias operaciones como una sola de deshacer; si una falla, no queda ninguna y se devuelve el motivo. Con `hueco`
         (lo normal), lo que ensanchó o añadió acciones aparta lo que estorba; sin él, la operación ya cuida de dónde pone
@@ -23,10 +23,11 @@ class _Historial:
                 vista_anterior, sin_distribuir = self.M, self._vista_sin_distribuir
                 antes = self._firmas() if hueco else None
                 fn()
-                if hueco or piezas is not None:
+                if hueco or piezas is not None or textos:
                     propios = piezas() if callable(piezas) else piezas
                     self._asegurar_hueco(
                         vista_anterior, antes, propios or (), empujar=empujar, sin_distribuir_antes=sin_distribuir,
+                        textos=textos,
                     )
         except DiagnosticError as exc:
             while len(self.ed.undo_stack) > n:
@@ -42,7 +43,7 @@ class _Historial:
         # Con `hueco`, `_asegurar_hueco` acaba con la vista rehecha (y `_despejar` la rehace tras cada desplazamiento): rehacerla otra vez
         # daría la misma, salvo que `antes_de_notificar` toque el modelo o las posiciones. Cada `reconstruir` cuesta ~0,75 s en un proyecto de 108 etapas.
         necesita_vista = not (
-            ((hueco or piezas is not None) and (vista_actual or antes_de_notificar is None))
+            ((hueco or piezas is not None or textos) and (vista_actual or antes_de_notificar is None))
             or vista_al_final
             or self._vista_al_dia()
         )

@@ -177,14 +177,15 @@ class SolapesDelDibujo(unittest.TestCase):
     def test_SENL409_anadir_debajo_evitar_marca_ajena(self):
         """REQ-EDT-02. El pie de una etapa nueva evitaría una marca aunque no toque la caja."""
         origen = self.ed.add_step("g", "1", True, at=(200, 80))
-        vecina = self.ed.add_step("g", "2", at=(120, 260))
+        vecina = self.ed.add_step("g", "2", at=(120, 228))
         self.accion(vecina, True)
         self.e.cambia()
         self.e.seleccionar([origen])
         antes = len(self.ed.undo_stack)
         cruces = self.solapes()
         nueva = self.e.anadir_debajo()
-        self.assertEqual(self.punto(nueva).y(), 200)
+        self.assertEqual(self.punto(nueva).y(), 168)
+        self.assertGreater(self.punto(vecina).y(), 228)
         self.assertEqual(nuevos_choques(cruces, self.solapes()), [])
         self.assertEqual(len(self.ed.undo_stack), antes + 1)
 

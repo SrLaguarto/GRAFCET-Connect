@@ -38,7 +38,7 @@ try:
 except ImportError:
     QT = False
 
-DY = 80  # paso explícito de las pruebas del algoritmo del núcleo; el editor usa 60
+DY = 80  # paso explícito de las pruebas del algoritmo del núcleo; el editor usa 44
 
 
 # ------------------------------------------------------------------------------------------------------ ayudas del núcleo
@@ -1013,7 +1013,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         from escritorio.edicion import DY as DISTANCIA
         from escritorio.diagrama import enlaces
         w, e = self.vacio()
-        self.assertEqual(DISTANCIA, 60)
+        self.assertEqual(DISTANCIA, 44)
         self.assertEqual([t for t, _ in e.menu(QPointF(600, 400))], [],
                          "sin cadenas, un hueco no ofrece equidistanciar nada")
         e.colocar("etapa", QPointF(900, 60))
@@ -1042,7 +1042,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         e.menu(centro(e.M, ids[1]))
         movidos = dict(e.menu(centro(e.M, ids[1])))[self.OPCION]()
         pos = self.pos(e)
-        self.assertEqual([pos[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
+        self.assertEqual([pos[i][1] for i in ids], [60.0, 104.0, 148.0, 192.0])
         self.assertEqual({pos[i][0] for i in ids}, {0.0}, "la x no cambia")
         self.assertEqual(sorted(movidos), sorted(ids[1:]))
         self.assertEqual((len(e.ed.undo_stack), e.mensaje_info, e.mensaje), (n + 1, True, "Alturas equidistanciadas"))
@@ -1055,7 +1055,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         e.deshacer()
         self.assertEqual((self.pos(e), len(e.ed.undo_stack)), (pos0, n))
         e.rehacer()
-        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
+        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 104.0, 148.0, 192.0])
 
     def test_SEDI248_la_seleccion_y_todo_el_lienzo_equidistancian_las_cadenas_que_tocan(self):
         """REQ-EDT-02, REQ-EDT-03: con varios elementos seleccionados, el botón derecho en un hueco o en uno de ellos ofrece
@@ -1075,13 +1075,15 @@ class EquidistanciarEnElDibujo(BaseQt):
         antes_b = {i: self.pos(e)[i] for i in b}
         dict(e.menu(QPointF(800, 700)))["Equidistanciar la selección"]()
         self.assertEqual(len(e.ed.undo_stack), n + 1)
-        self.assertEqual([self.pos(e)[i][1] for i in a], [60.0, 120.0, 180.0, 240.0])
+        self.assertEqual([self.pos(e)[i][1] for i in a], [60.0, 104.0, 148.0, 192.0])
         self.assertEqual({i: self.pos(e)[i] for i in b}, antes_b, "la otra cadena no se toca")
         self.assertEqual(e.sel, [a[1], a[2]])
         e.sel = []
         dict(e.menu(QPointF(800, 700)))["Equidistanciar todo el lienzo"]()
         self.assertEqual(len(e.ed.undo_stack), n + 2)
-        self.assertEqual([self.pos(e)[i][1] for i in b], [100.0, 160.0, 220.0, 280.0], "cada cadena conserva su primer nivel")
+        self.assertEqual(
+            [self.pos(e)[i][1] for i in b], [100.0, 144.0, 188.0, 232.0], "cada cadena conserva su primer nivel",
+        )
         e.deshacer()
         self.assertEqual({i: self.pos(e)[i] for i in b}, antes_b)
 
@@ -1101,17 +1103,21 @@ class EquidistanciarEnElDibujo(BaseQt):
         w.resize(1360, 860)
         w.show()
         self.app.processEvents()
-        # con la distancia estándar sola (sin lo que piden las acciones), la columna choca con el texto de la transición
-        e.ed.equidistribute(None, DY)
+        # Con la distancia estándar sola, la columna choca con el texto de la transición.
+        from escritorio.geometria.base import REJILLA_Y, SEPARACION_CADENA
+
+        e.ed.equidistribute(None, SEPARACION_CADENA, grid=REJILLA_Y)
         e.cambia()
         self.assertTrue([p for p in e._pares_solape(set(ids)) if ids[2] in p and ids[3] in p],
-                        "con 80 de distancia, las acciones de la etapa 1 tocan a t2")
+                        "con 44 de distancia, las acciones de la etapa 1 tocan a t2")
         e.deshacer()
         e.cambia()
         n = len(e.ed.undo_stack)
         e.equidistanciar([ids[0]])
         pos = self.pos(e)
-        self.assertEqual([pos[i][1] for i in ids], [60.0, 120.0, 180.0, 340.0], "de la etapa 1 a t2: 134 + 12 + 8, a 160")
+        self.assertEqual(
+            [pos[i][1] for i in ids], [60.0, 104.0, 148.0, 304.0], "de la etapa 1 a t2: 134 + 12 + 8, a 156",
+        )
         self.assertEqual(len(e.ed.undo_stack), n + 1)
         self.app.processEvents()
         self.assertFalse([p for p in e._pares_solape(set(ids)) if ids[2] in p and ids[3] in p], "ya no se tocan")
@@ -1127,18 +1133,18 @@ class EquidistanciarEnElDibujo(BaseQt):
         e.colocar_acciones(ids[2], "fila")
         n = len(e.ed.undo_stack)
         e.equidistanciar([ids[0]])
-        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
+        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 104.0, 148.0, 192.0])
 
     def test_SEDI250_equidistanciar_aparta_una_etapa_ajena(self):
         """REQ-EDT-02, REQ-EDT-05: los niveles equidistan y la etapa ajena se aparta en el mismo deshacer."""
         w, e = self.vacio()
         ids = self.cadena(e, filas=((60, "0"), (100, None), (140, "1"), (180, None)))
-        e.colocar("etapa", QPointF(SX, 240))
-        suelta = e.sel[0]
+        suelta = e.ed.add_step("g", "9", at=(0, 208))
+        e.cambia()
         antes, n = self.estado(e), len(e.ed.undo_stack)
         self.assertEqual(sorted(e.equidistanciar([ids[0]])), sorted(ids[1:]))
-        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0])
-        self.assertGreater(self.pos(e)[suelta][1], 240)
+        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 104.0, 148.0, 192.0])
+        self.assertGreater(self.pos(e)[suelta][1], 208)
         self.assertFalse(e._pares_solape(set(ids) | {suelta}))
         self.assertEqual(len(e.ed.undo_stack), n + 1)
         e.deshacer()
@@ -1166,9 +1172,11 @@ class EquidistanciarEnElDibujo(BaseQt):
         self.assertEqual(e.sel, [barra])
         dict(e.menu(sobre))[self.OPCION]()
         pos = self.pos(e)
-        self.assertEqual([pos[i][1] for i in (*ids, a, b)], [60.0, 120.0, 180.0, 240.0, 340.0, 340.0], "a y b al mismo nivel")
+        self.assertEqual(
+            [pos[i][1] for i in (*ids, a, b)], [60.0, 104.0, 148.0, 192.0, 292.0, 292.0], "a y b al mismo nivel",
+        )
         barra_y = float(next(x for x in e.ed.bars() if x["id"] == barra)["y"])
-        self.assertEqual(barra_y, 280.0, "la barra, a 40 de t2 (240) y a un paso (60) de las etapas (340)")
+        self.assertEqual(barra_y, 232.0, "la barra, a 40 de t2 (192) y a un paso (60) de las etapas (292)")
         self.assertEqual(e.ed.model, modelo)
         destino = Path(self.tmp.name) / "equidistanciado"
         e.guardar(destino)
@@ -1191,7 +1199,7 @@ class EquidistanciarEnElDibujo(BaseQt):
         e.equidistanciar(None)
         self.assertEqual(corrida(e.ed.model, guion, {"marcha": False, "paro": False}), antes)
         self.assertEqual(([str(d) for d in e.ed.validate().diagnostics], e.ed.revision), (diag, revision))
-        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 120.0, 180.0, 240.0], "con el retorno a la etapa 0")
+        self.assertEqual([self.pos(e)[i][1] for i in ids], [60.0, 104.0, 148.0, 192.0], "con el retorno a la etapa 0")
 
 
 @unittest.skipUnless(QT, "PySide6 no está instalado")

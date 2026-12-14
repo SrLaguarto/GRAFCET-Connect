@@ -10,6 +10,8 @@ from escritorio.geometria.base import (
     H,
     MARGEN_SOLAPE,
     PASO,
+    REJILLA,
+    REJILLA_Y,
     SEPARACION_CADENA,
     TB,
     separacion_transicion_etapa,
@@ -28,12 +30,13 @@ if QT:
 
 class ReglaSeparacion(unittest.TestCase):
     def test_SSEP1_constantes_y_formula_separacion(self):
-        self.assertEqual(SEPARACION_CADENA, 60)
+        self.assertEqual(SEPARACION_CADENA, 44)
+        self.assertEqual((REJILLA, REJILLA_Y), (20, 4))
         self.assertEqual(PASO, 60)
         self.assertEqual(DISTANCIA_TRANSICION_BARRA, 40)
-        self.assertEqual(separacion_transicion_etapa(0, 0), 60)
+        self.assertEqual(separacion_transicion_etapa(0, 0), 44)
         self.assertEqual(separacion_transicion_etapa(9, 24), 60)
-        self.assertEqual(separacion_transicion_etapa(31, 20 + TMR_EXTRA), 100)
+        self.assertEqual(separacion_transicion_etapa(31, 20 + TMR_EXTRA), 92)
 
 
 @unittest.skipUnless(QT, "PySide6 no está instalado")
@@ -66,29 +69,30 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         return next(a for a in anclas(self.e.M, ident) if a["lado"] == lado)
 
     def test_SSEP2_anadir_debajo_y_paleta_usan_separacion_uniforme(self):
-        self.assertEqual(DY, 60)
+        self.assertEqual(DY, 44)
         s0 = self.ed.add_step("g", "0", True, at=(100, 80))
         self.e.cambia()
         self.e.seleccionar([s0])
         s1 = self.e.anadir_debajo()
         t1 = next(t["id"] for t in self.ed.model["transitions"] if s1 in t["postRefs"])
-        self.assertEqual(self._y(t1) - self._y(s0), 60)
-        self.assertEqual(self._y(s1) - self._y(t1), 60)
-        self.assertEqual(self._y(t1) - (self._y(s0) + H), 38)
-        self.assertEqual((self._y(s1) - H) - self._y(t1), 38)
-        self.assertEqual((self._y(s1) - H) - (self._y(s0) + H), 76)
+        self.assertEqual(self._y(t1) - self._y(s0), 44)
+        self.assertEqual(self._y(s1) - self._y(t1), 44)
+        self.assertEqual(self._y(t1) - (self._y(s0) + H), 22)
+        self.assertEqual((self._y(s1) - H) - self._y(t1), 22)
+        self.assertEqual((self._y(s1) - H) - (self._y(s0) + H), 44)
+        self.assertEqual([self._y(i) for i in (s0, t1, s1)], [80, 124, 168])
 
-        # Paleta soltada en el ancla libre se une y adopta la misma separación de 60
+        # Paleta soltada en el ancla libre se une y adopta la misma separación de 44
         s2 = self.ed.add_step("g", "2", True, at=(400, 80))
         self.e.cambia()
-        self.e.colocar("transicion", QPointF(400 + SX, 120))
+        self.e.colocar("transicion", QPointF(400 + SX, 124))
         t2 = self.e.sel[0]
         self.assertEqual(self.ed.get(t2)["preRefs"], [s2])
-        self.assertEqual(self._y(t2) - self._y(s2), 60)
-        self.e.colocar("etapa", QPointF(400 + SX, 180))
+        self.assertEqual(self._y(t2) - self._y(s2), 44)
+        self.e.colocar("etapa", QPointF(400 + SX, 168))
         s3 = self.e.sel[0]
         self.assertEqual(self.ed.get(t2)["postRefs"], [s3])
-        self.assertEqual(self._y(s3) - self._y(t2), 60)
+        self.assertEqual(self._y(s3) - self._y(t2), 44)
 
     def test_SSEP3_barra_simultaneidad_con_etapas_y_transiciones(self):
         s0 = self.ed.add_step("g", "0", True, at=(200, 80))
@@ -105,7 +109,7 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         self.e.cambia()
         self.e.equidistanciar(None)
         barra_y = float(next(b for b in self.ed.bars() if b["id"] == barra)["y"])
-        self.assertEqual(self._y(t1) - self._y(s0), 60)
+        self.assertEqual(self._y(t1) - self._y(s0), 44)
         self.assertEqual(barra_y - self._y(t1), 40)
         self.assertEqual(self._y(sa) - barra_y, 60)
         self.assertEqual(self._y(sb) - barra_y, 60)
@@ -176,7 +180,7 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         self.ed.set_transition_orientation(tid, "derecha")
         self.e.cambia()
         hueco = self.e._hueco_etapa_transicion(tid, sid)
-        self.assertEqual(hueco, 100)
+        self.assertEqual(hueco, 92)
         self.assertFalse(self.e._pares_solape({sid, tid}))
 
         # Paleta soltada sobre el ancla superior de una etapa con acción por evento también respeta la distancia
@@ -189,7 +193,7 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         self.e.colocar("transicion", QPointF(500 + SX, 220))
         t_pal = self.e.sel[0]
         self.assertEqual(self.ed.get(t_pal)["postRefs"], [s_pal])
-        self.assertGreaterEqual(self._y(s_pal) - self._y(t_pal), 60)
+        self.assertEqual(self._y(s_pal) - self._y(t_pal), 60)
         self.assertFalse(self.e._pares_solape({s_pal, t_pal}))
 
     def test_SSEP5_archivo_guardado_conserva_sus_coordenadas_al_abrir(self):
@@ -205,3 +209,62 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
             pos = posiciones(e2.M)
             self.assertEqual((pos[s0][1], pos[t1][1], pos[s1][1]), (80.0, 140.0, 200.0))
             e2.deleteLater()
+
+    def test_tirar_del_ancla_hacia_arriba_y_abajo_y_crear_otra_rama(self):
+        for lado, signo in (("arriba", -1), ("abajo", 1)):
+            with self.subTest(lado=lado):
+                x = 440 if signo < 0 else 800
+                sid = self.ed.add_step("g", str(x), at=(x, 240))
+                self.e.cambia()
+                self.assertTrue(self.e._ocupado(x, 240 + 2 * REJILLA))
+                self.assertFalse(self.e._ocupado(x, 240 + 2 * REJILLA, origen=sid))
+                origen = self._anchor(sid, lado)["pos"]
+                destino = origen + QPointF(0, signo * 100)
+                self.assertTrue(self.e.prensar(origen))
+                self.assertTrue(self.e.mover(destino))
+                self.assertTrue(self.e.soltar(destino))
+                tid = self.e.sel[0]
+                self.assertEqual(self._y(tid) - self._y(sid), signo * 44)
+                otro = self.e.crear_desde(self._anchor(tid, lado), destino + QPointF(0, signo * 80))
+                self.assertEqual(self._y(otro) - self._y(tid), signo * 44)
+                if signo > 0:
+                    rama = self.e.crear_desde(self._anchor(sid, lado), destino + QPointF(160, 0))
+                    self.assertEqual(self._y(rama), self._y(tid))
+                    self.assertNotEqual(posiciones(self.e.M)[rama][0], posiciones(self.e.M)[tid][0])
+
+    def test_saltar_e_insertar_entre_elementos_del_mismo_tipo(self):
+        a = self.ed.add_step("g", "1", True, at=(100, 100))
+        b = self.ed.add_step("g", "2", at=(100, 188))
+        self.e.cambia()
+        self.assertTrue(self.e.conectar(a, b))
+        tid = self.e.sel[0]
+        self.assertEqual((self._y(tid) - self._y(a), self._y(b) - self._y(tid)), (44, 44))
+        retorno = self.e.saltar(b, a)
+        self.assertEqual(self._y(retorno) - self._y(b), 44)
+        t0, _ = self.ed.add_transition("g", "", at=(600, 144))
+        t1, _ = self.ed.add_transition("g", "", at=(600, 232))
+        self.e.cambia()
+        self.assertTrue(self.e.conectar(t0, t1))
+        sid = self.e.sel[0]
+        self.assertEqual((self._y(sid) - self._y(t0), self._y(t1) - self._y(sid)), (44, 44))
+
+    def test_arrastre_horizontal_y_en_grupo_conserva_alturas_fuera_de_la_rejilla(self):
+        s0 = self.ed.add_step("g", "0", True, at=(200, 80))
+        tid, _ = self.ed.add_transition("g", "", [s0], at=(200, 124))
+        s1 = self.ed.add_step("g", "1", at=(200, 168), from_transition=tid)
+        self.e.cambia()
+        punto = QPointF(*posiciones(self.e.M)[tid])
+        destino = punto + QPointF(160, 0)
+        self.assertTrue(self.e.prensar(punto))
+        self.assertTrue(self.e.mover(destino))
+        self.assertTrue(self.e.soltar(destino))
+        self.assertEqual(self._y(tid), 124)
+        self.assertGreater(posiciones(self.e.M)[tid][0], punto.x())
+        self.e.deshacer()
+        self.e.seleccionar([s0, tid, s1])
+        destino = punto + QPointF(160, 40)
+        self.assertTrue(self.e.prensar(punto))
+        self.assertTrue(self.e.mover(destino))
+        self.assertTrue(self.e.soltar(destino))
+        self.assertEqual([self._y(i) for i in (s0, tid, s1)], [120, 164, 208])
+        self.assertEqual(self.e.equidistanciar([s0]), [])

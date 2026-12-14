@@ -658,7 +658,7 @@ class Interfaz(unittest.TestCase):
             d.dropEvent(ev)
         self.assertEqual([(s["label"], s["initial"], s["x"], s["y"]) for s in e.M["steps"]],
                          [("0", False, 200.0, 60.0), ("1", False, 200.0, 220.0)])
-        self.assertEqual([(t["label"], t["y"]) for t in e.M["transitions"]], [("t1", 140.0)])
+        self.assertEqual([(t["label"], t["y"]) for t in e.M["transitions"]], [("t1", 136.0)])
         self.assertEqual(pedidas, [], "no pide la receptividad")
         w.favoritos.botones["etapa"].click()
         self.assertEqual(e.herramienta, "seleccionar")
@@ -5962,8 +5962,9 @@ class Interfaz(unittest.TestCase):
         origen = next(a for a in anclas(e.M, e.sel[0]) if a["lado"] == "abajo")
         e.crear_desde(origen, QPointF(700, 800))  # de una transición, una etapa
         self.assertEqual(e.parcial_de(e.sel[0]), x.partial)
-        # mover es solo presentación: la etapa del raíz arrastrada al marco sigue siendo del raíz...
-        destino = QPointF(620, 740)
+        # Junto al marco, dentro de su margen de suelta, la etapa del raíz conserva su pertenencia.
+        marco = cajas_parciales(e.M)[x.partial]
+        destino = QPointF((marco["x0"] + marco["x1"]) / 2, marco["y1"] + 28)
         e.prensar(centro(e.M, fuera))
         e.mover(destino)
         e.soltar(destino)

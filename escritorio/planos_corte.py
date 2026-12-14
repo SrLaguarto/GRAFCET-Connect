@@ -11,7 +11,7 @@ from .laminas import CapaHoja
 from .planos_colocacion import posicion_inicial
 from .planos_geometria_corte import AVISO_ELEGIR, GeometriaCorte
 
-AVISO_SOLTAR = "Suelta para recortar los enlaces resaltados (Esc cancela)"
+AVISO_SOLTAR = "Suelta el clic para cortar por las líneas resaltadas (Esc cancela)"
 AVISO_NADA = "No hay nada que recortar en ese recorrido"
 
 
@@ -38,7 +38,9 @@ class CortePlanos:
         self.propuesta = None
         self.arrastrando = False
         self._cancelado_arrastre = False
-        self.cursor = QCursor(estilo.icono("cortar").pixmap(24, 24), 12, 12)
+        lado = 32
+        punta = (round(v * lado / 24) for v in estilo.PUNTA_CUTER)
+        self.cursor = QCursor(estilo.icono("cuter", "black", tam=lado).pixmap(lado, lado), *punta)
 
     def activar(self, indice=None):
         self.indice = indice

@@ -19,7 +19,7 @@ if QT:
     from tools.medir_100_etapas import construir, muestra
     from escritorio.diagrama import _ajustar_enlaces, enlaces, posiciones
     from escritorio.geometria.enlaces import recalcular
-    from escritorio.edicion import DY
+    from escritorio.geometria.base import DISTANCIA_TRANSICION_BARRA, PASO
     from grafcet import routing
     from tools import hoja_contactos as HC
 
@@ -231,7 +231,7 @@ class InterfazAD(BaseQt):
                 antes = posiciones(e.M)
                 self.assertTrue(e.equidistanciar())
                 pos = posiciones(e.M)
-                normal = DY + 40  # 40 de la transición a la barra y un paso de la barra a la etapa
+                normal = DISTANCIA_TRANSICION_BARRA + PASO
                 self.assertEqual((pos[a][1] - pos[t1][1], pos[t2][1] - pos[a][1]), (normal, normal))
                 self.assertEqual(pos[a][1], pos[b][1])
                 self.assertEqual(e.equidistanciar(), [])

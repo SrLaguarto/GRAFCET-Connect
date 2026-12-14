@@ -6,7 +6,7 @@ from fractions import Fraction
 from typing import Any
 from PySide6.QtCore import QPointF, Qt
 from grafcet.routing import project_on_link
-from ..geometria.base import ajustar, punto_modelo
+from ..geometria.base import REJILLA_Y, ajustar, punto_modelo
 from ..anotaciones import rect as rect_anotacion
 from ..diagrama import ACT_MIN, H, SX, ancla_en, anclas, barra, cajas_parciales, elemento_en, enlaces, posiciones
 from .constantes import MSG_SOLAPE, MSG_SOLAPE_PARCIAL
@@ -50,7 +50,7 @@ class _Gestos:
                 )
             nuevos.add(nuevo)
             aviso = self._mensaje if self.mensaje_info else ""
-            self._unir_cercanos({nuevo}, vista_actual=True, alinear=True, separar=True)
+            self._unir_cercanos({nuevo}, vista_actual=True, alinear=True, separar=True, y_suelta=p.y())
             if aviso and not self._mensaje:
                 self.informar(aviso)
             if self._mensaje:
@@ -231,10 +231,11 @@ class _Gestos:
         elif pos:
             x_mod, y_mod = self._pos_modelo_de(ident)
             despl_x = pos[0] - SX - x_mod
+            transicion = any(t["id"] == ident for t in self.M["transitions"])
             self.arrastre = {
                 "id": ident, "dx": p.x() - pos[0], "dy": p.y() - pos[1],
                 "x": x_mod, "y": y_mod, "x0": x_mod, "y0": y_mod,
-                "despl_x": despl_x, "movido": False,
+                "despl_x": despl_x, "movido": False, "transicion": transicion,
                 **self._preparar_materializacion([ident]),
             }
         elif b:
@@ -384,8 +385,9 @@ class _Gestos:
         if a and a.get("tipo") == "grupo":  # varios seleccionados que se mueven juntos
             if not a["movido"] and (p - a["start"]).manhattanLength() < 4:
                 return True  # (sin mover todavía: aún puede ser un clic)
-            x, y = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
-            x = self._iman(a["id"], x, set(a["ids"]))
+            px, py = self._punto_arrastre(a, p)
+            x = self._iman(a["id"], ajustar(px - SX), set(a["ids"]))
+            y = a["y0"] + ajustar(py - a["y0"])
             if (x, y) != (a["x"], a["y"]):
                 a.update(x=x, y=y, movido=True)
                 self._fotograma()
@@ -394,7 +396,10 @@ class _Gestos:
                 self._marcar_solape(None if self._marcar_marco_destino(a, p) else a, p)
             return True
         if a:
-            x, y = self._modelo(QPointF(p.x() - a["dx"] - a.get("despl_x", 0.0), p.y() - a["dy"]))
+            px, py = self._punto_arrastre(a, p)
+            x, y = punto_modelo((px, py), REJILLA_Y) if a.get("transicion") else punto_modelo((px, py))
+            if "y0" in a and abs(py - a["y0"]) < 1e-6:
+                y = a["y0"]
             x = self._iman(a["id"], x)
             if (x, y) != (a["x"], a["y"]):
                 a.update(x=x, y=y, movido=True)

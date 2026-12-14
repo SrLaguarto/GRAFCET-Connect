@@ -9,11 +9,11 @@ from ..geometria import acciones as geo_acciones, choques as geo_choques, marcos
 from ..geometria import equidistancia as geo_equidistancia, textos as geo_textos
 from ..anotaciones import rect as rect_anotacion
 from ..geometria import huecos as geo_huecos, obstaculos as geo_obstaculos
-from ..geometria.base import Rect, barra, esquina_parcial, rect_marco
+from ..geometria.base import REJILLA_Y, Rect, barra, esquina_parcial, rect_marco
 from ..geometria.choques import MARGEN_DISTRIBUCION, MARGEN_SOLAPE
 from ..geometria.seleccion import anclas
 from ..diagrama import (
-    ACT_MIN, H, REJILLA, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones,
+    ACT_MIN, H, SX, VACIO_H, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones,
 )
 from .constantes import DY, MSG_EQUIDISTANCIA, MSG_SOLAPE, RADIO_UNION, RADIO_UNION_MAX
 
@@ -125,23 +125,61 @@ class _Colocacion:
                 cruces_de_marco[ident] = cruces_de_marco.get(ident, set()) | ids
         return solidos, trazos, cruces_de_marco
 
-    def _asegurar_hueco(self, vista_anterior, acciones_antes, piezas=(), *, empujar=True, sin_distribuir_antes=None):
+    def _asegurar_hueco(
+        self, vista_anterior, acciones_antes, piezas=(), *, empujar=True, sin_distribuir_antes=None, textos=(),
+    ):
         """Conserva el gesto y abre hueco en la misma operación de deshacer."""
         if not self._vista_al_dia():
             self.reconstruir()
         propios = set(piezas)
-        if acciones_antes is not None:
+        M = self._vista_sin_distribuir
+        crecidos = set(geo_textos.textos_crecidos(sin_distribuir_antes, M, textos, _Pintor.ancho)) if textos else set()
+        propios.update(crecidos)
+        if acciones_antes is not None or crecidos:
             despues = self._firmas()
-            propios.update(k for k, v in despues.items() if acciones_antes.get(k) != v)
+            cambiadas = {k for k, v in despues.items() if acciones_antes is not None and acciones_antes.get(k) != v}
+            propios.update(cambiadas)
+            if empujar and (cambiadas or crecidos):
+                filas = geo_huecos.filas_crecidas(acciones_antes or {}, despues, cambiadas)
+                if crecidos:
+                    filas.update(geo_huecos.filas_con_texto(M, crecidos, despues, _Pintor.ancho))
+                propios.update(self._reservar_filas(filas))
         if not propios:
             return
-        if empujar and acciones_antes is not None and self.M is not self._vista_sin_distribuir:
+        if empujar and (acciones_antes is not None or textos) and self.M is not self._vista_sin_distribuir:
             # El reparto visual de columnas sacaría la etapa al otro lado de su vecina: antes se aparta la vecina.
             punto = self._punto_de_deshacer()
             if not self._hueco_en_vista(sin_distribuir_antes or vista_anterior, propios, sin_distribuir=True):
                 self._deshacer_hasta(punto)
         if not self._hueco_en_vista(vista_anterior, propios, empujar=empujar):
             raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+
+    def _reservar_filas(self, filas):
+        movidos = set()
+        total = 0
+        while filas:
+            M = self._vista_sin_distribuir
+            cortes = tuple(geo_huecos.cortes_filas(M, filas))
+            if not cortes:
+                break
+            nivel = min(y for y, _ in cortes)
+            distancia = max(d for y, d in cortes if y == nivel)
+            total += distancia
+            if total > self._desplazamiento_maximo:
+                raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+            movidos.update(i for i, (_, y) in geo_choques.anclas_desplazamiento(M).items() if y >= nivel)
+            self._desplazar(nivel, distancia, (), eje=1, sin_distribuir=True)
+            self.reconstruir()
+        return movidos | self._bajar_travesanos(filas)
+
+    def _bajar_travesanos(self, filas):
+        if not filas:
+            return set()
+        rutas = geo_huecos.rutas_bajo_filas(self._vista_sin_distribuir, filas)
+        if rutas:
+            self.ed.move_many({}, rutas)
+            self.reconstruir()
+        return {ident.split("|", 1)[0] for ident in rutas}
 
     def _hueco_en_vista(self, vista_anterior, propios, *, empujar=True, sin_distribuir=False):
         actuales = [
@@ -182,8 +220,11 @@ class _Colocacion:
         barras = {b["id"] for b in M.get("bars", ())}
         rutas = (t for t in trazos if t.id in (choque.a.id, choque.b.id))
         barras_fijas = {i for _, i, _, _, _ in geo_obstaculos.cruces_trazos(solidos, rutas) if i in barras}
+        origen = choque.a if choque.a.duenos & propios else choque.b
+        precedentes = next((t["pre"] for t in M["transitions"] if t["id"] in origen.duenos), ())
         opciones = (
-            op for op in geo_huecos.cortes(choque, anclas, propios, antes, solidos, barras_fijas) if op is not None
+            op for op in geo_huecos.cortes(choque, anclas, propios, antes, solidos, barras_fijas, precedentes)
+            if op is not None
         )
         for eje, corte, d, excluidos in dict.fromkeys(opciones):
             if total[eje] + d > self._desplazamiento_maximo:
@@ -513,8 +554,14 @@ class _Colocacion:
             extensiones = self._extensiones()
             punto = self._punto_de_deshacer()
             movidos.extend(geo_equidistancia.equidistribuir(
-                self.ed, self.M, ids, pos, extensiones, DY, MARGEN_DISTRIBUCION, REJILLA,
+                self.ed, self.M, ids, pos, extensiones, DY, MARGEN_DISTRIBUCION, REJILLA_Y,
             ))
+            if self.ed.action_layouts():
+                if movidos:
+                    self.reconstruir()
+                firmas = self._firmas()
+                filas = geo_huecos.filas_crecidas({}, firmas, propios)
+                movidos.extend(sorted(self._bajar_travesanos(filas).difference(movidos)))
             if not movidos:  # ya estaba así: ni paso de deshacer ni cambio sin guardar
                 self._deshacer_hasta(punto)
         motivo = self._atomico(

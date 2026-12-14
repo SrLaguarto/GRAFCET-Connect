@@ -627,6 +627,7 @@ def repulir(widget) -> None:
 
 
 # -- iconos (un solo trazo: 1,75 px sobre una rejilla de 24, extremos y uniones redondeados) --------------------------
+PUNTA_CUTER = (1.5, 1.5)  # la punta de la hoja en su rejilla de 24: el punto activo del cursor
 _TRAZOS = {
     "nuevo": [[(7, 3), (14, 3), (19, 8), (19, 21), (5, 21), (5, 3), (7, 3)], [(14, 3), (14, 9), (19, 9)]],
     "abrir": [[(3, 8), (3, 5), (9, 5), (12, 8), (21, 8), (19, 20), (3, 20), (3, 8), (21, 8)]],
@@ -684,6 +685,27 @@ def _triangulo_aviso() -> QPainterPath:
     return t
 
 
+def _dibujar_cuter(p: QPainter) -> None:
+    """Cúter en diagonal, con la hoja blanca y el mango oscuro: se lee sobre el papel y sobre el dibujo."""
+    tinta = p.pen().color()
+    p.save()
+    p.translate(*PUNTA_CUTER)
+    p.rotate(45)
+    hoja = QPainterPath(QPointF(0, 0))
+    for x, y in ((7.5, -2.25), (9.75, -2.25), (9.75, 2.25), (4.5, 2.25)):
+        hoja.lineTo(x, y)
+    hoja.closeSubpath()
+    p.setPen(QPen(tinta, 0.85))
+    p.setBrush(QColor("white"))
+    p.drawPath(hoja)
+    p.drawLine(QPointF(7.2, -1.95), QPointF(6, 2.25))
+    p.setBrush(tinta)
+    p.drawRoundedRect(QRectF(9.75, -3, 16.5, 6), 1.5, 1.5)
+    p.setPen(QPen(QColor("white"), 0.9))
+    p.drawLine(QPointF(13.5, 0), QPointF(21, 0))
+    p.restore()
+
+
 def icono(tipo: str, color: str = TINTA, grosor: float = 1.75, tam: int = 24) -> QIcon:
     """Iconos de línea propios (no son notación GRAFCET). Se dibujan a 2× para que no se pixelen."""
     pm = QPixmap(tam * 2, tam * 2)
@@ -730,6 +752,8 @@ def icono(tipo: str, color: str = TINTA, grosor: float = 1.75, tam: int = 24) ->
     elif tipo == "cortar":
         p.drawEllipse(QPointF(6.5, 18), 3, 3)
         p.drawEllipse(QPointF(17.5, 18), 3, 3)
+    elif tipo == "cuter":
+        _dibujar_cuter(p)
     elif tipo == "planos":
         p.drawRect(QRectF(5, 2.5, 14, 19))
         p.drawRect(QRectF(7.5, 5, 9, 14))

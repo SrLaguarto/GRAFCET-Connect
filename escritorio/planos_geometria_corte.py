@@ -13,7 +13,7 @@ from .geometria.enlaces import cajas_simultaneidad
 from .geometria.indice_filas import IndiceFilas
 
 AVISO_ENLACE = "Por aquí se cortaría el enlace de una etapa a su transición"
-AVISO_ELEGIR = "Arrastra cruzando el enlace o tramo que quieras separar"
+AVISO_ELEGIR = "Mantén pulsado el clic y arrastra el ratón cruzando las líneas por donde quieras cortar (Esc cancela)"
 AVISO_DIBUJO = "Por aquí se cortaría un símbolo, texto o divergencia"
 AVISO_RECORRIDO = "Por aquí se cortaría un enlace que no puede continuar en otra hoja"
 MARGEN_TRAZO = 0.8

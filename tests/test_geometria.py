@@ -6,7 +6,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from escritorio.geometria import acciones, choques, enlaces, equidistancia, marcos, seleccion, textos
-from escritorio.geometria.base import PASO, REJILLA, Rect, caja_barra, posiciones
+from escritorio.geometria.base import REJILLA_Y, SEPARACION_CADENA, Rect, caja_barra, posiciones
 from grafcet import routing
 from grafcet.editor import Editor, new_grafcet_document
 from grafcet.view import Vista, layout_from_presentation
@@ -94,7 +94,7 @@ class Geometria(unittest.TestCase):
         self.assertFalse(linea.intersects(cuadrado))
 
     def test_equidistancia_reserva_la_columna_de_acciones(self):
-        # El caso SEDI249 reserva 160 unidades antes de la segunda transición.
+        # El hueco inferior reserva la columna más la huella de la receptividad.
         ed = Editor(new_grafcet_document("equidistancia"))
         a = ed.add_step("g", "0", True, at=(100, 60))
         b = ed.add_step("g", "1", at=(100, 240))
@@ -106,16 +106,16 @@ class Geometria(unittest.TestCase):
         ed.set_action_layout(b, "columna")
         M = vista(ed.model, ed.presentation)
         ext = equidistancia.extensiones(M, ancho)
-        self.assertEqual(ext[b], (22, 134))
+        self.assertEqual(ext[b], (0, 134))
         pos = equidistancia.posiciones_modelo(M)
-        equidistancia.equidistribuir(ed, M, [a], pos, ext, PASO, choques.MARGEN_SOLAPE, REJILLA)
+        equidistancia.equidistribuir(ed, M, [a], pos, ext, SEPARACION_CADENA, choques.MARGEN_SOLAPE, REJILLA_Y)
         nuevos = layout_from_presentation(ed.presentation)
-        self.assertEqual([nuevos[i][1] for i in (a, t1, b, t2)], [60, 120, 180, 340])
+        self.assertEqual([nuevos[i][1] for i in (a, t1, b, t2)], [60, 104, 148, 296])
 
     def test_banderita_de_evento_no_aumenta_el_paso(self):
         a = accion("A", kind="stored", trigger="event", event=[{"t": "↑Pulso"}])
         M = {"steps": [{"id": "s", "x": 0, "y": 100, "actions": [a]}], "transitions": []}
-        self.assertEqual(equidistancia.extensiones(M, ancho), {"s": (22, 22)})
+        self.assertEqual(equidistancia.extensiones(M, ancho), {"s": (0, 0)})
 
     def test_ajuste_de_simultaneidad_y_pegado_a_tramo_paralelo(self):
         M = {"steps": [{"id": "a", "x": 0, "y": 0}], "transitions": [

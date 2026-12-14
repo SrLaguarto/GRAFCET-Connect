@@ -119,7 +119,8 @@ class _Variables:
                 self.ed.rename(vid, nombre)
             if cambios:
                 self.ed.change_variable(vid, **cambios)
-        return self._atomico("cambiar variable", hacer)
+        textos = {t["id"] for t in self.M["transitions"]} if nombre is not None and nombre != v["name"] else ()
+        return self._atomico("cambiar variable", hacer, textos=textos)
 
     def quitar_variable(self, vid: str) -> str | None:
         return self._atomico("eliminar variable", lambda: self.ed.delete_variable(vid))

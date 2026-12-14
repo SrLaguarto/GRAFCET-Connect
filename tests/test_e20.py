@@ -15,7 +15,7 @@ if QT:
     from PySide6.QtWidgets import QGraphicsTextItem
     from escritorio import diagrama as dg
     from escritorio.escena.modelo_visual import construir
-    from escritorio.geometria.base import Rect
+    from escritorio.geometria.base import Rect, SEPARACION_CADENA
     from escritorio.geometria.receptividades import segmentos
     from tools.banco_imagenes import Fuente, _capturas
     from tools.entorno_v2_e0 import GEMMA, RAIZ, ventana
@@ -133,7 +133,7 @@ class Ramas(BaseQt):
             ids.append(nuevo)
         pos = e.layout()
         self.assertEqual(e._salidas_rama(origen), ids)
-        self.assertEqual(len({pos[i][1] for i in ids}), 1)
+        self.assertEqual({pos[i][1] for i in ids}, {pos[origen][1] + SEPARACION_CADENA})
         self.assertGreaterEqual(min(abs(pos[a][0] - pos[b][0]) for a in ids for b in ids if a != b), 46)
         rutas = dg.enlaces(e.M)
         claves = [f"{origen}|{i}|post" if simultaneas else f"{i}|{origen}|pre" for i in ids]
@@ -145,9 +145,12 @@ class Ramas(BaseQt):
             barra = next(d for d in construir(e.M, {}).objetos["transicion", origen]
                          if d[0] == "rect" and d[6] == "panel")
             for clave, ident in zip(claves, ids):
-                x, y = ramales[clave][0]
+                (x, y), (x_final, y_final) = ramales[clave]
                 self.assertEqual(x, pos[ident][0] + dg.SX)
+                self.assertEqual(x_final, x)
+                self.assertEqual(y_final, pos[ident][1] - dg.H)
                 self.assertGreater(y, barra[2])
+                self.assertGreater(y_final, y)
                 self.assertLess(barra[1], x)
                 self.assertGreater(barra[1] + barra[3], x)
         else:
@@ -257,7 +260,7 @@ class Ramas(BaseQt):
         lay = e.layout()
         pos = dg.posiciones(e.M)
         self.assertEqual([lay[i][0] for i in (n1, n2, n3)], [140.0, 140.0, 140.0])
-        self.assertEqual([lay[i][1] for i in (n1, n2, n3)], [280.0, 400.0, 520.0])
+        self.assertEqual([lay[i][1] for i in (n1, n2, n3)], [248.0, 336.0, 424.0])
         self.assertEqual([pos[i][0] for i in (n1, n2, n3)], [240.0, 240.0, 240.0])
 
     def test_linea_larga_crear_desde_saltar_e_insertar_entre_sin_desfase(self):
@@ -351,10 +354,10 @@ class Ramas(BaseQt):
         cur, y_prev = s2, y2_antes
         for _ in range(3):
             px, py = dg.posiciones(e.M)[cur]
-            e.colocar("transicion", QPointF(px, py + 40))
+            e.colocar("transicion", QPointF(px, py + SEPARACION_CADENA))
             tn = e.sel[0]
             ptx, pty = dg.posiciones(e.M)[tn]
-            e.colocar("etapa", QPointF(ptx, pty + 40))
+            e.colocar("etapa", QPointF(ptx, pty + SEPARACION_CADENA))
             cur = e.sel[0]
             cx, cy = dg.posiciones(e.M)[cur]
             self.assertEqual(e.parcial_de(cur), g1)
@@ -403,10 +406,10 @@ class Ramas(BaseQt):
                         cur = e.crear_desde(orig2, QPointF(ptx, pty + 60))
                     else:
                         px, py = dg.posiciones(e.M)[cur]
-                        e.colocar("transicion", QPointF(px, py + 40))
+                        e.colocar("transicion", QPointF(px, py + SEPARACION_CADENA))
                         tn = e.sel[0]
                         ptx, pty = dg.posiciones(e.M)[tn]
-                        e.colocar("etapa", QPointF(ptx, pty + 40))
+                        e.colocar("etapa", QPointF(ptx, pty + SEPARACION_CADENA))
                         cur = e.sel[0]
                     cx, cy = dg.posiciones(e.M)[cur]
                     self.assertEqual(e.parcial_de(cur), g1)

@@ -8,6 +8,7 @@ from .base import EVOLUCION_HORIZONTAL, H, SX, TB, MedirComentario, MedirTexto, 
 from .base import barra, caja_barra, caja_etapa
 
 MARGEN_COMENTARIO = 6.0
+ALTO_SUPERIOR_TEXTO_T = 12
 
 
 def _tiene_texto(segs: list[dict[str, Any]] | None) -> bool:
@@ -22,16 +23,29 @@ def rects_textos_t(t: dict[str, Any], x: float, y: float, medir: MedirTexto) -> 
     no pisen los enlaces horizontales."""
     horizontal = orientacion(t) in EVOLUCION_HORIZONTAL
     etq = cond = None
+    alto = y - ALTO_SUPERIOR_TEXTO_T
     etiqueta = str(t.get("label", t["id"]) or "").strip()
     if t.get("showLabel", True) and etiqueta:
         w = medir([{"t": f"({etiqueta})"}], 13)
         if w > 0:
-            etq = Rect(x - w / 2, y + TB + 2, w, 21) if horizontal else Rect(x - TB - 6 - w, y - 12, w, 21)
+            etq = Rect(x - w / 2, y + TB + 2, w, 21) if horizontal else Rect(x - TB - 6 - w, alto, w, 21)
     if _tiene_texto(t.get("cond")):
         w = medir(t["cond"], 14)
         if w > 0:
-            cond = Rect(x - w / 2, y - TB - 26, w, 21) if horizontal else Rect(x + TB + 8, y - 12, w, 21)
+            cond = Rect(x - w / 2, y - TB - 26, w, 21) if horizontal else Rect(x + TB + 8, alto, w, 21)
     return etq, cond
+
+
+def textos_crecidos(anterior, actual, ids, medir):
+    previas = {t["id"]: t for t in anterior["transitions"] if t["id"] in ids}
+    for t in actual["transitions"]:
+        previa = previas.get(t["id"])
+        if previa is None:
+            continue
+        antes = rects_textos_t(previa, 0, 0, medir)
+        ahora = rects_textos_t(t, 0, 0, medir)
+        if any(nueva and (vieja is None or nueva.w > vieja.w) for vieja, nueva in zip(antes, ahora)):
+            yield t["id"]
 
 
 def pos_comentario_t(t: dict[str, Any], tx: float, ty: float, w: float, derecha: float = 0.0) -> tuple[float, float]:

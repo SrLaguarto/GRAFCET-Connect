@@ -4,11 +4,13 @@ from __future__ import annotations
 from typing import Any
 from grafcet.diagnostics import Diagnostic
 from grafcet.notation import a_nucleo, a_usuario, etapas_ambiguas
+from grafcet.routing import orientacion
 from grafcet.view import norm
 from ..bloques import sin_comillas
 from ..diagrama import _Pintor, medida_comentario
-from ..geometria.base import SX
+from ..geometria.base import SX, posiciones
 from ..geometria.receptividades import buscar_colocacion
+from ..geometria.textos import textos_crecidos
 
 
 class _Formulas:
@@ -54,20 +56,33 @@ class _Formulas:
             for nombre in nuevas:
                 self.ed.add_variable(nombre, "input", {"kind": "bool"})
             resultado.append(self.ed.set_condition(tid, formula))
-            if cambio:
-                self._ajustar_textos_transicion(tid)
+            if cambio and not self._transicion_en_eje(tid):
+                self._ajustar_textos_transicion(tid, solo_crecimiento=True)
 
         motivo = self._atomico(
-            "editar receptividad", editar, hueco=False, piezas={tid} if cambio else None, emitir=False,
+            "editar receptividad", editar, hueco=False, textos={tid} if cambio else (), emitir=False,
         )
         if motivo:
             self.rechazar(motivo, tid)
         self.cambiado.emit()
         return Diagnostic("D-FORMATO", motivo) if motivo else resultado[0]
 
-    def _ajustar_textos_transicion(self, tid):
-        vista_anterior = self.M
+    def _transicion_en_eje(self, tid):
+        M = self._vista_sin_distribuir
+        t = next(t for t in M["transitions"] if t["id"] == tid)
+        if orientacion(t) != "abajo":
+            return False
+        pos = posiciones(M)
+        x, y = pos[tid]
+        encima = any(pos[i][0] == x and pos[i][1] < y for i in t["preDib"] if i in pos)
+        debajo = any(pos[i][0] == x and pos[i][1] > y for i in t["postDib"] if i in pos)
+        return encima or debajo
+
+    def _ajustar_textos_transicion(self, tid, *, solo_crecimiento=False):
+        vista_anterior, base = self.M, self._vista_sin_distribuir
         self.reconstruir()
+        if solo_crecimiento and not any(textos_crecidos(base, self._vista_sin_distribuir, {tid}, _Pintor.ancho)):
+            return
         ajuste, _ = buscar_colocacion(
             self._vista_sin_distribuir, vista_anterior, self.M, tid, _Pintor.ancho, medida_comentario,
         )

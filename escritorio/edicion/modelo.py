@@ -14,7 +14,7 @@ from grafcet.view import Vista, layout_from_presentation
 from .. import orden_acciones
 from ..geometria import enlaces as geo_enlaces
 from ..geometria.marcos import parciales_con_caja
-from ..geometria.base import EVOLUCION_HORIZONTAL, ajustar
+from ..geometria.base import EVOLUCION_HORIZONTAL, REJILLA, REJILLA_Y, ajustar, punto_modelo
 from ..geometria import textos as geo_textos
 from ..anotaciones import importar_imagen, editar_texto
 from ..diagrama import H, SX, VACIO_W, _Pintor, cajas_parciales, enlaces, medida_comentario, posiciones, vista_con_comentarios
@@ -435,12 +435,9 @@ class _Modelo:
         dx = self._dx_parcial(parcial)
         return ajustar(x_dib - dx) if dx else x_dib
 
-    def _modelo_en(self, p: QPointF, parcial: str) -> tuple[int, int]:
+    def _modelo_en(self, p: QPointF, parcial: str, rejilla_y: int = REJILLA) -> tuple[int, int]:
         """Punto del modelo para un punto del dibujo `p` dentro de `parcial`."""
-        dx = self._dx_parcial(parcial)
-        if dx:
-            return ajustar(p.x() - SX - dx), ajustar(p.y())
-        return self._modelo(p)
+        return punto_modelo((p.x() - self._dx_parcial(parcial), p.y()), rejilla_y)
 
     def _pos_modelo_de(self, ident: str) -> tuple[float, float]:
         """Posición (x, y) del modelo sin distribuir de un elemento ya dibujado."""
@@ -470,7 +467,8 @@ class _Modelo:
         receptividad se escribe después, en el panel de propiedades o con doble clic."""
         parcial = self.parcial_en(p)
         visibles = self.etiquetas_visibles()
-        tid, _ = self.ed.add_transition(parcial, "", at=self._modelo_en(p, parcial), label_visible=visibles)
+        punto = self._modelo_en(p, parcial, REJILLA_Y)
+        tid, _ = self.ed.add_transition(parcial, "", at=punto, label_visible=visibles)
         self.sel = [tid]
         self.cambia()
         if pedir:
@@ -527,7 +525,7 @@ class _Modelo:
         if es_transicion:
             return self._atomico(
                 "renombrar", lambda: self.ed.rename(ident, nuevo, repetida=True),
-                hueco=False, piezas={ident},
+                hueco=False, textos={ident},
             )
         try:
             self.ed.rename(ident, nuevo, repetida=True)  # solo las transiciones admiten repetidas como borrador (P-IMP-118)
@@ -578,15 +576,22 @@ class _Modelo:
     def poner_etiquetas(self, visible: bool) -> None:
         """«Etiquetas de transiciones»: muestra u oculta la etiqueta de todas las transiciones, como una sola operación de deshacer. Es solo
         dibujo (`labelVisible` de la presentación): el modelo no cambia."""
-        pos = posiciones(self.M)
+        pos = {i: (x - SX, y) for i, (x, y) in posiciones(self._vista_sin_distribuir).items()}
         ocultas = self.ed.hidden_labels()
         cambiar = [t["id"] for t in self.M["transitions"] if (t["id"] in ocultas) == visible and t["id"] in pos]
         if not cambiar:
             return
-        with self.ed.group("mostrar las etiquetas de las transiciones" if visible else "ocultar las etiquetas de las transiciones"):
+
+        def editar():
             for tid in cambiar:
-                self.ed.set_label_visible(tid, visible, (pos[tid][0] - SX, pos[tid][1]))
-        self.cambia()
+                self.ed.set_label_visible(tid, visible, pos[tid])
+
+        verbo = "mostrar" if visible else "ocultar"
+        motivo = self._atomico(
+            f"{verbo} las etiquetas de las transiciones", editar, hueco=False, textos=cambiar if visible else (),
+        )
+        if motivo:
+            self.rechazar(motivo, cambiar[0])
 
     def etiqueta_como_las_demas(self, tid: str, visibles: bool, at: tuple[float, float]) -> None:
         """La transición nueva nace como estén las demás: con la etiqueta a la vista si todas las demás la tienen (`visibles`, calculado antes de

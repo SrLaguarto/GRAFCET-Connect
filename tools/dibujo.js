@@ -35,13 +35,22 @@ const MARGEN_MARCO_X = 26;  // lo que se separa el marco de un parcial de todo l
 const MARGEN_MARCO_Y = 22;  // ... y por arriba y por abajo (el mismo de siempre alrededor de sus etapas)
 const TALLO_T = 24;       // tramo recto de una transición sin etapa anterior o siguiente (grafcet/routing.py)
 const SIMUL = 14;         // de la transición al doble trazo de una simultaneidad
-const PASO = 60;          // distancia estándar entre centros de etapa y transición
+const PASO = 60;          // distancia entre la barra y el centro de la etapa
+const SEPARACION_CADENA = 2 * H;
+const REJILLA_Y = 4;
 const DISTANCIA_TRANSICION_BARRA = PASO - 20;  // se descuenta un paso de rejilla en el hueco exterior
 // Como en escritorio: con espacio suficiente se acorta el hueco externo y se conserva el paso hacia la etapa.
 function simulD(giro, ty, otros, signo) {
   if (giro !== "abajo") return SIMUL;
   const lejos = otros.map(q => signo * (q.y - ty)).filter(v => v > 0);
-  return lejos.length && Math.min(...lejos) >= PASO + DISTANCIA_TRANSICION_BARRA ? DISTANCIA_TRANSICION_BARRA : SIMUL;
+  const distancia = lejos.length ? Math.min(...lejos) : 0;
+  if (distancia >= PASO + DISTANCIA_TRANSICION_BARRA) {
+    return DISTANCIA_TRANSICION_BARRA;
+  }
+  if (distancia >= SEPARACION_CADENA) {
+    return Math.min(SIMUL, distancia - H - BARRA_GROSOR - REJILLA_Y);
+  }
+  return SIMUL;
 }
 
 function puntosEnlace(e, transiciones, pos) {
@@ -52,6 +61,12 @@ function puntosEnlace(e, transiciones, pos) {
   const ty = t.y, d = simulD("abajo", ty, ids.map(id => pos[id]).filter(Boolean), signo);
   if (d === SIMUL) return e.pts;
   const viejo = ty + signo * (SIMUL + BARRA_GROSOR), nuevo = ty + signo * (d + BARRA_GROSOR);
+  const etapa = pos[e.sid];
+  if (d < SIMUL && etapa && signo * (etapa.y - ty) >= SEPARACION_CADENA) {
+    const borde = [etapa.x, etapa.y - signo * H];
+    const barra = [etapa.x, nuevo];
+    return signo < 0 ? [borde, barra] : [barra, borde];
+  }
   return e.pts.map(([x, y]) => [x, y === viejo ? nuevo : signo < 0 && y === viejo - 30 ? nuevo - 30 : y]);
 }
 
@@ -1153,8 +1168,12 @@ function dibujarEnlaces(links, M, pos, pertenencia, roles, reservas) {
     const {e, rol, base, puntos} = item;
     parcialDeDibujo = pertenencia[e.tid || e.sid];
     el("path", {d: path(puntos), class: "link " + rol}, links);
+    const compacto = base.length !== e.pts.length;
     for (const a of e.arrows || []) {
-      const vertices = a.pos && (puntos !== base || e.repuntar) ? flechaSobreEnlace(a, puntos) : a.pts;
+      if (compacto && !M.linkStyles?.[e.id]?.arrows?.[a.key]?.visible) {
+        continue;
+      }
+      const vertices = a.pos && (compacto || puntos !== base || e.repuntar) ? flechaSobreEnlace(a, puntos) : a.pts;
       el("path", {d: path(vertices) + " Z", class: "arrow " + rol}, links);
     }
   }

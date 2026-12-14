@@ -2,10 +2,16 @@
 from math import ceil
 from typing import NamedTuple
 
-from .base import REJILLA, Punto, Rect
+from grafcet.routing import TALLO_T, orientacion
+
+from .base import ACT_LINK, BARRA_GROSOR, H, REJILLA, REJILLA_Y, Punto, Rect, posiciones
 from .choques import MARGEN_SOLAPE
+from .enlaces import enlaces, simul_d
 from .indice_filas import IndiceFilas
 from .obstaculos import cajas_diagonales, cruces_trazos
+from .textos import ALTO_SUPERIOR_TEXTO_T, rects_textos_t
+
+ALTO_TRAMO_RAMA = TALLO_T + 1
 
 
 class Pieza(NamedTuple):
@@ -106,11 +112,11 @@ def _intervalo(pieza, ajena, eje):
     return min(extremos) - 1, max(extremos) + 1
 
 
-def _distancia(fija, movil, eje, piezas):
+def _distancia(fija, movil, eje, piezas, rejilla):
     """Primera distancia en la rejilla que libera las huellas enfrentadas del mismo bloque."""
     if fija.es_trazo or movil.es_trazo:
         d = _intervalo(fija, movil, eje)[1] - _intervalo(movil, fija, eje)[0]
-        return ceil((d + MARGEN_SOLAPE) / REJILLA) * REJILLA
+        return ceil((d + MARGEN_SOLAPE) / rejilla) * rejilla
     zonas = []
     m = MARGEN_SOLAPE
     for a in piezas[next(iter(fija.duenos))]:
@@ -125,24 +131,28 @@ def _distancia(fija, movil, eje, piezas):
     d = 0
     for desde, hasta in sorted(zonas):
         if desde < d < hasta:
-            d = ceil(hasta / REJILLA) * REJILLA
+            d = ceil(hasta / rejilla) * rejilla
     return d
 
 
-def _corte(fija, movil, eje, anclas, excluidos, piezas):
+def _corte(fija, movil, eje, anclas, excluidos, piezas, rejilla=REJILLA):
     puntos = _puntos(movil, anclas)
     if len(puntos) != len(movil.duenos) or excluidos & movil.duenos:
         return None
-    d = _distancia(fija, movil, eje, piezas)
+    d = _distancia(fija, movil, eje, piezas, rejilla)
     if not d:
         return None
     corte = min(p[eje] for p in puntos)
     if movil.es_trazo and eje == 0 and movil.rect.w <= 2:
         corte = max(p[0] for p in puntos)
+    if movil.es_trazo and eje == 1 and movil.rect.h <= 2:
+        # El tramo que llega por debajo a la etapa siguiente baja con ella, sin arrastrar lo que está encima de la pieza.
+        debajo = [p[1] for p in puntos if p[1] >= movil.rect.bottom()]
+        corte = min(debajo, default=corte)
     return eje, corte, d, frozenset(excluidos | fija.duenos)
 
 
-def cortes(choque, anclas, propios, antes, solidos, barras_fijas):
+def cortes(choque, anclas, propios, antes, solidos, barras_fijas, precedentes=()):
     """Aparta el obstáculo abajo o a la derecha, o baja la pieza cuando el obstáculo está encima."""
     piezas = {}
     for ident, r, dueno in solidos:
@@ -160,6 +170,12 @@ def cortes(choque, anclas, propios, antes, solidos, barras_fijas):
     if otro.es_trazo:
         ox = max(ox, otro.rect.left())
         oy = max(oy, otro.rect.top())
+    if origen.id.startswith("texto:"):
+        if otro.duenos.intersection(precedentes) and oy < y:
+            yield _corte(otro, origen, 1, anclas, propios - origen.duenos, piezas, REJILLA_Y)
+            return
+        if origen.rect.right() < x and ox < x:
+            yield _corte(otro, origen, 0, anclas, propios - origen.duenos, piezas)
     previas = [r for i in origen.duenos for r in antes.get(i, ())]
     if not previas:
         if ox > x and oy <= y:
@@ -187,6 +203,110 @@ def cortes(choque, anclas, propios, antes, solidos, barras_fijas):
         yield _corte(origen, otro, 0, anclas, propios, piezas)
     if not baja_origen and oy <= y:
         yield _corte(otro, origen, 1, anclas, propios - origen.duenos, piezas)
+
+
+def _borde_filas(firmas):
+    if not firmas:
+        return 0
+    primera = min(r[1] for _, r, _ in firmas)
+    if all(r[1] == primera for _, r, _ in firmas):
+        return 0
+    bordes = [r[1] + r[3] for _, r, _ in firmas]
+    bordes.extend(marca[1] + marca[3] for _, _, marca in firmas if marca)
+    return max(bordes) - primera - H
+
+
+def filas_crecidas(antes, ahora, propios):
+    """Extensión inferior de las filas que acaban de crecer, relativa al centro de su etapa."""
+    out = {}
+    for sid in propios & ahora.keys():
+        borde = _borde_filas(ahora[sid])
+        if borde and borde > _borde_filas(antes.get(sid, ())):
+            out[sid] = borde
+    return out
+
+
+def ramas_derechas(M, pos, etapas):
+    """Travesaños descendentes que cruzan el lado de las acciones de su etapa."""
+    for t in M["transitions"]:
+        if orientacion(t) != "abajo" or t.get("simulPre") or len(t["pre"]) != 1:
+            continue
+        sid, = t["pre"]
+        if sid in etapas:
+            tid = t["id"]
+            x, y = pos[sid]
+            tx, ty = pos[tid]
+            if tx > x + H + ACT_LINK and ty > y:
+                yield sid, tid
+
+
+def filas_con_texto(M, textos, firmas, medir):
+    """Filas de un dibujo anterior que llegan al texto recién ampliado de su propia transición."""
+    pos = posiciones(M)
+    filas = {}
+    for t in M["transitions"]:
+        if t["id"] not in textos or orientacion(t) != "abajo":
+            continue
+        _, condicion = rects_textos_t(t, *pos[t["id"]], medir)
+        if condicion is None:
+            continue
+        huella = condicion.adjusted(-MARGEN_SOLAPE, -MARGEN_SOLAPE, MARGEN_SOLAPE, MARGEN_SOLAPE)
+        for sid in t["pre"]:
+            cajas = firmas.get(sid, ())
+            if not cajas or sid not in pos or pos[sid][1] >= pos[t["id"]][1]:
+                continue
+            borde = _borde_filas(cajas)
+            accion_en_texto = any(
+                huella.intersects(Rect(*pieza)) for _, caja, marca in cajas for pieza in (caja, marca) if pieza
+            )
+            if borde and accion_en_texto:
+                filas[sid] = borde
+    return filas
+
+
+def rutas_bajo_filas(M, filas):
+    pos = posiciones(M)
+    alturas = {
+        f"{tid}|{sid}|pre": pos[sid][1] + filas[sid] + MARGEN_SOLAPE + 1
+        for sid, tid in ramas_derechas(M, pos, filas)
+    }
+    if not alturas:
+        return {}
+    estilos = M.get("linkStyles", {})
+    rutas = {}
+    for enlace in enlaces(M):
+        ident, pts = enlace["id"], enlace["pts"]
+        if ident not in alturas or len(pts) != 4 or pts[1][1] >= alturas[ident]:
+            continue
+        estilo = estilos.get(ident, {})
+        rutas[ident] = {**estilo, "route": {**estilo.get("route", {}), "middleY": str(alturas[ident])}}
+    return rutas
+
+
+def cortes_filas(M, filas):
+    """Reserva la receptividad de debajo desde que crecen las filas, incluso vacía."""
+    pos = posiciones(M)
+    laterales = {tid for _, tid in ramas_derechas(M, pos, filas)}
+    for t in M["transitions"]:
+        if orientacion(t) != "abajo":
+            continue
+        x, y = pos[t["id"]]
+        pre = [pos[sid] for sid in t["preDib"] if sid in pos]
+        arriba = ALTO_TRAMO_RAMA if t["id"] in laterales else ALTO_SUPERIOR_TEXTO_T
+        if t.get("simulPre") or len(pre) > 1:
+            arriba = max(arriba, simul_d(t, x, y, pre, -1) + BARRA_GROSOR)
+        for sid in t["pre"]:
+            if sid in filas and pos[sid][1] < y:
+                falta = pos[sid][1] + filas[sid] + MARGEN_SOLAPE + arriba - y
+                if falta > 0:
+                    yield y, ceil(falta / REJILLA_Y) * REJILLA_Y
+    for b in M.get("bars", ()):
+        y = b["y"]
+        for sid in b["arriba"]:
+            if sid in filas and pos[sid][1] < y:
+                falta = pos[sid][1] + filas[sid] + MARGEN_SOLAPE - y
+                if falta > 0:
+                    yield y, ceil(falta / REJILLA_Y) * REJILLA_Y
 
 
 def _alineados_conectados(M, anclas, eje):

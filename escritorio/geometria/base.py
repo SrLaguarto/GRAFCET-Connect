@@ -18,6 +18,7 @@ TMR_EXTRA = 14
 MARGEN_MARCO_X = 26
 MARGEN_MARCO_Y = 22
 REJILLA = 20
+REJILLA_Y = 4
 MARGEN_SOLAPE = 2
 ALTO_T = 14
 ANCLA = TALLO_T
@@ -25,9 +26,9 @@ ANCLA_S = 28
 SIMUL = 14
 PASO = 60
 DISTANCIA_TRANSICION_BARRA = PASO - REJILLA
-# Entre los centros de una transición y una etapa al crearlas: media etapa (H) libre
-# hasta el borde, redondeada por arriba a la rejilla. Quedan unas 70 unidades entre dos etapas.
-SEPARACION_CADENA = ceil(2 * H / REJILLA) * REJILLA
+# Entre dos etapas seguidas cabe exactamente otra etapa, con la transición a mitad del hueco.
+# PASO sigue separando las barras de sus etapas.
+SEPARACION_CADENA = 2 * H
 RADIO_ANCLA = 14
 EVOLUCION_HORIZONTAL = ("derecha", "izquierda")
 BARRA_GROSOR = 8
@@ -39,7 +40,7 @@ def separacion_transicion_etapa(abajo_transicion: float = 0, arriba_etapa: float
     minimo = SEPARACION_CADENA
     if arriba_etapa > 0:
         minimo = max(minimo, H + arriba_etapa + MARGEN_SOLAPE + abajo_transicion)
-    return ceil(minimo / REJILLA) * REJILLA
+    return ceil(minimo / REJILLA_Y) * REJILLA_Y
 
 
 Punto = tuple[float, float]
@@ -103,17 +104,17 @@ def distancia_segmento(p: Punto, a: Punto, b: Punto) -> float:
     return ((p[0] - a[0] - k * dx) ** 2 + (p[1] - a[1] - k * dy) ** 2) ** 0.5
 
 
-def punto_modelo(p: Punto) -> tuple[int, int]:
-    return ajustar(p[0] - SX), ajustar(p[1])
+def punto_modelo(p: Punto, rejilla_y: int = REJILLA) -> tuple[int, int]:
+    return ajustar(p[0] - SX), ajustar(p[1], rejilla_y)
 
 
 def esquina_parcial(p: Punto) -> tuple[int, int]:
     return ajustar(p[0] - SX - VACIO_W / 2), ajustar(p[1] - VACIO_H / 2)
 
 
-def ajustar(v: float) -> int:
+def ajustar(v: float, rejilla: int = REJILLA) -> int:
     """Al punto de la rejilla más cercano."""
-    return round(v / REJILLA) * REJILLA
+    return round(v / rejilla) * rejilla
 
 
 def posiciones(M: dict[str, Any]) -> dict[str, Punto]:

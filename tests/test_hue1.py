@@ -13,7 +13,7 @@ if QT:
     from escritorio.diagrama import H, SX, VistaDiagrama, cajas_parciales, posiciones
     from escritorio.edicion import Edicion
     from escritorio.edicion.constantes import DY, MSG_SOLAPE
-    from escritorio.geometria.base import REJILLA, Rect
+    from escritorio.geometria.base import REJILLA, REJILLA_Y, Rect
     from escritorio.geometria.huecos import choques, nuevos_choques
     from tools.qt_pruebas import preparar_fuentes_offscreen
 
@@ -93,7 +93,7 @@ class AbrirHueco(unittest.TestCase):
         self.e.colocar_acciones(pasos[1], "columna")
         self.assertEqual(self.e.colocacion(pasos[1]), "columna")
         cajas = [Rect(*c["rect"]) for c in self.vista.cajas_acciones]
-        hueco = ceil((max(r.bottom() for r in cajas) - texto.top() + 2) / REJILLA) * REJILLA
+        hueco = ceil((max(r.bottom() for r in cajas) - texto.top() + 2) / REJILLA_Y) * REJILLA_Y
         self.assertGreater(hueco, 0)
         self.assertEqual({self.punto(i).y() - posiciones_antes[i][1] for i in propietarios}, {hueco})
         self.assertEqual(self.punto(pasos[1]).toTuple(), posiciones_antes[pasos[1]])

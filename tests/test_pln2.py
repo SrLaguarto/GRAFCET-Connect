@@ -11,6 +11,7 @@ if QT:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QGraphicsPathItem, QGraphicsScene
 
+    from escritorio import estilo
     from escritorio.diagrama import Z_LINK
     from escritorio.geometria.base import posiciones
     from escritorio.geometria.enlaces import enlaces
@@ -86,16 +87,22 @@ class PlanosPLN2(BaseQt):
         self.assertEqual(len(self.e.ed.sheet_links()), 2)
         self.assertFalse(self.p.editor._marco_error.isVisible())
 
-    def test_SPLN202_tijeras_enganche_a_distancia_y_clic(self):
-        """REQ-EDT-11: las tijeras no dibujan hasta pulsar y al arrastrar resaltan y cortan."""
+    def test_SPLN202_cursor_de_cuter_enganche_a_distancia_y_arrastre(self):
+        """REQ-EDT-11: el cúter no dibuja hasta pulsar y al arrastrar resalta y corta."""
         etapas, transiciones = self.cadena(8)
         self.enviar(etapas + transiciones)
         self.p.a_cortar_grafcet.trigger()
         vista = self.p.editor.vista
         cursor = vista.cursor()
         self.assertEqual(cursor.shape(), Qt.CursorShape.BitmapCursor)
-        self.assertEqual(cursor.pixmap().size().toTuple(), (24, 24))
+        self.assertEqual(cursor.pixmap().size().toTuple(), (32, 32))
+        self.assertEqual(cursor.hotSpot().toTuple(), (2, 2))
         self.assertEqual(cursor.pixmap().toImage(), self.p.corte.cursor.pixmap().toImage())
+        cuter = estilo.icono("cuter", "black", tam=32).pixmap(32, 32)
+        self.assertEqual(cursor.pixmap().toImage(), cuter.toImage())
+        cortar = self.w.a_cortar.icon().pixmap(24, 24)
+        self.assertEqual(cortar.toImage(), estilo.icono("cortar").pixmap(24, 24).toImage())
+        self.assertEqual(self.w.a_cortar.shortcut().toString(), "Ctrl+X")
         x, y = self.cerca_del_post(transiciones[2], etapas[3])
         p0 = self.al_lienzo(x - 23, y + 8)
         p1 = self.al_lienzo(x + 23, y + 8)

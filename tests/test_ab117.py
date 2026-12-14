@@ -17,6 +17,7 @@ if QT:
     from PySide6.QtWidgets import QApplication
     from escritorio import edicion as modulo
     from escritorio.diagrama import SX, posiciones, rects_comentarios
+    from escritorio.geometria.base import PASO
     from grafcet.view import layout_from_presentation
 
 COMENTARIO = "Retorno cada pareja… “ya han salido 2 por cada lado”"
@@ -236,7 +237,7 @@ class EncargoAB(BaseQt):
     # -- AB3 -------------------------------------------------------------------------------------------------------
     def test_SAB3_al_equidistanciar_la_barra_de_simultaneidad_es_un_elemento_mas_de_la_cadena(self):
         """REQ-EDT-02, REQ-EDT-03: de una transición a una barra de simultaneidad hay 40, y de la barra a las etapas que
-        salen de ella, el paso (DY), como entre etapa y transición."""
+        salen de ella, el paso de 60."""
         w, e = self.abierta()
         ids = self.cadena(e, filas=((60, "0"), (140, None), (240, "1"), (300, None)), x=100)
         e.colocar("etapa", QPointF(SX + 20, 580))
@@ -249,7 +250,7 @@ class EncargoAB(BaseQt):
         self.assertIsNotNone(e.equidistanciar(None))
         pos = self.pos(e)
         by = float(next(x for x in e.ed.bars() if x["id"] == barra)["y"])
-        self.assertEqual((by - pos[ids[3]][1], pos[a][1] - by, pos[b][1] - by), (40, modulo.DY, modulo.DY))
+        self.assertEqual((by - pos[ids[3]][1], pos[a][1] - by, pos[b][1] - by), (40, PASO, PASO))
 
     def divergencia_y_convergencia(self, e):
         """0 -t1- (1, 2) simultáneas -t2- 3: la transición t1 con dos etapas detrás (doble trazo bajo ella) y t2 con dos delante
@@ -265,7 +266,7 @@ class EncargoAB(BaseQt):
         return s0, t1, a, b, t2, s3
 
     def test_SAB3b_la_doble_linea_de_la_transicion_es_un_elemento_mas_de_la_cadena(self):
-        """REQ-EDT-02, REQ-EDT-03: el hueco exterior de la doble línea se aproxima al de una etapa ordinaria.
+        """REQ-EDT-02, REQ-EDT-03: la doble línea usa sus distancias propias y la cadena conserva el paso de 44.
         Se conserva el hueco interior. Los enlaces y los puntos de unión siguen al doble trazo."""
         from escritorio.diagrama import BARRA_GROSOR, H, SIMUL, anclas, enlaces
         w, e = self.abierta()
@@ -281,7 +282,7 @@ class EncargoAB(BaseQt):
         self.assertIn(round(pos[t1][1] + SIMUL, 1), antes, "sin equidistanciar: a 14, como siempre")
         self.assertIsNotNone(e.equidistanciar(None))
         pos = posiciones(e.M)
-        exterior, interior = 40, modulo.DY
+        exterior, interior = 40, PASO
         distancia = exterior + interior
         self.assertEqual((pos[a][1] - pos[t1][1], pos[t2][1] - pos[a][1]), (distancia, distancia))
         self.assertEqual(pos[a][1], pos[b][1])
@@ -290,7 +291,7 @@ class EncargoAB(BaseQt):
                   pos[t2][1] - exterior - BARRA_GROSOR):
             self.assertIn(round(y, 1), ly)
         interior_libre = interior - BARRA_GROSOR - H
-        self.assertAlmostEqual(exterior, pos[t1][1] - pos[s0][1] - H, delta=2)
+        self.assertEqual(pos[t1][1] - pos[s0][1] - H, 22)
         self.assertEqual(pos[a][1] - (pos[t1][1] + exterior + BARRA_GROSOR) - H, interior_libre)
         self.assertEqual(pos[t2][1] - exterior - BARRA_GROSOR - (pos[a][1] + H), interior_libre)
         # los enlaces llegan a la doble línea nueva y los puntos de unión quedan fuera de ella
@@ -335,8 +336,7 @@ class EncargoAB(BaseQt):
     # -- AB5 -------------------------------------------------------------------------------------------------------
     def test_SAB5_todas_las_cadenas_comparten_un_unico_paso_salvo_los_huecos_que_lo_piden(self):
         """REQ-EDT-03, REQ-EDT-05: tras equidistanciar, entre etapa y transición hay siempre DY, en todas las cadenas y ramas;
-        solo se agranda (en múltiplos de la rejilla) el hueco de una etapa con una acción por evento (banderita), y las
-        transiciones en tramo horizontal no cuentan para el paso vertical."""
+        las transiciones en tramo horizontal no cuentan para el paso vertical y la banderita queda libre."""
         w, e = self.abierta()
         a = self.cadena(e, filas=((60, "0"), (150, None), (250, "1"), (310, None), (440, "2"), (500, None)), x=0,
                         entradas=("marcha", "paro", "sel"))
@@ -357,8 +357,8 @@ class EncargoAB(BaseQt):
         self.assertIsNotNone(e.equidistanciar(None))
         pos = self.pos(e)
         extra = e._extensiones()
-        self.assertEqual(extra[a[4]][0], 22, "la banderita no cuenta: la etapa ocupa lo mismo que con una acción normal")
-        self.assertEqual(modulo.DY, 60)
+        self.assertEqual(extra[a[4]][0], 0, "la banderita no pide espacio vertical adicional")
+        self.assertEqual(modulo.DY, 44)
         huecos = []
         for cadena in ([*a, rama], b):  # cada cadena por sus niveles (las dos conservan la altura de su primer elemento)
             niveles = sorted({round(pos[i][1]) for i in cadena})
@@ -371,8 +371,8 @@ class EncargoAB(BaseQt):
         textos = {i.toPlainText(): i.sceneBoundingRect() for i in w.diagrama.scene().items() if type(i).__name__ == "QGraphicsTextItem"}
         evento, cond = textos["↑marcha"], textos["paro"]
         self.assertFalse(evento.intersects(cond))
-        self.assertGreater(evento.top() - cond.bottom(), 0, f"banderita {evento.getRect()} y transición {cond.getRect()}")
-        self.assertGreaterEqual(evento.top() - cond.bottom(), 5, "a 60 quedan 7 px entre el texto del evento y el de la transición")
+        distancia = max(evento.top() - cond.bottom(), evento.left() - cond.right())
+        self.assertGreaterEqual(distancia, 5, "deja margen visible entre ambos textos")
 
 
 @unittest.skipUnless(QT, "requiere PySide6")

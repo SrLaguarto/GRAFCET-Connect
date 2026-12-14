@@ -5,7 +5,8 @@ from typing import Any
 from grafcet import routing
 from grafcet.routing import orientacion
 
-from .base import BARRA_GROSOR, DISTANCIA_TRANSICION_BARRA, PASO, REJILLA, SIMUL, SX, Punto, posiciones
+from .base import BARRA_GROSOR, DISTANCIA_TRANSICION_BARRA, H, PASO, REJILLA, REJILLA_Y, SEPARACION_CADENA
+from .base import SIMUL, SX, Punto, posiciones
 from .base import Rect, ajustar, distancia_segmento
 from .indice_filas import IndiceFilas
 from .rodeo import rodear
@@ -17,11 +18,16 @@ def simul_d(t: dict[str, Any], tx: float, ty: float, otros: list[tuple[float, fl
     """Distancia de la transición en (tx, ty) a su doble trazo de simultaneidad, por arriba (`signo` -1) o por abajo
     (1), de
     evolución hacia abajo: el hueco exterior se acorta un paso de rejilla al equidistanciar.
-    Si no cabe también el paso hacia la etapa, se conserva el trazo compacto."""
+    El doble trazo compacto cabe incluso cuando las etapas están a la distancia de cadena ordinaria."""
     if orientacion(t) != "abajo":
         return SIMUL
     lejos = [signo * (p[1] - ty) for p in otros if signo * (p[1] - ty) > 0]
-    return DISTANCIA_TRANSICION_BARRA if lejos and min(lejos) >= PASO + DISTANCIA_TRANSICION_BARRA else SIMUL
+    distancia = min(lejos, default=0)
+    if distancia >= PASO + DISTANCIA_TRANSICION_BARRA:
+        return DISTANCIA_TRANSICION_BARRA
+    if distancia >= SEPARACION_CADENA:
+        return min(SIMUL, distancia - H - BARRA_GROSOR - REJILLA_Y)
+    return SIMUL
 
 
 def _otros_t(t: dict[str, Any], pos: dict[str, Punto], signo: int) -> list[Punto]:
@@ -119,6 +125,14 @@ def _ajustar_enlaces(M: dict[str, Any], base: list[dict[str, Any]]) -> list[dict
         if d == SIMUL:
             continue
         viejo, nuevo = ty + signo * (SIMUL + BARRA_GROSOR), ty + signo * (d + BARRA_GROSOR)
+        etapa = pos.get(e["sid"]) if d < SIMUL else None
+        if etapa is not None and signo * (etapa[1] - ty) >= SEPARACION_CADENA:
+            px, py = etapa
+            borde = px, py - signo * H
+            puntos = [borde, (px, nuevo)] if signo < 0 else [(px, nuevo), borde]
+            flechas = M.get("linkStyles", {}).get(e["id"], {}).get("arrows", {})
+            out[i] = _conector_compacto(e, puntos, flechas)
+            continue
         puntos = [(x, nuevo if y == viejo else nuevo - 30 if y == viejo - 30 and signo < 0 else y)
                   for x, y in e["pts"]]
         out[i] = {**e, "pts": puntos}
@@ -133,6 +147,14 @@ def _ajustar_enlaces(M: dict[str, Any], base: list[dict[str, Any]]) -> list[dict
             r = comentarios[ident].adjusted(-3, -3, 3, 3)
             reservas.agregar(r.top(), r.bottom(), r)
     return [_rodear_comentarios(e, reservas) for e in out]
+
+
+def _conector_compacto(enlace, puntos, flechas):
+    """Sustituye el rodeo del conector comprimido por una unión vertical."""
+    visibles = [
+        _reponer_flecha(f, puntos) for f in enlace["arrows"] if flechas.get(f["key"], {}).get("visible")
+    ]
+    return {**enlace, "pts": puntos, "arriba": False, "handles": [], "arrows": visibles}
 
 
 def _desviar(pts: list[Punto], reservas: IndiceFilas[Rect]) -> list[Punto]:
