@@ -29,10 +29,12 @@ try:
     from tools.clave_construccion import obtener_clave, fuentes_aisladas, ErrorClave
 except ModuleNotFoundError:
     from clave_construccion import obtener_clave, fuentes_aisladas, ErrorClave
+# ezdxf importa matplotlib de forma opcional; el simulador no usa sus backends gráficos.
+EXCLUIR_OPCIONALES = ("matplotlib", "contourpy", "kiwisolver")
 # QtSvg y QtPrintSupport se incluyen para exportar e imprimir láminas. QtNetwork no se excluye: lo usa
 # escritorio/instancia_unica.py (una sola ventana por usuario, desde la 1.1.1); sin él el EXE de PyInstaller no arranca.
 EXCLUIR = ["tkinter", "unittest", "PySide6.QtQml", "PySide6.QtQuick", "PySide6.QtPdf",
-           "PySide6.QtOpenGL", "PySide6.QtMultimedia", "PySide6.QtWebEngineCore"]
+           "PySide6.QtOpenGL", "PySide6.QtMultimedia", "PySide6.QtWebEngineCore", *EXCLUIR_OPCIONALES]
 
 
 def main(argv=None) -> int:
@@ -73,6 +75,7 @@ def _construir(fuentes, clave, motor) -> int:
             "--file-description=" + NOMBRE + ": editor y simulador GRAFCET",
             "--file-version=" + VERSION + ".0", "--product-version=" + VERSION + ".0",
             "--output-filename=" + NOMBRE + ".exe", "--output-dir=" + str(work / "nuitka"),
+            *[f"--nofollow-import-to={m}" for m in EXCLUIR_OPCIONALES],
             *(["--include-module=escritorio._clave_sello"] if repartible else []),
             str(fuentes / "escritorio" / "simulador.py"),
         ]
