@@ -106,7 +106,7 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         self.e.equidistanciar(None)
         barra_y = float(next(b for b in self.ed.bars() if b["id"] == barra)["y"])
         self.assertEqual(self._y(t1) - self._y(s0), 60)
-        self.assertEqual(barra_y - self._y(t1), 60)
+        self.assertEqual(barra_y - self._y(t1), 40)
         self.assertEqual(self._y(sa) - barra_y, 60)
         self.assertEqual(self._y(sb) - barra_y, 60)
         self.assertEqual((self._y(sa) - H) - (barra_y + TB), 30)
@@ -127,8 +127,11 @@ class SeparacionPorDefectoEnCadena(unittest.TestCase):
         barra2_y = float(next(b for b in self.ed.bars() if b["id"] == barra2)["y"])
         self.assertEqual(barra2_y - self._y(w0), 60)
         self.assertEqual(barra2_y - (self._y(w0) + H), 38)
-        self.assertEqual(self._y(ta) - barra2_y, 60)
-        self.assertEqual(self._y(ta) - (barra2_y + TB), 52)
+        self.assertEqual(self._y(ta) - barra2_y, 40)
+        self.assertEqual(self._y(ta) - (barra2_y + TB), 32)
+        movido = len(self.ed.undo_stack)
+        self.assertEqual(self.e.equidistanciar([w0]), [], "repetirlo no cambia nada")
+        self.assertEqual(len(self.ed.undo_stack), movido)
 
     def test_SSEP4_accion_con_marca_arriba_no_toca_transicion_ni_su_receptividad(self):
         self.e.nueva_variable("K1", "output")

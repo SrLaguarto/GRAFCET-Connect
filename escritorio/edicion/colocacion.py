@@ -75,9 +75,12 @@ class _Colocacion:
     def _textos_transiciones(self) -> list[tuple[QRectF, str]]:
         return [(QRectF(*r), tid) for r, tid in geo_textos.textos_transiciones(self.M, _Pintor.ancho)]
 
-    def _desplazar(self, corte, d, excluidos, eje=0):
+    def _vista_hueco(self, sin_distribuir):
+        return self._vista_sin_distribuir if sin_distribuir else self.M
+
+    def _desplazar(self, corte, d, excluidos, eje=0, sin_distribuir=False):
         plan = geo_choques.plan_desplazamiento(
-            self._vista_sin_distribuir, geo_choques.anclas_desplazamiento(self.M),
+            self._vista_sin_distribuir, geo_choques.anclas_desplazamiento(self._vista_hueco(sin_distribuir)),
             self.ed.link_styles(), corte, d, excluidos, eje,
         )
         if plan.nodos or plan.estilos:
@@ -109,12 +112,20 @@ class _Colocacion:
         solidos = geo_choques.elementos(M, acciones, _Pintor.ancho, medida_comentario, self._alto_minimo_barra)
         cajas = cajas_parciales(M)
         solidos.extend(geo_obstaculos.marcos_visibles(M, cajas, _Pintor.ancho, _Pintor.ascenso))
-        dependencias = bool(getattr(self.diagrama, "dependencias", False))
-        trazos = list(geo_obstaculos.trazos(M, uniones, dependencias, lambda: cajas))
+        # Las líneas de dependencia entre grafcets se redibujan solas: ni apartan piezas ni impiden el gesto.
+        trazos = list(geo_obstaculos.trazos(M, uniones, False, lambda: cajas))
         cruces_de_marco = geo_obstaculos.marcos_de_trazos(M, trazos) if cajas else {}
+        hermanas = defaultdict(set)
+        for t in M["transitions"]:
+            for sid in t["pre"]:
+                hermanas[sid].add(t["id"])
+        for sid, ids in hermanas.items():  # las ramas de una divergencia comparten la bajada de su etapa
+            for tid in ids if len(ids) > 1 else ():
+                ident = f"{tid}|{sid}|pre"
+                cruces_de_marco[ident] = cruces_de_marco.get(ident, set()) | ids
         return solidos, trazos, cruces_de_marco
 
-    def _asegurar_hueco(self, vista_anterior, acciones_antes, piezas=(), *, empujar=True):
+    def _asegurar_hueco(self, vista_anterior, acciones_antes, piezas=(), *, empujar=True, sin_distribuir_antes=None):
         """Conserva el gesto y abre hueco en la misma operación de deshacer."""
         if not self._vista_al_dia():
             self.reconstruir()
@@ -124,13 +135,21 @@ class _Colocacion:
             propios.update(k for k, v in despues.items() if acciones_antes.get(k) != v)
         if not propios:
             return
+        if empujar and acciones_antes is not None and self.M is not self._vista_sin_distribuir:
+            # El reparto visual de columnas sacaría la etapa al otro lado de su vecina: antes se aparta la vecina.
+            punto = self._punto_de_deshacer()
+            if not self._hueco_en_vista(sin_distribuir_antes or vista_anterior, propios, sin_distribuir=True):
+                self._deshacer_hasta(punto)
+        if not self._hueco_en_vista(vista_anterior, propios, empujar=empujar):
+            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
 
+    def _hueco_en_vista(self, vista_anterior, propios, *, empujar=True, sin_distribuir=False):
         actuales = [
-            ch for ch in geo_huecos.choques(*self._catalogo_hueco(self.M))
+            ch for ch in geo_huecos.choques(*self._catalogo_hueco(self._vista_hueco(sin_distribuir)))
             if (ch.a.duenos | ch.b.duenos) & propios
         ]
         if not actuales:
-            return
+            return True
         previo = self._catalogo_hueco(vista_anterior)
         solidos_antes = previo[0]
         anteriores = list(geo_huecos.choques(*previo))
@@ -138,14 +157,15 @@ class _Colocacion:
         for ident, r, dueno in solidos_antes:
             antes[dueno or ident].append(r)
         choques = geo_huecos.nuevos_choques(anteriores, actuales)
-        if choques and (not empujar or not self._resolver_hueco(choques, propios, antes, anteriores)):
-            raise DiagnosticError(Diagnostic("D-FORMATO", MSG_SOLAPE))
+        return not choques or (
+            empujar and self._resolver_hueco(choques, propios, antes, anteriores, sin_distribuir)
+        )
 
-    def _resolver_hueco(self, choques, propios, antes, anteriores):
+    def _resolver_hueco(self, choques, propios, antes, anteriores, sin_distribuir=False):
         total = [0, 0]
         while choques:
             for choque in choques:
-                nuevos = self._abrir_corte(choque, propios, antes, anteriores, total)
+                nuevos = self._abrir_corte(choque, propios, antes, anteriores, total, sin_distribuir)
                 if nuevos is not None:
                     choques = nuevos
                     break
@@ -153,11 +173,13 @@ class _Colocacion:
                 return False
         return True
 
-    def _abrir_corte(self, choque, propios, antes, anteriores, total):
-        anclas = geo_choques.anclas_desplazamiento(self.M)
-        anclas.update((pid, (b["x0"], b["y0"])) for pid, b in self._cajas_del_gesto().items() if pid not in anclas)
-        solidos, trazos, _ = self._catalogo_hueco(self.M)
-        barras = {b["id"] for b in self.M.get("bars", ())}
+    def _abrir_corte(self, choque, propios, antes, anteriores, total, sin_distribuir=False):
+        M = self._vista_hueco(sin_distribuir)
+        anclas = geo_choques.anclas_desplazamiento(M)
+        cajas = cajas_parciales(M) if sin_distribuir else self._cajas_del_gesto()
+        anclas.update((pid, (b["x0"], b["y0"])) for pid, b in cajas.items() if pid not in anclas)
+        solidos, trazos, _ = self._catalogo_hueco(M)
+        barras = {b["id"] for b in M.get("bars", ())}
         rutas = (t for t in trazos if t.id in (choque.a.id, choque.b.id))
         barras_fijas = {i for _, i, _, _, _ in geo_obstaculos.cruces_trazos(solidos, rutas) if i in barras}
         opciones = (
@@ -166,12 +188,12 @@ class _Colocacion:
         for eje, corte, d, excluidos in dict.fromkeys(opciones):
             if total[eje] + d > self._desplazamiento_maximo:
                 continue
-            if geo_huecos.rompe_cadena(self.M, anclas, eje, corte, excluidos):
+            if geo_huecos.rompe_cadena(M, anclas, eje, corte, excluidos):
                 continue
             punto = self._punto_de_deshacer()
-            if self._desplazar(corte, d, excluidos, eje):
+            if self._desplazar(corte, d, excluidos, eje, sin_distribuir):
                 self.reconstruir()
-                actuales = geo_huecos.choques(*self._catalogo_hueco(self.M))
+                actuales = geo_huecos.choques(*self._catalogo_hueco(self._vista_hueco(sin_distribuir)))
                 nuevos = geo_huecos.nuevos_choques(anteriores, actuales)
                 if choque.clave() not in {ch.clave() for ch in nuevos}:
                     total[eje] += d
@@ -489,9 +511,12 @@ class _Colocacion:
 
         def hacer() -> None:
             extensiones = self._extensiones()
+            punto = self._punto_de_deshacer()
             movidos.extend(geo_equidistancia.equidistribuir(
                 self.ed, self.M, ids, pos, extensiones, DY, MARGEN_DISTRIBUCION, REJILLA,
             ))
+            if not movidos:  # ya estaba así: ni paso de deshacer ni cambio sin guardar
+                self._deshacer_hasta(punto)
         motivo = self._atomico(
             "equidistanciar alturas", hacer, hueco=False, vista_actual=True, emitir=False, piezas=propios,
         )

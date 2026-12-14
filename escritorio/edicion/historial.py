@@ -20,12 +20,14 @@ class _Historial:
             with self.ed.group(etiqueta):
                 if not vista_actual and not self._vista_al_dia():
                     self.reconstruir()
-                vista_anterior = self.M
+                vista_anterior, sin_distribuir = self.M, self._vista_sin_distribuir
                 antes = self._firmas() if hueco else None
                 fn()
                 if hueco or piezas is not None:
                     propios = piezas() if callable(piezas) else piezas
-                    self._asegurar_hueco(vista_anterior, antes, propios or (), empujar=empujar)
+                    self._asegurar_hueco(
+                        vista_anterior, antes, propios or (), empujar=empujar, sin_distribuir_antes=sin_distribuir,
+                    )
         except DiagnosticError as exc:
             while len(self.ed.undo_stack) > n:
                 self.ed.undo()

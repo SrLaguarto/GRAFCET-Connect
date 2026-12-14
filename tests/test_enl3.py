@@ -113,8 +113,8 @@ class NadaEncimaDeNada(unittest.TestCase):
     def test_ENL304_etapa_de_la_paleta_sobre_un_tramo(self):
         origen, transicion = self.escena_tramo((600, 400))
         punto = QPointF(450 + SX, 160)
-        self.assertFalse(self.e.sobrevolar("etapa", punto))
-        self.assertTrue(self.diagrama.prohibidos)
+        self.assertTrue(self.e.sobrevolar("etapa", punto), "se puede soltar: se le hace sitio")
+        self.assertFalse(self.diagrama.prohibidos)
         antes, hist = deepcopy(self.ed.presentation), self.historial()
         self.e.colocar("etapa", punto)
         nueva, = self.e.sel
@@ -127,7 +127,7 @@ class NadaEncimaDeNada(unittest.TestCase):
         self.e.cambia()
         x, y = self.pos(etapa)
         sobre = QPointF(x - 20, y - 10)
-        self.assertFalse(self.e.sobrevolar("texto", sobre))
+        self.assertTrue(self.e.sobrevolar("texto", sobre))
         antes, hist = deepcopy(self.ed.presentation), self.historial()
         self.e.colocar("texto", sobre)
         self.assertEqual(len(self.ed.annotations()), 1)
@@ -139,7 +139,11 @@ class NadaEncimaDeNada(unittest.TestCase):
         """REQ-EDT-02. Las anotaciones también cuentan para una ficha de la paleta."""
         self.ed.add_annotation("text", (300, 300), text="Nota", width=200, height=100)
         self.e.cambia()
-        self.assertFalse(self.e.sobrevolar("etapa", QPointF(300 + SX + 100, 350)))
+        punto = QPointF(300 + SX + 100, 350)
+        self.assertTrue(self.e.sobrevolar("etapa", punto))
+        self.e.colocar("etapa", punto)
+        self.assertEqual(len(self.e.M["steps"]), 1)
+        self.assertEqual(self.solapes(), [])
 
     # 3. Arrastrar una anotación
 

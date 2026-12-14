@@ -117,12 +117,12 @@ class SolapesDelDibujo(unittest.TestCase):
         self.arrastre_recolocado(p, p + QPointF(0, -120))
 
     def test_SENL404_soltar_ficha_de_accion_sobre_receptividad(self):
-        """REQ-EDT-02. La paleta señala la receptividad y aparta lo que estorba."""
+        """REQ-EDT-02. La paleta deja soltar sobre la receptividad y aparta lo que estorba."""
         _, tid = self.escena(accion=False)
         destino = QPointF(220 + SX, 200)
         antes, punto = self.estado(), self.punto(tid)
-        self.assertFalse(self.e.sobrevolar("accion", destino))
-        self.assertTrue(self.vista.prohibidos)
+        self.assertTrue(self.e.sobrevolar("accion", destino))
+        self.assertFalse(self.vista.prohibidos)
         self.e.colocar("accion", destino)
         self.assertEqual(len(self.ed.draft_actions()), 1)
         self.assertNotEqual(self.punto(tid), punto)
@@ -258,7 +258,7 @@ class SolapesDelDibujo(unittest.TestCase):
         """REQ-EDT-02. La barra O tiene grosor al comprobar la colocación."""
         self.ed.add_bar("O", (100, 200))
         self.e.cambia()
-        self.assertFalse(self.e.sobrevolar("etapa", QPointF(160 + SX, 200)))
+        self.assertTrue(self.e._huella_ficha("etapa", QPointF(160 + SX, 200)))
 
     def test_SENL415_simultaneidad_de_transicion_actua_como_obstaculo(self):
         """REQ-EDT-02. Una anotación no puede empezar encima de una barra automática."""
@@ -266,7 +266,7 @@ class SolapesDelDibujo(unittest.TestCase):
         b = self.ed.add_step("g", "2", True, at=(300, 100))
         self.transicion(200, 240, "", pre=[a, b])
         self.e.cambia()
-        self.assertFalse(self.e.sobrevolar("texto", QPointF(120 + SX, 200)))
+        self.assertTrue(self.e._huella_ficha("texto", QPointF(120 + SX, 200)))
 
     def test_SENL416_el_dibujo_de_activacion_es_obstaculo(self):
         """REQ-EDT-02. El asterisco a la izquierda de la etapa tiene huella propia."""
@@ -316,8 +316,8 @@ class SolapesDelDibujo(unittest.TestCase):
         b = self.transicion(400, 400, "")
         self.ed.draft_link(a, b)
         self.e.cambia()
-        self.assertFalse(self.e.sobrevolar("etapa", QPointF(240 + SX, 240)))
-        self.assertTrue(self.e.sobrevolar("etapa", QPointF(240 + SX, 160)))
+        self.assertTrue(self.e._huella_ficha("etapa", QPointF(240 + SX, 240)))
+        self.assertFalse(self.e._huella_ficha("etapa", QPointF(240 + SX, 160)))
 
     def test_SENL421_enlace_de_accion_es_obstaculo(self):
         """REQ-EDT-02. La zona entre paso y caja también contiene el enlace de acción."""
@@ -367,7 +367,7 @@ class SolapesDelDibujo(unittest.TestCase):
         """REQ-EDT-02. Una anotación no puede empezar encima del tallo de una transición ajena."""
         self.transicion(200, 200, "")
         self.e.cambia()
-        self.assertFalse(self.e.sobrevolar("texto", QPointF(200 + SX, 220)))
+        self.assertTrue(self.e._huella_ficha("texto", QPointF(200 + SX, 220)))
 
     def test_SENL426_marcas_de_evento_y_flechas_de_accion(self):
         """REQ-EDT-02. El banderín y las dos flechas cuentan incluso fuera del cuerpo de la caja."""
@@ -389,7 +389,7 @@ class SolapesDelDibujo(unittest.TestCase):
         ))
         self.e.cambia()
         self.obstaculo(ident, Rect(100 + SX, 200, 80, 60))
-        self.assertFalse(self.e.sobrevolar("etapa", QPointF(140 + SX, 240)))
+        self.assertTrue(self.e._huella_ficha("etapa", QPointF(140 + SX, 240)))
 
     def test_SENL428_rotulo_superior_del_recinto_y_dependencias_visibles(self):
         """REQ-EDT-02. El título superior del recinto y sus dependencias tienen huellas distintas."""

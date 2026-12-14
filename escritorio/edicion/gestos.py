@@ -660,7 +660,7 @@ class _Gestos:
         if ficha == "parcial":
             _, _, caja_destino, malas = self._destino_parcial(p)
         else:
-            malas = self._huella_ficha(ficha, p)
+            malas = []  # al soltarla se le hace sitio (`colocar`)
         aviso = MSG_SOLAPE_PARCIAL if ficha == "parcial" else MSG_SOLAPE
         if malas and self.mensaje != aviso:
             self.informar(aviso)

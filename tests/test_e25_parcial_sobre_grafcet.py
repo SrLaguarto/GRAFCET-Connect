@@ -189,14 +189,13 @@ class SoltarParcialSobreGrafcet(BaseQt):
 
     def test_E25_04_macroetapa_y_encapsulante_siguen_siendo_etapas(self):
         """Comprobación de los demás elementos jerárquicos de la paleta: macroetapa y encapsulante son etapas,
-        no recintos contenedores, y encima de una etapa siguen marcando solape."""
+        no recintos contenedores, y encima de una etapa se pueden soltar: se les hace sitio."""
         w, e = self.w, self.e
         e.colocar("etapa", QPointF(SX + 200, 160))
         punto = QPointF(SX + 200, 160)
         for ficha in ("encapsulante", "macroetapa"):
-            self.assertFalse(e.sobrevolar(ficha, punto), ficha)
-            self.assertTrue(w.diagrama.prohibidos, ficha)
-            self.assertIsNone(w.diagrama.destino, ficha)
+            self.assertTrue(e.sobrevolar(ficha, punto), ficha)
+            self.assertFalse(w.diagrama.prohibidos, ficha)
 
 
 if __name__ == "__main__":

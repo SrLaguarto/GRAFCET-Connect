@@ -78,12 +78,13 @@ class Geometria(unittest.TestCase):
         vecino = {"id": "vecino", "x": 150, "y": 100, "actions": []}
         M = {"steps": [paso, vecino], "transitions": []}
         resultado = choques.choques(M, "dueño", "fila", (), ancho, medir_comentario)
-        self.assertEqual(resultado, [(Rect(228, 78, 44, 44), 250, 228, 236)])
+        self.assertEqual(resultado, [(Rect(228, 78, 44, 44), 250, 228, 230)])
         corte = choques.proximo_desplazamiento([(228, 250, 228, 236)], 122, 0)
         self.assertEqual(corte, (250, 20))
         self.assertIsNone(choques.proximo_desplazamiento([(228, 250, 228, 236)], 229, 0))
-        plan = choques.plan_desplazamiento(M, [], [], {}, *corte, "dueño")
-        self.assertEqual(plan.nodos, [("vecino", 170, 100)])
+        M["partials"] = []
+        plan = choques.plan_desplazamiento(M, {}, {}, *corte, {"dueño"}, 0)
+        self.assertEqual(plan.nodos, {"vecino": (170, 100)})
         self.assertEqual(list(islice(choques.posiciones_hueco((100, 120)), 5)),
                          [(0, 0), (-20, 0), (0, -20), (0, 20), (20, 0)])
 

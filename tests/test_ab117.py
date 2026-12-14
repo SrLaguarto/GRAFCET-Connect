@@ -141,7 +141,7 @@ class EncargoAB(BaseQt):
 
     # -- AB2 -------------------------------------------------------------------------------------------------------
     def test_SAB2a_los_comentarios_de_etapas_y_transiciones_cuentan_como_obstaculos(self):
-        """REQ-EDT-05: soltar una etapa sobre el comentario de una etapa o de una transición no la coloca y avisa."""
+        """REQ-EDT-05: soltar una etapa sobre el comentario de una etapa o de una transición abre hueco: no lo tapa."""
         w, e = self.abierta()
         ids = self.cadena(e, filas=((60, "0"), (140, None), (220, "1"), (300, None)), x=0, entradas=("marcha", "paro"))
         e.poner_comentario(ids[0], "Esperar a que el operario esté listo")
@@ -152,7 +152,12 @@ class EncargoAB(BaseQt):
         for ident in (ids[0], ids[1]):
             n = len(e.M["steps"])
             e.colocar("etapa", QPointF(rects[ident].center().x() + 20, rects[ident].center().y()))
-            self.assertEqual((len(e.M["steps"]), e.mensaje), (n, modulo.MSG_SOLAPE), f"comentario de {ident}")
+            self.assertEqual((len(e.M["steps"]), e.mensaje), (n + 1, ""), f"comentario de {ident}")
+            x, y = posiciones(e.M)[e.sel[0]]
+            caja = QRectF(x - 22, y - 22, 44, 44)
+            self.assertFalse(any(QRectF(r).intersects(caja) for _, r in rects_comentarios(e.M)), f"comentario de {ident}")
+            e.deshacer()
+            self.assertEqual(len(e.M["steps"]), n)
         # y fuera del comentario sí cabe
         n = len(e.M["steps"])
         e.colocar("etapa", QPointF(rects[ids[0]].right() + 120, rects[ids[0]].center().y() + 200))
@@ -230,8 +235,8 @@ class EncargoAB(BaseQt):
 
     # -- AB3 -------------------------------------------------------------------------------------------------------
     def test_SAB3_al_equidistanciar_la_barra_de_simultaneidad_es_un_elemento_mas_de_la_cadena(self):
-        """REQ-EDT-02, REQ-EDT-03: la distancia de una transición a una barra de simultaneidad, y la de la barra a las
-        etapas que salen de ella, es el paso (DY), como entre etapa y transición."""
+        """REQ-EDT-02, REQ-EDT-03: de una transición a una barra de simultaneidad hay 40, y de la barra a las etapas que
+        salen de ella, el paso (DY), como entre etapa y transición."""
         w, e = self.abierta()
         ids = self.cadena(e, filas=((60, "0"), (140, None), (240, "1"), (300, None)), x=100)
         e.colocar("etapa", QPointF(SX + 20, 580))
@@ -244,7 +249,7 @@ class EncargoAB(BaseQt):
         self.assertIsNotNone(e.equidistanciar(None))
         pos = self.pos(e)
         by = float(next(x for x in e.ed.bars() if x["id"] == barra)["y"])
-        self.assertEqual((by - pos[ids[3]][1], pos[a][1] - by, pos[b][1] - by), (modulo.DY,) * 3)
+        self.assertEqual((by - pos[ids[3]][1], pos[a][1] - by, pos[b][1] - by), (40, modulo.DY, modulo.DY))
 
     def divergencia_y_convergencia(self, e):
         """0 -t1- (1, 2) simultáneas -t2- 3: la transición t1 con dos etapas detrás (doble trazo bajo ella) y t2 con dos delante

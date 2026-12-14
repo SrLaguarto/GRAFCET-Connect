@@ -8,11 +8,14 @@ if QT:
 @unittest.skipUnless(QT, "PySide6 no está instalado")
 class RedisenoVisual(BaseQt):
     def test_SVIS01_inicial_solape_y_deshacer(self):
-        """REQ-EDT-02: etapa inicial desde la paleta, sin permitir solapes y con deshacer."""
+        """REQ-EDT-02: etapa inicial desde la paleta; encima de otra, la aparta sin solapes y con deshacer."""
         w, e = self.vacio()
         e.colocar("etapa_inicial", QPointF(300, 100))
         self.assertTrue(e.M["steps"][0]["initial"])
         e.colocar("etapa_inicial", QPointF(300, 100))
+        self.assertEqual(len(e.M["steps"]), 2)
+        self.assertEqual(e._pares_solape({s["id"] for s in e.M["steps"]}), set())
+        e.deshacer()
         self.assertEqual(len(e.M["steps"]), 1)
         e.deshacer()
         self.assertEqual(e.M["steps"], [])

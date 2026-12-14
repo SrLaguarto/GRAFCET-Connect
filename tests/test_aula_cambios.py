@@ -181,19 +181,17 @@ class PanelInferiorFijarYEsconder(BaseQt):
         self.assertFalse(self.abierto(w), "ya al pulsar en otro elemento")
         e.soltar(e.centro(t))
 
-    def test_SAUC45_el_aviso_de_no_poner_encima_no_se_queda_cuando_ya_no_es_cierto(self):
-        """REQ-EDT-09: arrastrar una ficha por encima de un elemento avisa; al llegar a un hueco el aviso se va, y el de una
-        ficha rechazada se va con el siguiente clic en el dibujo."""
+    def test_SAUC45_soltar_una_ficha_encima_de_un_elemento_no_avisa_y_abre_hueco(self):
+        """REQ-EDT-09: una ficha se puede soltar encima de un elemento, sin avisos: lo que estorba se aparta."""
         w, e, s1, s2, t = self.preparar()
         encima, hueco = e.centro(s1), self.FONDO
-        self.assertFalse(e.sobrevolar("etapa", encima))
-        self.assertEqual(e.mensaje, "No se puede poner encima de otro elemento")
-        self.assertTrue(e.sobrevolar("etapa", hueco))
-        self.assertEqual(e.mensaje, "")
+        for punto in (encima, hueco):
+            self.assertTrue(e.sobrevolar("etapa", punto))
+            self.assertEqual(e.mensaje, "")
+        n = len(e.M["steps"])
         e.colocar("etapa", encima)
-        self.assertEqual(e.mensaje, "No se puede poner encima de otro elemento")
-        self.clic(e, hueco)
-        self.assertEqual(e.mensaje, "")
+        self.assertEqual((len(e.M["steps"]), e.mensaje), (n + 1, ""))
+        self.assertEqual(e._pares_solape(set(e.sel)), set())
 
     def test_SAUC34_el_doble_clic_abre_y_el_clic_en_el_fondo_lo_esconde(self):
         """REQ-EDT-09: doble clic en una etapa abre el panel; un clic en el fondo lo esconde."""

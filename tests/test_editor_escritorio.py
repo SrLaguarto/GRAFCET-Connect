@@ -4771,8 +4771,8 @@ class Interfaz(unittest.TestCase):
         x, y, ancho, alto = caja["rect"]
         e.colocar("accion:continua", QPointF(x + ancho + 4, y + alto / 2))
         self.assertEqual(len(e.acciones(ids["1"])), 2, "se pega a la otra acción")
-        self.assertFalse(e.sobrevolar("etapa", centro(e.M, ids["0"])))
-        self.assertTrue(w.diagrama.prohibidos)
+        self.assertTrue(e.sobrevolar("etapa", centro(e.M, ids["0"])), "se puede soltar: se le hace sitio")
+        self.assertFalse(w.diagrama.prohibidos)
         self.assertEqual(w.diagrama.viewport().cursor().shape(), Qt.CursorShape.CrossCursor)
         self.assertTrue(e.sobrevolar("etapa", QPointF(900, 400)))
         self.assertFalse(w.diagrama.prohibidos)
@@ -6387,8 +6387,8 @@ class Interfaz(unittest.TestCase):
         for ficha in ("simultaneidad", "accion:continua"):
             e.sobrevolar(ficha, dentro)
             self.assertIsNone(w.diagrama.destino, ficha)
-        self.assertFalse(e.sobrevolar("etapa", QPointF(540, 220)), "encima de la entrada no se puede soltar")
-        self.assertIsNone(w.diagrama.destino, "y no se recuadra")
+        self.assertTrue(e.sobrevolar("etapa", QPointF(540, 220)), "encima de la entrada también: se le hace sitio")
+        self.assertIsNotNone(w.diagrama.destino)
         e.sobrevolar("etapa", dentro)
         self.assertIsNotNone(w.diagrama.destino)
         self.soltar_ficha("etapa", dentro)  # al soltar se quita

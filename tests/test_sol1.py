@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from test_editor_cadenas import QT, BaseQt
@@ -137,7 +138,7 @@ class SolapesEnVentana(BaseQt):
         """Decisión del responsable (13-dic): al abrir no se avisa ni se marca nada de los solapes antiguos."""
         ruta = Path(self.tmp.name) / "solapado.gcnet"
         self._crear_con_solape(ruta)
-        bytes_antes = ruta.read_bytes()
+        contenido_antes = self._contenido(ruta)
         modelo_antes = copy.deepcopy(self.w.edicion.ed.model)
         pres_antes = copy.deepcopy(self.w.edicion.ed.presentation)
 
@@ -160,7 +161,13 @@ class SolapesEnVentana(BaseQt):
             mock_dt.now.return_value = datetime(2026, 12, 13, 12, 0, 0, tzinfo=timezone.utc)
             mock_dt.fromisoformat.side_effect = datetime.fromisoformat
             self.assertTrue(w.guardar())
-        self.assertEqual(ruta.read_bytes(), bytes_antes)
+        self.assertEqual(self._contenido(ruta), contenido_antes)
+
+    @staticmethod
+    def _contenido(ruta):
+        """Los ficheros del .grafnet en su orden, byte a byte, sin la hora con que el zip los guardó."""
+        with zipfile.ZipFile(ruta) as z:
+            return [(n, z.read(n)) for n in z.namelist()]
 
     def test_revisar_solapes_herramienta_solo_lectura(self):
         with tempfile.TemporaryDirectory(dir=self.tmp.name) as carpeta_tmp:
