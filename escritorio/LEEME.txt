@@ -1,12 +1,35 @@
-GRAFCET Connect (versión portable 1.2.5)
+GRAFCET Connect (versión portable 1.2.6)
 ====================================================
 
 Abrir: doble clic en «GRAFCET Connect.exe». No necesita instalación ni conexión a la red. La carpeta entera es el
 programa: puede copiarse a otro sitio o a un USB, pero «GRAFCET Connect.exe» no funciona separado de ella.
 
-Instalador (alternativa): «GRAFCET-Connect-1.2.5-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
+Instalador (alternativa): «GRAFCET-Connect-1.2.6-setup.exe» instala el programa en Archivos de programa (pide permisos de administrador; sin ellos, ofrece instalarlo solo para tu usuario). Crea el
 acceso en el menú Inicio (y en el escritorio, si lo marcas), asocia los .gcnet y .grafnet si lo dejas marcado y se desinstala desde
 Configuración > Aplicaciones. Contiene la misma carpeta que la versión portable (P-IMP-103).
+
+Novedades 1.2.6
+- Más cerca de la norma IEC 60848:
+  - La duración de una etapa se puede usar en fórmulas: T5 > 3s es verdadero cuando la etapa 5 lleva activa más de 3 segundos (0 si está inactiva). En los bloques aparece en el grupo «Tiempos de etapa».
+  - Los flancos ↑ y ↓ valen sobre cualquier condición: variables internas, comparaciones y temporizaciones, no solo entradas y etapas.
+  - Si una etapa se desactiva y se vuelve a activar en el mismo instante, su duración empieza de nuevo. Un contador que vuelve a su propia etapa repite el ciclo con su temporización en vez de detener la simulación.
+  - Dos acciones que escriben a la vez el mismo valor en una variable ya no son un conflicto.
+  - Se pueden simular transiciones fuente sin flanco y grafcets sin etapa inicial (con un aviso).
+  - En la encapsulación, los casos que la norma desaconseja dan un aviso y la simulación sigue.
+- Los nombres de etapa son únicos en todo el proyecto. Rodear con un grafcet parcial lo ya dibujado, o llevarlo a otro, conserva las órdenes de forzado y las receptividades que lo nombran.
+- Con un simulador de procesos conectado, la simulación arranca con los valores leídos: una seta de emergencia normalmente cerrada ya no salta a emergencia al pulsar Play. Una variable Decimal unida a una señal entera se envía redondeada, y los valores con decimales se muestran con 2 cifras.
+- Las unidades de tiempo se aceptan también en mayúsculas («5S», «500MS»).
+- Editor: el lazo selecciona órdenes de forzado, los enlaces de retorno se arrastran con su transición y los elementos añadidos dentro de un parcial encapsulado salen alineados.
+- Edición mucho más ágil en diagramas grandes: arrastrar etapas, sacar transiciones y acciones, crear elementos, cambiar receptividades, deshacer y rehacer responden antes, y desaparecen los tirones ocasionales.
+- Varias temporizaciones que vencen en el mismo instante se franquean juntas, como indica la norma (por ejemplo, una etapa con varias salidas «1s/X0»). Antes la simulación se detenía.
+- Durante la simulación, el indicador de la cabecera dice solo «SIMULACIÓN» mientras la situación es estable.
+- Las tablas de la consola de simulación ya no cambian de ancho mientras corre el tiempo. Cada columna tiene un ancho fijo y puedes ensancharla arrastrando su borde en la cabecera.
+- En diagramas con comentarios y varios grafcets parciales, «Añadir debajo» y los demás modos de crear elementos los colocan donde corresponde. Antes podían salir cada vez más a la derecha, en escalera.
+- Los proyectos se guardan como .gcnet. Los .grafnet se siguen abriendo.
+- Editor: nada queda encima de nada. Al añadir, mover, pegar o escribir, el programa abre hueco y aparta lo que estorba en vez de rechazar el gesto, y la separación entre etapas es siempre la misma.
+- Editor: comentarios en las acciones. Una etapa encapsulante nace ya con su recinto.
+- Planos: el GRAFCET sale siempre al 100 %, con la etapa de 7 mm. Si no cabe, «Recortar GRAFCET» lo reparte entre hojas: arrastra el cúter por encima de las líneas que quieras cortar. Cada rama se corta por separado, y las flechas indican la etapa y la página donde sigue.
+- Los proyectos guardados con versiones anteriores se abren con normalidad, pero aparecen como «sin firma».
 
 Novedades 1.2.5
 - Actualización más directa: si hay versión nueva, arriba a la derecha aparece «Actualización disponible». Al pulsarla se descarga en segundo plano y puedes seguir trabajando.
