@@ -243,15 +243,16 @@ class VistaVentana:
         self.t_temp = self._tabla(["Dónde", "Estado", "Lleva", "Consigna"])
         self.t_temp.horizontalHeaderItem(2).setToolTip("Tiempo transcurrido")
         self.t_temp.horizontalHeaderItem(3).setToolTip("Duración programada")
+        self.t_temp.setItemDelegateForColumn(1, _DelegadoAbreviado({}, self.t_temp, {"parado": "par.", "en curso": "cont.", "vencido": "venc."}))
         self._del_temp = DelegadoNombres(self.t_temp, (0,))
         self.t_temp.setItemDelegateForColumn(0, self._del_temp)
         lay.addWidget(self.t_temp)
         self.t_temp.currentCellChanged.connect(self._detalle_del_foco)
         self._columnas_consola = (
             ColumnasConsola(self.t_vars, ("memorizada", "0000000", "X00"), (2,),
-                            lambda: self.ajustar_tabla(self.t_vars), abreviar_modo=True),
+                            lambda: self.ajustar_tabla(self.t_vars), abreviar_modo=True, cortas=("mem.", "cont.")),
             ColumnasConsola(self.t_temp, ("en curso", "0,00 s", "0,00 s"), (2, 3),
-                            lambda: self.ajustar_tabla(self.t_temp)),
+                            lambda: self.ajustar_tabla(self.t_temp), cortas=("par.", "cont.", "venc.")),
         )
         self._salida_raton = _SalidaRaton(self, lambda: self._sobre_fila(None, -1))
         for tabla in (self.t_vars, self.t_temp):  # el nombre entero también al pasar el ratón por la fila

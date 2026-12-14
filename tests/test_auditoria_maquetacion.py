@@ -433,7 +433,8 @@ def regla_TB1(raiz):
         ultima = max(c for c in range(t.columnCount()) if not t.isColumnHidden(c))
         fm = t.fontMetrics()
         for c in range(t.columnCount()):
-            if t.isColumnHidden(c) or c == ultima or cab.sectionResizeMode(c) == QHeaderView.ResizeMode.Stretch:
+            # (las elásticas absorben el sobrante; las ajustables las mide el usuario a mano)
+            if t.isColumnHidden(c) or c == ultima or cab.sectionResizeMode(c) in (QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.Interactive):
                 continue
             pide = [cab.sectionSizeFromContents(c).width()]
             for f in range(t.rowCount()):

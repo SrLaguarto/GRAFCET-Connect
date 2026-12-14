@@ -18,6 +18,7 @@ class ColumnasConsola(QObject):
         al_ajustar: Callable[[], None],
         *,
         abreviar_modo: bool = False,
+        cortas: tuple[str, ...] = (),
     ) -> None:
         super().__init__(tabla)
         self.tabla = tabla
@@ -26,8 +27,10 @@ class ColumnasConsola(QObject):
         self.cifras = cifras
         self.al_ajustar = al_ajustar
         self.abreviar_modo = abreviar_modo
+        self.cortas = cortas  # (formas cortas de la columna 1, para cuando el nombre se queda sin sitio)
         self._manuales: dict[int, int] = {}
         self._anchos: dict[int, int] = {}
+        self._minimos: dict[int, int] = {}
         self._nombre_minimo = 24
         self._modo_corto = 24
         self._repartiendo = False
@@ -45,14 +48,13 @@ class ColumnasConsola(QObject):
         self._nombre_minimo = max(self.cabecera.minimumSectionSize(), cab.horizontalAdvance(titulos[0]) + 8)
         for c, referencia in enumerate(self.referencias, 1):
             fm = cifras if c in self.cifras else texto
-            margen_cab = 4 if c in self.cifras or not self.abreviar_modo else 8
             # El delegado estándar de Temporizadores reserva 3 px a cada lado del texto.
-            margen_texto = margen_cab if self.abreviar_modo else 6
-            self._anchos[c] = max(cab.horizontalAdvance(titulos[c]) + margen_cab,
-                                  fm.horizontalAdvance(referencia) + margen_texto)
-        if self.abreviar_modo:
-            self._modo_corto = max(cab.horizontalAdvance(titulos[1]),
-                                   texto.horizontalAdvance("mem."), texto.horizontalAdvance("cont.")) + 8
+            margen_texto = (4 if c in self.cifras else 8) if self.abreviar_modo else 6
+            # El título se lee entero: al estrechar el panel, la columna no baja de él (cede el nombre).
+            self._minimos[c] = cab.horizontalAdvance(titulos[c]) + 8
+            self._anchos[c] = max(self._minimos[c], fm.horizontalAdvance(referencia) + margen_texto)
+        if self.cortas:
+            self._modo_corto = max(cab.horizontalAdvance(titulos[1]), *(texto.horizontalAdvance(t) for t in self.cortas)) + 8
         self._repartir()
 
     def eventFilter(self, objeto: QObject, evento: QEvent) -> bool:  # noqa: N802
@@ -74,7 +76,7 @@ class ColumnasConsola(QObject):
         if self._repartiendo or not self._anchos or ancho < minimo * self.tabla.columnCount():
             return
         anchos = self._anchos | self._manuales
-        if self.abreviar_modo and 1 not in self._manuales and ancho - sum(anchos.values()) < NOMBRE_MIN_TABLA:
+        if self.cortas and 1 not in self._manuales and ancho - sum(anchos.values()) < NOMBRE_MIN_TABLA:
             anchos[1] = self._modo_corto
         reserva = self._nombre_minimo if self._manuales else NOMBRE_MIN_TABLA - 12
         reserva = min(reserva, ancho - minimo * len(anchos))
@@ -82,10 +84,10 @@ class ColumnasConsola(QObject):
         # Al estrechar el panel, ceden primero las columnas que conservan su ancho por defecto.
         orden = sorted(anchos, key=lambda c: (c in self._manuales, c == ajustada, -c))
         for c in orden:
-            recorte = min(sobra, anchos[c] - minimo)
+            recorte = max(0, min(sobra, anchos[c] - max(minimo, self._minimos.get(c, 0))))
             anchos[c] -= recorte
             sobra -= recorte
-        if self.abreviar_modo:
+        if self.cortas:
             self.tabla.itemDelegateForColumn(1).corto = anchos[1] < self._anchos[1]
         self._repartiendo = True
         try:
