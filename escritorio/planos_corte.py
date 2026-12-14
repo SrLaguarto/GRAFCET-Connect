@@ -26,6 +26,7 @@ class PropuestaCorte:
     enlaces_mm: list[list[QPointF]]
     corte_linea: tuple[QPointF, QPointF] | None
     zona_abajo_mm: QRectF | None
+    zonas_abajo_mm: tuple[QRectF, ...] = ()
 
 
 class CortePlanos:
@@ -200,8 +201,11 @@ class CortePlanos:
                 for pts in res.enlaces_cortados
             ]
             y_mm = rect.top() + (res.altura - capa.limites.top()) * capa.factor
-            corte_linea = (QPointF(rect.left(), y_mm), QPointF(rect.right(), y_mm))
-            zona_mm = _zona_abajo_mm(capa, rect, res.arriba, res.abajo, geom)
+            corte_linea = (QPointF(rect.left(), y_mm), QPointF(rect.right(), y_mm)) if res.es_horizontal else None
+            zonas_mm = _zonas_abajo_mm(capa, rect, res.arriba, res.abajo, geom)
+            zona_mm = None
+            for z in zonas_mm:
+                zona_mm = z if zona_mm is None else zona_mm.united(z)
             return PropuestaCorte(
                 i,
                 res.altura,
@@ -212,6 +216,7 @@ class CortePlanos:
                 enlaces_mm,
                 corte_linea,
                 zona_mm,
+                zonas_mm,
             )
         return primer_aviso
 
@@ -222,13 +227,15 @@ class CortePlanos:
             return
         prop = self.propuesta
         if prop is not None and prop.altura is not None:
-            if prop.zona_abajo_mm is not None:
+            zonas = prop.zonas_abajo_mm or ((prop.zona_abajo_mm,) if prop.zona_abajo_mm is not None else ())
+            if zonas:
                 relleno = QColor(estilo.ACENTO)
                 relleno.setAlpha(24)
                 pintor.save()
                 pintor.setBrush(relleno)
                 pintor.setPen(QPen(QColor(estilo.ACENTO_OSCURO), 1.3 / escala, Qt.PenStyle.DashLine))
-                pintor.drawRect(prop.zona_abajo_mm)
+                for zona in zonas:
+                    pintor.drawRect(zona)
                 pintor.restore()
             if prop.corte_linea is not None:
                 pintor.setPen(QPen(QColor(estilo.AVISO), 1.4 / escala, Qt.PenStyle.DashLine))
@@ -298,6 +305,11 @@ class CortePlanos:
         x, y = graficos[i]["offset_mm"]
         graficos[i]["offset_mm"] = [x + delta.x(), y + delta.y()]
         rect = nueva.destino(0).translated(*graficos[i]["offset_mm"])
+        if rect.width() <= nueva.contenido.width():
+            if rect.left() < nueva.contenido.left():
+                rect.moveLeft(nueva.contenido.left())
+            elif rect.right() > nueva.contenido.right():
+                rect.moveRight(nueva.contenido.right())
         if rect.top() < nueva.contenido.top():
             rect.moveTop(nueva.contenido.top())  # Reserva sitio para la llegada de una vuelta.
         vecinas = [c.destino(0) for j, c in enumerate(p.editor.documento.capas) if j != i]
@@ -336,33 +348,78 @@ def _a_mm(rect, capa, x_sc, y_sc):
     )
 
 
-def _zona_abajo_mm(capa, rect, arriba, abajo, geom):
+def _zonas_abajo_mm(capa, rect, arriba, abajo, geom):
     set_arriba = set(arriba)
     set_abajo = set(abajo)
     extremos_corte = {
         (l["sid"], l["tid"])
         for l in geom.enlaces
-        if l["rol"] == "post"
-        and ((l["tid"] in set_arriba and l["sid"] in set_abajo)
-             or (l["tid"] in set_abajo and l["sid"] in set_arriba))
+        if ((l["tid"] in set_arriba and l["sid"] in set_abajo)
+            or (l["tid"] in set_abajo and l["sid"] in set_arriba))
     }
-    zona_sc = QRectF()
+    ady = {e: set() for e in set_abajo}
+    for l in geom.enlaces:
+        a, b = l["sid"], l["tid"]
+        if a in set_abajo and b in set_abajo:
+            ady[a].add(b)
+            ady[b].add(a)
+    comp_de = {}
+    cid = 0
+    for e in set_abajo:
+        if e in comp_de:
+            continue
+        pila = [e]
+        while pila:
+            cur = pila.pop()
+            if cur in comp_de:
+                continue
+            comp_de[cur] = cid
+            pila.extend(ady[cur] - comp_de.keys())
+        cid += 1
+
+    rects_comp = {}
+    rects_arriba = []
     for item in capa.escena.items():
         if not item.isVisible():
             continue
         elems = tuple(item.data(DATO_ELEMENTOS) or ())
         if not elems:
-            if item.data(DATO_PARCIAL) in set_abajo:
-                zona_sc = zona_sc.united(item.sceneBoundingRect())
+            parcial = item.data(DATO_PARCIAL)
+            if parcial in set_abajo:
+                r = item.sceneBoundingRect()
+                rects_comp[("p", parcial)] = rects_comp.get(("p", parcial), QRectF()).united(r)
+            elif parcial in set_arriba:
+                rects_arriba.append(item.sceneBoundingRect())
             continue
         if elems in extremos_corte or elems[::-1] in extremos_corte:
             continue
-        if any(e in set_abajo for e in elems) and not any(e in set_arriba for e in elems):
-            zona_sc = zona_sc.united(item.sceneBoundingRect())
-    if zona_sc.isEmpty():
-        return None
-    esquina = _a_mm(rect, capa, zona_sc.left(), zona_sc.top())
-    return QRectF(esquina, zona_sc.size() * capa.factor).adjusted(-1.5, -1.5, 1.5, 1.5)
+        r = item.sceneBoundingRect()
+        en_abajo = [e for e in elems if e in set_abajo]
+        en_arriba = [e for e in elems if e in set_arriba]
+        if en_abajo and not en_arriba:
+            clave = comp_de.get(en_abajo[0], ("e", en_abajo[0]))
+            rects_comp[clave] = rects_comp.get(clave, QRectF()).united(r)
+        elif en_arriba and not en_abajo:
+            rects_arriba.append(r)
+
+    cajas = [r for r in rects_comp.values() if not r.isEmpty()]
+    if not cajas:
+        return ()
+    agrupadas = []
+    for c in cajas:
+        combinada = False
+        for idx, base in enumerate(agrupadas):
+            union = base.united(c)
+            if not any(union.intersects(ra) for ra in rects_arriba):
+                agrupadas[idx] = union
+                combinada = True
+                break
+        if not combinada:
+            agrupadas.append(c)
+    return tuple(
+        QRectF(_a_mm(rect, capa, z.left(), z.top()), z.size() * capa.factor).adjusted(-1.5, -1.5, 1.5, 1.5)
+        for z in agrupadas
+    )
 
 
 def _ajustar_salida(capa, rect, vecinas):

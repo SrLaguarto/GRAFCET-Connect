@@ -115,8 +115,8 @@ class PlanosPLN3(BaseQt):
 
         self.assertFalse(self.p.a_cortar_grafcet.isChecked())
         arriba, abajo = self.e.ed.sheet_links()
-        self.assertEqual(set(arriba["refs"]), {etapas[0], transiciones[0]})
-        self.assertEqual(set(abajo["refs"]), set(etapas[1:] + transiciones[1:]))
+        self.assertEqual(set(arriba["refs"]), {etapas[0]})
+        self.assertEqual(set(abajo["refs"]), set(etapas[1:] + transiciones))
         self.assertEqual(len(self.e.ed.undo_stack), historial + 1)
 
         QTest.keyClick(self.p.editor.vista, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
@@ -155,8 +155,8 @@ class PlanosPLN3(BaseQt):
         self.app.processEvents()
 
         arriba, abajo = self.e.ed.sheet_links()
-        self.assertEqual(set(arriba["refs"]), set(etapas[:2] + transiciones[:2] + [a, t]))
-        self.assertEqual(set(abajo["refs"]), set(etapas[2:] + transiciones[2:] + [b, c, u]))
+        self.assertEqual(set(arriba["refs"]), set(etapas[:2] + [transiciones[0], a, t]))
+        self.assertEqual(set(abajo["refs"]), set(etapas[2:] + transiciones[1:] + [b, c, u]))
 
     def test_SPLN304_soltar_sin_cruzar_nada_y_en_caja_no_cortan(self):
         """Soltar en vacío o dentro de un recinto no corta y avisa en la barra de estado."""

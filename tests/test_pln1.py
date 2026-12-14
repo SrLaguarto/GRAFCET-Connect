@@ -68,7 +68,7 @@ class PlanosPLN1(BaseQt):
         escala, origen = self.p.editor.vista.transformacion_hoja()
         return (origen + punto * escala).toPoint()
 
-    def cortar(self, tid, sid, desde_menu=False):
+    def cortar(self, tid, sid, desde_menu=False, ancho_extra=0):
         vista = self.p.editor.vista
         capa = vista.documento.capas[0]
         if desde_menu:
@@ -82,7 +82,7 @@ class PlanosPLN1(BaseQt):
             abs(x - y) for x, y in zip(*par)))
         centro = (QPointF(*a) + QPointF(*b)) / 2
         izquierda = capa.destino(0).topLeft() + (centro + QPointF(-24, 0) - capa.limites.topLeft()) * capa.factor
-        derecha = capa.destino(0).topLeft() + (centro + QPointF(24, 0) - capa.limites.topLeft()) * capa.factor
+        derecha = capa.destino(0).topLeft() + (centro + QPointF(24 + ancho_extra, 0) - capa.limites.topLeft()) * capa.factor
         p0, p1 = self.en_vista(izquierda), self.en_vista(derecha)
         QTest.mousePress(vista, Qt.MouseButton.LeftButton, pos=p0)
         QTest.mouseMove(vista, p1)
@@ -254,28 +254,30 @@ class PlanosPLN1(BaseQt):
             textos.append(rotulos)
         return textos
 
-    def test_SPLN107_rechaza_enlace_etapa_transicion_y_recinto_partido(self):
-        """REQ-EDT-11: El corte no divide un recinto ni un enlace etapa-transición."""
+    def test_SPLN107_corte_etapa_transicion_permitido_y_rechaza_recinto_partido(self):
+        """REQ-EDT-11: Se puede cortar etapa→transición por rama, pero el corte no divide un recinto."""
         etapas, transiciones = self.cadena(5)
         ed = self.e.ed
         otro, _ = ed.add_transition("g", "", [etapas[0]], [], at=(260, 440))
         self.e.cambia()
         self.enviar(etapas + transiciones + [otro])
-        antes = self.estado(self.e)
         self.cortar(transiciones[1], etapas[2])
-        self.assertIn("el enlace de una etapa a su transición", self.w.statusBar().currentMessage())
-        self.assertEqual(self.estado(self.e), antes)
+        a, b = self.e.ed.sheet_links()
+        self.assertEqual(set(a["refs"]), set(etapas[:2] + transiciones[:2] + [otro]))
+        self.assertEqual(set(b["refs"]), set(etapas[2:] + transiciones[2:]))
 
         self.w._mostrar_pagina(False)
         duenio = ed.add_step("g", "Dueño", kind="enclosing", at=(420, 80))
         recinto = ed.add_partial("Seguridad")
         ed.add_enclosure(duenio, recinto)
         dentro = ed.add_step(recinto, "20", at=(560, 240))
+        t_rec, _ = ed.add_transition(recinto, "", [dentro], [], at=(560, 380))
         fuera = ed.add_step(recinto, "21", at=(560, 520))
+        ed.connect(t_rec, fuera)
         self.e.cambia()
-        self.enviar(etapas + transiciones + [duenio, recinto, dentro, fuera])
+        self.enviar(etapas + transiciones + [duenio, recinto, dentro, t_rec, fuera])
         antes = self.estado(self.e)
-        self.cortar(transiciones[1], etapas[2])
+        self.cortar(t_rec, fuera)
         self.assertIn("se cortaría el recinto «Seguridad»", self.w.statusBar().currentMessage())
         self.assertEqual(self.estado(self.e), antes)
 
@@ -290,7 +292,7 @@ class PlanosPLN1(BaseQt):
         b = self.e.ed.add_plan_page(None, self.cfg(), "Siguiente")
         self.e.ed.set_page_graphics(b, [{"refs": [otra], "porcentaje": 50, "offset_mm": [0, 0]}])
         self.p.mostrar(a)
-        self.cortar(transiciones[3], etapas[4])
+        self.cortar(transiciones[3], etapas[4], ancho_extra=280)
         _, segunda = self.e.ed.sheet_links()
         self.assertEqual(segunda["id"], b)
         self.assertEqual([g["porcentaje"] for g in segunda["grafcets"]], [50, 100])

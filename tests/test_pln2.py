@@ -16,7 +16,7 @@ if QT:
     from escritorio.geometria.base import posiciones
     from escritorio.geometria.enlaces import enlaces
     from escritorio.planos_colocacion import AVISO_DESBORDE
-    from escritorio.planos_geometria_corte import AVISO_DIBUJO, AVISO_ENLACE
+    from escritorio.planos_geometria_corte import AVISO_DIBUJO
     from escritorio.planos_vinculos import LARGO_LLEGADA, dibujar_terminales
     from grafcet.laminas import ajustes_lamina
     from grafcet.plantillas_tecnicas import plantilla_tecnica
@@ -124,8 +124,8 @@ class PlanosPLN2(BaseQt):
         self.assertEqual(set(abajo["refs"]), set(etapas[3:] + transiciones[3:]))
         self.assertFalse(self.p.a_cortar_grafcet.isChecked())
 
-    def test_SPLN203_rechaza_altura_que_cruza_etapa_o_enlace_inverso(self):
-        """REQ-EDT-11: una etapa o un enlace etapa→transición invalida el corte completo."""
+    def test_SPLN203_rechaza_altura_que_cruza_etapa_y_corta_ramas_independientes(self):
+        """REQ-EDT-11: cruzar una etapa se rechaza; cortar una rama deja intacta la rama paralela."""
         etapas, transiciones = self.cadena(6)
         otra, _ = self.e.ed.add_transition("g", "", [etapas[0]], [], at=(340, 520))
         self.e.cambia()
@@ -135,11 +135,25 @@ class PlanosPLN2(BaseQt):
         pos = posiciones(capa.modelo)
         self.probar_corte(*pos[etapas[0]])
         self.assertEqual(self.w.statusBar().currentMessage(), AVISO_DIBUJO)
-        x, y = self.cerca_del_post(transiciones[1], etapas[2])
-        self.probar_corte(x, y)
-        self.assertEqual(self.w.statusBar().currentMessage(), AVISO_ENLACE)
         self.assertEqual(len(self.e.ed.sheet_links()), 1)
         self.assertTrue(self.p.a_cortar_grafcet.isChecked())
+
+        x, y = self.cerca_del_post(transiciones[1], etapas[2])
+        self.probar_corte(x, y)
+        a, b = self.e.ed.sheet_links()
+        self.assertEqual(set(a["refs"]), set(etapas[:2] + transiciones[:2] + [otra]))
+        self.assertEqual(set(b["refs"]), set(etapas[2:] + transiciones[2:]))
+        self.assertFalse(self.p.a_cortar_grafcet.isChecked())
+
+        QTest.keyClick(self.p.editor.vista, Qt.Key.Key_Z, Qt.KeyboardModifier.ControlModifier)
+        self.assertEqual(len(self.e.ed.sheet_links()), 1)
+        capa = self.p.editor.documento.capas[0]
+        pos = posiciones(capa.modelo)
+        self.p.a_cortar_grafcet.trigger()
+        self.probar_corte(pos[otra][0], pos[otra][1] - 40)
+        a, b = self.e.ed.sheet_links()
+        self.assertEqual(set(a["refs"]), set(etapas + transiciones))
+        self.assertEqual(set(b["refs"]), {otra})
 
     def test_SPLN204_varias_ramas_pasan_juntas_con_sus_terminales(self):
         """REQ-EDT-11: un arrastre cruza las dos ramas y conserva su disposición relativa."""
@@ -160,7 +174,7 @@ class PlanosPLN2(BaseQt):
         self.assertEqual(self.w.statusBar().currentMessage(), AVISO_DIBUJO)
         self.assertEqual(len(self.e.ed.sheet_links()), 1)
         x, y = self.cerca_del_post(transiciones[1], etapas[2])
-        self.probar_corte(x + 160, y, dx=200)
+        self.probar_corte(x + 210, y, dx=250)
         origen, continuacion = self.e.ed.sheet_links()
         self.assertEqual(set(origen["refs"]), set(etapas[:2] + transiciones[:2] + [a, t]))
         self.assertEqual(set(continuacion["refs"]), set(etapas[2:] + transiciones[2:] + [b, c, u]))
