@@ -6,7 +6,7 @@ from ..diagrama import VistaDiagrama
 from ..flotantes import GestorFlotantes
 from ..navegacion import Navegacion
 from ..paneles import (BandaModo, CajaSeccion, DelegadoNombres, DivisorPlegable, EtiquetaAyuda, EtiquetaElidida,
-                       EtiquetaGrupos, PanelPlegable, PilaActual, ReparteColumnas, TituloSeccion)
+                       EtiquetaGrupos, PanelPlegable, PilaActual, TituloSeccion)
 from ..propiedades import Paleta, PanelPropiedades
 from ..variables import PanelVariables
 from typing import Any
@@ -14,8 +14,9 @@ from PySide6.QtCore import QEvent, QTimer, Qt, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QAbstractButton, QApplication, QDialog, QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QListWidget, QScrollArea, QSizePolicy, QTableWidget, QToolButton, QVBoxLayout, QWidget)
+from .columnas_consola import ColumnasConsola
 from .constantes import (ALTO_TRAZA, ANCHO_DERECHO, ANCHO_DERECHO_BASE, ARRIBA_CAJA, ARRIBA_VARIABLES, ESPERA_ARRANQUE,
-                         ESPERA_ESCALA, ESTADO_SIN_ERRORES, HUECO_FRANJA, NOMBRE_MIN_TABLA, UMBRAL_DERECHO)
+                         ESPERA_ESCALA, ESTADO_SIN_ERRORES, HUECO_FRANJA, UMBRAL_DERECHO)
 from .simulacion import _DelegadoEtapasConsola, _DelegadoNombrePapel, _DelegadoPastillaConsola
 from .widgets import (_AjustaBanda, _AjustaCabecera, _BotonEntrada, _DelegadoAbreviado, _DelegadoValorConsola,
                       _SalidaRaton, _VigilaAlto)
@@ -223,36 +224,35 @@ class VistaVentana:
         lay.addWidget(self.aviso)
 
         _, lay = self._caja("Salidas y variables")
-        # Las columnas a la vista: el ancho del panel es fijo, así que **manda la del nombre** (≥ 96 px, `ReparteColumnas`): las demás se
-        # abrevian antes de que baje de ahí («Modo» pasa a «cont.»/«mem.»; «Estado», a «par.»/«cont.»/«venc.»), **ninguna desaparece**,
-        # los nombres se parten por los «_» en las líneas que hagan falta y la tabla mide lo que sus filas: sin barras anidadas
-        self.t_vars = self._tabla(["Variable", "Modo", "Valor", "Etapas"], (None, 46, 34, 58))
+        self.t_vars = self._tabla(["Variable", "Modo", "Valor", "Etapas"])
         self.t_vars.horizontalHeaderItem(1).setToolTip("Salida continua o memorizada")
         self.t_vars.setItemDelegateForColumn(1, _DelegadoAbreviado({"salida continua": "continua"}, self.t_vars,
                                                                    {"salida continua": "cont.", "memorizada": "mem."}))
         self.t_vars.horizontalHeaderItem(3).setToolTip(
             "Etapas cuyas acciones contribuyen a la salida")
-        self.t_vars.horizontalHeader().abreviaturas = {"Etapas": "Etap."}
-        self._del_vars = (_DelegadoNombrePapel(self.t_vars, (0,)), _DelegadoEtapasConsola(self.t_vars, (3,), lineas=2))
+        self._del_vars = (
+            _DelegadoNombrePapel(self.t_vars, (0,), lineas=2),
+            _DelegadoEtapasConsola(self.t_vars, (3,), lineas=2),
+        )
         self.t_vars.setItemDelegateForColumn(0, self._del_vars[0])
         self.t_vars.setItemDelegateForColumn(2, _DelegadoPastillaConsola(self.t_vars))
         self.t_vars.setItemDelegateForColumn(3, self._del_vars[1])
         lay.addWidget(self.t_vars)
         self.t_vars.currentCellChanged.connect(self._detalle_del_foco)
         self.c_temp, lay = self._caja("Temporizadores")
-        self.t_temp = self._tabla(["Dónde", "Estado", "Lleva", "Consigna"], (None, 54, 36, 42))
+        self.t_temp = self._tabla(["Dónde", "Estado", "Lleva", "Consigna"])
         self.t_temp.horizontalHeaderItem(2).setToolTip("Tiempo transcurrido")
         self.t_temp.horizontalHeaderItem(3).setToolTip("Duración programada")
-        self.t_temp.setItemDelegateForColumn(1, _DelegadoAbreviado({}, self.t_temp, {"parado": "par.", "contando": "cont.", "vencido": "venc."}))
-        self.t_temp.horizontalHeader().abreviaturas = {"Estado": "Est.", "Consigna": "Cons."}
         self._del_temp = DelegadoNombres(self.t_temp, (0,))
         self.t_temp.setItemDelegateForColumn(0, self._del_temp)
         lay.addWidget(self.t_temp)
         self.t_temp.currentCellChanged.connect(self._detalle_del_foco)
-        self._reparto = (ReparteColumnas(self.t_vars, 0, NOMBRE_MIN_TABLA, self._planes_vars, self._elegir_plan_vars,
-                                         lambda: self.ajustar_tabla(self.t_vars), ideal=lambda: self._del_vars[0].ancho_para(2, self.t_vars.fontMetrics())),
-                         ReparteColumnas(self.t_temp, 0, NOMBRE_MIN_TABLA, self._planes_temp, self._elegir_plan_temp,
-                                         lambda: self.ajustar_tabla(self.t_temp), ideal=lambda: self._del_temp.ancho_para(2, self.t_temp.fontMetrics())))
+        self._columnas_consola = (
+            ColumnasConsola(self.t_vars, ("memorizada", "0000000", "X00"), (2,),
+                            lambda: self.ajustar_tabla(self.t_vars), abreviar_modo=True),
+            ColumnasConsola(self.t_temp, ("en curso", "0,00 s", "0,00 s"), (2, 3),
+                            lambda: self.ajustar_tabla(self.t_temp)),
+        )
         self._salida_raton = _SalidaRaton(self, lambda: self._sobre_fila(None, -1))
         for tabla in (self.t_vars, self.t_temp):  # el nombre entero también al pasar el ratón por la fila
             tabla.setMouseTracking(True)
@@ -572,8 +572,8 @@ class VistaVentana:
             t.setStyleSheet(hoja)
             t.verticalHeader().setDefaultSectionSize(estilo.ALTO_FILA + 2)
             t.verticalHeader().setMinimumSectionSize(estilo.ALTO_FILA_COMPACTA)
-        for reparto in self._reparto:  # (con la letra de ahora, las columnas se miden otra vez)
-            reparto.aplicar()
+        for columnas in self._columnas_consola:
+            columnas.medir()
 
     def _escala_de_la_ventana(self) -> None:
         """La escala que pide el tamaño de ahora. Con la ventana a la vista, el cambio no se hace en cada `resizeEvent`: una animación

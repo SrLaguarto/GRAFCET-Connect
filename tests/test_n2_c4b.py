@@ -285,7 +285,8 @@ class VistaDibujoYSimulacionN2C4b(unittest.TestCase):
                          ["Variable", "Modo", "Valor", "Etapas"])
         self.assertEqual([w.t_temp.horizontalHeaderItem(c).text() for c in range(4)],
                          ["Dónde", "Estado", "Lleva", "Consigna"])
-        self.assertEqual(len(w._planes_temp()), 1)
+        self.assertEqual(w.t_temp.horizontalHeader().abreviaturas, {})
+        self.assertEqual(w.t_temp.itemDelegate().displayText("en curso", w.t_temp.locale()), "en curso")
         # _DelegadoNombrePapel mantiene coherente el ancho con margen de barra
         self.assertIsInstance(w.t_vars.itemDelegateForColumn(0), _DelegadoNombrePapel)
         # Menú de entrada booleana en simulación usa MenuGrafcet con grupo exclusivo NA/NC
