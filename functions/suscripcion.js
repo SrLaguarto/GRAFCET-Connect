@@ -7,14 +7,14 @@ const reply=(status=200)=>new Response(null,{status,headers:{
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin'
 }});
 const texts={
- 'es':['Tu enlace de descarga','Descargar GRAFCET Connect','Te has suscrito a las novedades de GRAFCET Connect. Si no has sido tú o ya no quieres recibirlas, cancela la suscripción aquí'],
- 'en':['Your download link','Download GRAFCET Connect','You are subscribed to GRAFCET Connect updates. If this was not you, or you no longer want them, unsubscribe here'],
- 'fr':['Votre lien de téléchargement','Télécharger GRAFCET Connect','Vous êtes abonné aux actualités de GRAFCET Connect. Si ce n’était pas vous ou si vous ne souhaitez plus les recevoir, désabonnez-vous ici'],
- 'de':['Dein Downloadlink','GRAFCET Connect herunterladen','Du hast Neuigkeiten zu GRAFCET Connect abonniert. Falls du das nicht warst oder keine mehr möchtest, melde dich hier ab'],
- 'it':['Il tuo link per il download','Scarica GRAFCET Connect','Hai attivato l’iscrizione alle novità di GRAFCET Connect. Se non sei stato tu o non vuoi più riceverle, annulla l’iscrizione qui'],
- 'pl':['Twój link do pobrania','Pobierz GRAFCET Connect','Ten adres zapisano na aktualności GRAFCET Connect. Jeśli to pomyłka lub nie chcesz ich otrzymywać, wypisz się tutaj'],
- 'pt-br':['Seu link para download','Baixar GRAFCET Connect','Você está inscrito nas novidades do GRAFCET Connect. Se não foi você ou não quer mais recebê-las, cancele a inscrição aqui'],
- 'zh-cn':['您的下载链接','下载 GRAFCET Connect','您已订阅 GRAFCET Connect 的最新消息。若非本人操作或不想继续接收，请在此退订']
+ 'es':['Tu descarga de GRAFCET Connect','Hola:','Gracias por apuntarte a las novedades de GRAFCET Connect. Aquí tienes la descarga gratuita para Windows:','Te escribiré solo cuando haya algo nuevo del programa. Si tienes alguna duda, responde a este correo y la leeré yo.','Recibes este mensaje porque alguien puso esta dirección en grafcetconnect.com. Si no has sido tú o quieres darte de baja, entra aquí:'],
+ 'en':['Your GRAFCET Connect download','Hello,','Thank you for signing up for GRAFCET Connect news. Here is the free download for Windows:','I will only write when there is something new in the program. If you have any questions, reply to this email and I will read it myself.','You are receiving this message because someone entered this address at grafcetconnect.com. If it was not you, or you want to unsubscribe, go here:'],
+ 'fr':['Votre téléchargement de GRAFCET Connect','Bonjour,','Merci de vous être inscrit aux actualités de GRAFCET Connect. Voici le téléchargement gratuit pour Windows :','Je vous écrirai seulement quand il y aura du nouveau dans le programme. Si vous avez une question, répondez à cet e-mail et je la lirai moi-même.','Vous recevez ce message parce que quelqu’un a saisi cette adresse sur grafcetconnect.com. Si ce n’était pas vous ou si vous voulez vous désabonner, c’est ici :'],
+ 'de':['Dein Download von GRAFCET Connect','Hallo,','danke für deine Anmeldung zu den Neuigkeiten von GRAFCET Connect. Hier ist der kostenlose Download für Windows:','Ich schreibe dir nur, wenn es etwas Neues im Programm gibt. Bei Fragen antworte einfach auf diese E-Mail, ich lese sie selbst.','Du bekommst diese Nachricht, weil jemand diese Adresse auf grafcetconnect.com eingetragen hat. Falls du das nicht warst oder dich abmelden möchtest, geht es hier:'],
+ 'it':['Il tuo download di GRAFCET Connect','Ciao,','grazie per l’iscrizione alle novità di GRAFCET Connect. Ecco il download gratuito per Windows:','Ti scriverò solo quando ci sarà qualcosa di nuovo nel programma. Se hai domande, rispondi a questa email e la leggerò io.','Ricevi questo messaggio perché qualcuno ha inserito questo indirizzo su grafcetconnect.com. Se non sei stato tu o vuoi cancellarti, vai qui:'],
+ 'pl':['GRAFCET Connect do pobrania','Dzień dobry,','dziękuję za zapisanie się na nowości o GRAFCET Connect. Oto bezpłatna wersja dla Windows:','Napiszę tylko wtedy, gdy w programie pojawi się coś nowego. W razie pytań wystarczy odpowiedzieć na tę wiadomość, czytam je osobiście.','Ta wiadomość dotarła, ponieważ ktoś podał ten adres na grafcetconnect.com. Jeśli to pomyłka lub chcesz się wypisać, kliknij tutaj:'],
+ 'pt-br':['Seu download do GRAFCET Connect','Olá,','Obrigado por se inscrever nas novidades do GRAFCET Connect. Aqui está o download gratuito para Windows:','Só vou escrever quando houver algo novo no programa. Se tiver alguma dúvida, responda a este e-mail e eu mesmo vou ler.','Você recebeu esta mensagem porque alguém informou este endereço em grafcetconnect.com. Se não foi você ou se quiser sair da lista, acesse:'],
+ 'zh-cn':['您的 GRAFCET Connect 下载链接','您好：','感谢您订阅 GRAFCET Connect 的消息。以下是 Windows 免费下载链接：','只有软件有新内容时我才会写信给您。如有疑问，直接回复此邮件即可，我会亲自阅读。','您收到此邮件，是因为有人在 grafcetconnect.com 填写了这个地址。如果不是您本人，或您想退订，请点击这里：']
 };
 async function send(key,to,subject,text,id){
  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',
@@ -50,16 +50,16 @@ async function run(request,env){
  const bucket=Math.floor(now/day);
  // Atomic budgets.
  const limit=async (id,max)=>!!(await q('INSERT INTO gc_budget(k,n,period) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<? RETURNING n',id,bucket,max).first());
- if(!await limit(await hash(key+'|'+bucket+'|'+ip),6))return reply(429);
+ if(!await limit(await hash(key+'|'+bucket+'|'+ip),30))return reply(429);
  // One welcome per address: only the mailbox owner can remove the row and ask again.
  if((await q('SELECT confirmed FROM gc_news WHERE email=?',email).first())?.confirmed)return reply();
- if(!await limit('day-'+bucket,30))return reply(429);
+ if(!await limit('day-'+bucket,60))return reply(429);
  const cancel=crypto.randomUUID(), digest=await hash(cancel);
  const added=await q("INSERT INTO gc_news(email,lang,created,confirmed,cancel,policy) VALUES(?,?,?,?,?,'gc-news-v5') ON CONFLICT(email) DO UPDATE SET lang=excluded.lang,created=excluded.created,confirmed=excluded.confirmed,challenge=NULL,cancel=excluded.cancel,policy=excluded.policy WHERE confirmed IS NULL RETURNING created",email,lang,now,now,digest).first();
  if(!added)return reply();
- const page=site+'/'+(lang==='es'?'':lang+'/'), [subject,download,note]=texts[lang];
+ const page=site+'/'+(lang==='es'?'':lang+'/'), [subject,hello,download,promise,note]=texts[lang];
  try{
-  await send(key,email,'GRAFCET Connect · '+subject,[download,page+'#descarga','',note,page+'#baja='+cancel,'','Diego Laguarta Craver · '+owner].join('\n'),'welcome-'+digest);
+  await send(key,email,subject,[hello,'',download,page+'#descarga','',promise,'','Diego Laguarta Craver','GRAFCET Connect','','--',note,page+'#baja='+cancel].join('\n'),'welcome-'+digest);
  }catch(e){
   await q('DELETE FROM gc_news WHERE cancel=?',digest).run();
   throw e;

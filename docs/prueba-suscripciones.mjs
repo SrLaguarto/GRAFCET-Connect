@@ -52,6 +52,9 @@ input.email='test@example.com';ip++;fail=true;assert.equal(await post(input),503
 fail=false;assert.equal(await post(input),200);
 db.exec("UPDATE gc_news SET created=0; INSERT INTO vigilancia VALUES('github')");
 assert.equal(count('gc_active'),1);
-for(let i=0;i<4;i++)await post(input);
+for(let i=0;i<28;i++)assert.equal(await post(input),200);
 assert.equal(await post(input),429);
+const used=()=>db.prepare("SELECT n FROM gc_budget WHERE k LIKE 'day-%'").get().n;
+while(used()<60){ip++;assert.equal(await post({...input,email:'d'+ip+'@example.com'}),200)}
+ip++;assert.equal(await post({...input,email:'d'+ip+'@example.com'}),429);
 console.log('OK: 8 idiomas, consentimiento, origen, validacion, duplicados, alta directa, aviso, baja, nueva alta, fallo del proveedor, limite');
