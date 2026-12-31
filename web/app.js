@@ -335,7 +335,10 @@ dialog.onclick=()=>dialog.close();
   function copyMode(){
     share=false;
     button.querySelector('span').textContent=button.dataset.copy;
-    button.querySelector('svg').innerHTML='<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16H3V3h13v1"/>';
+    const icon=button.querySelector('svg');
+    const outline=document.createElementNS('http://www.w3.org/2000/svg','path');
+    outline.setAttribute('d','M10 8h9q2 0 2 2v9q0 2-2 2h-9q-2 0-2-2v-9q0-2 2-2ZM4 16H3V3h13v1');
+    icon.replaceChildren(outline);
   }
   if(!share)copyMode();
   box.hidden=false;
