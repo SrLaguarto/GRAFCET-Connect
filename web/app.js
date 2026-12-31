@@ -298,8 +298,3 @@ dialog.onclick=()=>dialog.close();
   }
 })();
 
-// la etapa que se está leyendo se activa, como al simular
-const etapas=all('#contenido>section').filter(s=>s.querySelector(':scope>.etapa'));
-function activar(){let a=etapas[0];for(const s of etapas)if(s.getBoundingClientRect().top<innerHeight*.45)a=s;
-if(innerHeight+scrollY>=document.documentElement.scrollHeight-4)a=etapas.at(-1);etapas.forEach(s=>s.classList.toggle('activa',s===a))}
-addEventListener('scroll',activar,{passive:true});addEventListener('resize',activar);activar();
