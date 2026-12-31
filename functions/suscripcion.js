@@ -55,7 +55,7 @@ async function run(request,env){
  if((await q('SELECT confirmed FROM gc_news WHERE email=?',email).first())?.confirmed)return reply();
  if(!await limit('day-'+bucket,30))return reply(429);
  const cancel=crypto.randomUUID(), digest=await hash(cancel);
- const added=await q("INSERT INTO gc_news(email,lang,created,confirmed,cancel,policy) VALUES(?,?,?,?,?,'gc-news-v4') ON CONFLICT(email) DO UPDATE SET lang=excluded.lang,created=excluded.created,confirmed=excluded.confirmed,challenge=NULL,cancel=excluded.cancel,policy=excluded.policy WHERE confirmed IS NULL RETURNING created",email,lang,now,now,digest).first();
+ const added=await q("INSERT INTO gc_news(email,lang,created,confirmed,cancel,policy) VALUES(?,?,?,?,?,'gc-news-v5') ON CONFLICT(email) DO UPDATE SET lang=excluded.lang,created=excluded.created,confirmed=excluded.confirmed,challenge=NULL,cancel=excluded.cancel,policy=excluded.policy WHERE confirmed IS NULL RETURNING created",email,lang,now,now,digest).first();
  if(!added)return reply();
  const page=site+'/'+(lang==='es'?'':lang+'/'), [subject,download,note]=texts[lang];
  try{
