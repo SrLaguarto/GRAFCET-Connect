@@ -1,0 +1,10 @@
+#novedades{margin:1.2rem auto;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:0 1.15rem;overflow-wrap:anywhere}
+#novedades summary{padding:1rem 0;color:var(--accent);font-weight:600;cursor:pointer}
+#novedades form{display:grid;gap:14px;padding-bottom:1rem}
+#novedades input[type=email]{box-sizing:border-box;width:100%;min-width:0;background:var(--ice);color:var(--ink);font:inherit;font-size:1rem;padding:.8rem;border:1px solid var(--line);border-radius:8px}
+#novedades input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:var(--brand)}
+#novedades small{color:var(--sub);font-size:.91rem;line-height:1.5}
+#novedades button{cursor:pointer;white-space:normal;font-size:1rem}
+#novedades p:empty{display:none}
+#novedades p{font-size:1rem;margin:0 0 1rem}
+#novedades details:not([open]) summary:after{content:"+"}

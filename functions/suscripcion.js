@@ -7,14 +7,14 @@ const reply=(status=200)=>new Response(null,{status,headers:{
  'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin'
 }});
 const texts={
- es:['Tu enlace de descarga','Descargar GRAFCET Connect','Confirmar mi suscripción a las novedades','Si no lo has solicitado, ignora el mensaje. El enlace de confirmación caduca en 24 horas.','Cancelar la suscripción'],
- en:['Your download link','Download GRAFCET Connect','Confirm my subscription to updates','If you did not request this, ignore this email. Confirmation expires in 24 hours.','Unsubscribe'],
- fr:['Votre lien de téléchargement','Télécharger GRAFCET Connect','Confirmer mon abonnement aux actualités','Si vous n’avez rien demandé, ignorez ce message. La confirmation expire dans 24 heures.','Se désabonner'],
- de:['Dein Downloadlink','GRAFCET Connect herunterladen','Anmeldung zum Newsletter bestätigen','Falls du dies nicht angefordert hast, ignoriere die E-Mail. Die Bestätigung ist 24 Stunden gültig.','Abmelden'],
- it:['Il tuo link per il download','Scarica GRAFCET Connect','Conferma la mia iscrizione alle novità','Se non hai richiesto questa email, ignorala. La conferma scade tra 24 ore.','Annulla iscrizione'],
- pl:['Twój link do pobrania','Pobierz GRAFCET Connect','Potwierdź subskrypcję aktualności','Jeśli nie wysłano takiej prośby, zignoruj tę wiadomość. Potwierdzenie wygasa po 24 godzinach.','Wypisz się'],
- 'pt-br':['Seu link para download','Baixar GRAFCET Connect','Confirmar minha inscrição para receber novidades','Se não fez esta solicitação, ignore este e-mail. A confirmação expira em 24 horas.','Cancelar inscrição'],
- 'zh-cn':['您的下载链接','下载 GRAFCET Connect','确认订阅最新消息','若非本人申请，请忽略此邮件。确认链接将在 24 小时后失效。','退订']
+ 'es':['Tu enlace de descarga','Descargar GRAFCET Connect','Te has suscrito a las novedades de GRAFCET Connect. Si no has sido tú o ya no quieres recibirlas, cancela la suscripción aquí'],
+ 'en':['Your download link','Download GRAFCET Connect','You are subscribed to GRAFCET Connect updates. If this was not you, or you no longer want them, unsubscribe here'],
+ 'fr':['Votre lien de téléchargement','Télécharger GRAFCET Connect','Vous êtes abonné aux actualités de GRAFCET Connect. Si ce n’était pas vous ou si vous ne souhaitez plus les recevoir, désabonnez-vous ici'],
+ 'de':['Dein Downloadlink','GRAFCET Connect herunterladen','Du hast Neuigkeiten zu GRAFCET Connect abonniert. Falls du das nicht warst oder keine mehr möchtest, melde dich hier ab'],
+ 'it':['Il tuo link per il download','Scarica GRAFCET Connect','Hai attivato l’iscrizione alle novità di GRAFCET Connect. Se non sei stato tu o non vuoi più riceverle, annulla l’iscrizione qui'],
+ 'pl':['Twój link do pobrania','Pobierz GRAFCET Connect','Ten adres zapisano na aktualności GRAFCET Connect. Jeśli to pomyłka lub nie chcesz ich otrzymywać, wypisz się tutaj'],
+ 'pt-br':['Seu link para download','Baixar GRAFCET Connect','Você está inscrito nas novidades do GRAFCET Connect. Se não foi você ou não quer mais recebê-las, cancele a inscrição aqui'],
+ 'zh-cn':['您的下载链接','下载 GRAFCET Connect','您已订阅 GRAFCET Connect 的最新消息。若非本人操作或不想继续接收，请在此退订']
 };
 async function send(key,to,subject,text,id){
  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',
@@ -35,18 +35,9 @@ async function run(request,env){
  if(!data)return reply(400);
  const {action,token,lang}=data, now=Date.now();
  const q=(sql,...args)=>db.prepare(sql).bind(...args);
- if(action==='baja'||action==='alta'){
-  if(typeof token!=='string'||!/^([a-f0-9-]{36})$/.test(token))return reply(400);
-  const digest=await hash(token);
-  if(action==='baja'){
-   await q('DELETE FROM gc_news WHERE cancel=?',digest).run();
-   return reply();
-  }
-  if(!key)return reply(503);
-  const row=await q('UPDATE gc_news SET confirmed=coalesce(confirmed,?) WHERE challenge=? AND created>? AND notified=0 RETURNING email,lang',now,digest,now-day).first();
-  if(!row)return reply(410);
-  await send(key,owner,'GRAFCET Connect · Alta confirmada','Nueva suscripción confirmada\n'+row.email+'\nIdioma '+row.lang,'alta-'+digest);
-  await q('UPDATE gc_news SET notified=1,challenge=NULL WHERE challenge=?',digest).run();
+ if(action==='baja'){
+  if(typeof token!=='string'||!/^[a-f0-9-]{36}$/.test(token))return reply(400);
+  await q('DELETE FROM gc_news WHERE cancel=?',await hash(token)).run();
   return reply();
  }
  if(!key)return reply(503);
@@ -57,29 +48,27 @@ async function run(request,env){
  const ip=h.get('CF-Connecting-IP');
  if(!ip)return reply(403);
  const bucket=Math.floor(now/day);
- // Atomic budgets. Leave capacity for notifications of yesterday's signups.
+ // Atomic budgets.
  const limit=async (id,max)=>!!(await q('INSERT INTO gc_budget(k,n,period) VALUES(?,1,?) ON CONFLICT(k) DO UPDATE SET n=n+1 WHERE n<? RETURNING n',id,bucket,max).first());
  if(!await limit(await hash(key+'|'+bucket+'|'+ip),6))return reply(429);
- const existing=await q('SELECT confirmed,created FROM gc_news WHERE email=?',email).first();
- if(existing&&(existing.confirmed||existing.created>now-day))return reply();
- // Keep a short-lived pseudonymous cooldown even after immediate unsubscribe.
- const cooldown=await hash(key+'|address|'+email);
- if(!await q('INSERT INTO gc_budget(k,n,period) VALUES(?,?,?) ON CONFLICT(k) DO UPDATE SET n=excluded.n,period=excluded.period WHERE n<=? RETURNING n',cooldown,now,bucket+1,now-day).first())return reply();
- if(!await limit('day-'+bucket,30)){
-  await q('DELETE FROM gc_budget WHERE k=? AND n=?',cooldown,now).run();
-  return reply(429);
- }
- const code=crypto.randomUUID(), cancel=crypto.randomUUID(), challenge=await hash(code);
- const added=await q("INSERT INTO gc_news(email,lang,created,challenge,cancel,policy) VALUES(?,?,?,?,?,'gc-news-v3') ON CONFLICT(email) DO UPDATE SET lang=excluded.lang,created=excluded.created,challenge=excluded.challenge,cancel=excluded.cancel,policy=excluded.policy WHERE confirmed IS NULL AND created<=? RETURNING created",email,lang,now,challenge,await hash(cancel),now-day).first();
+ // One welcome per address: only the mailbox owner can remove the row and ask again.
+ if((await q('SELECT confirmed FROM gc_news WHERE email=?',email).first())?.confirmed)return reply();
+ if(!await limit('day-'+bucket,30))return reply(429);
+ const cancel=crypto.randomUUID(), digest=await hash(cancel);
+ const added=await q("INSERT INTO gc_news(email,lang,created,confirmed,cancel,policy) VALUES(?,?,?,?,?,'gc-news-v4') ON CONFLICT(email) DO UPDATE SET lang=excluded.lang,created=excluded.created,confirmed=excluded.confirmed,challenge=NULL,cancel=excluded.cancel,policy=excluded.policy WHERE confirmed IS NULL RETURNING created",email,lang,now,now,digest).first();
  if(!added)return reply();
- const page=site+'/'+(lang==='es'?'':lang+'/'), [subject,download,confirm,note,remove]=texts[lang];
+ const page=site+'/'+(lang==='es'?'':lang+'/'), [subject,download,note]=texts[lang];
  try{
-  await send(key,email,'GRAFCET Connect · '+subject,[download,page+'#descarga','',confirm,page+'#alta='+code,'',note,'',remove,page+'#baja='+cancel,'','Diego Laguarta Craver · '+owner].join('\n'),'welcome-'+challenge);
+  await send(key,email,'GRAFCET Connect · '+subject,[download,page+'#descarga','',note,page+'#baja='+cancel,'','Diego Laguarta Craver · '+owner].join('\n'),'welcome-'+digest);
  }catch(e){
-  await q('DELETE FROM gc_news WHERE challenge=? AND confirmed IS NULL',challenge).run();
-  await q('DELETE FROM gc_budget WHERE k=? AND n=?',cooldown,now).run();
+  await q('DELETE FROM gc_news WHERE cancel=?',digest).run();
   throw e;
  }
+ // The signup stands even if the notice to the owner fails; notified stays 0.
+ try{
+  await send(key,owner,'GRAFCET Connect · Nueva suscripción','Nueva suscripción\n'+email+'\nIdioma '+lang,'alta-'+digest);
+  await q('UPDATE gc_news SET notified=1 WHERE cancel=?',digest).run();
+ }catch{}
  return reply();
 }
 export async function onRequest({request,env}){
