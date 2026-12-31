@@ -6,7 +6,7 @@
   function count(event){
     if(seen.has(event))return;
     seen.add(event);
-    fetch('/medir?e='+event,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',keepalive:true}).catch(()=>{});
+    fetch('/medir?e='+event,{method:'POST',credentials:'omit',referrerPolicy:'origin',keepalive:true}).catch(()=>{});
   }
   function page(){if(!document.hidden){count('pagina-'+document.documentElement.lang);document.removeEventListener('visibilitychange',page)}}
   document.addEventListener('visibilitychange',page);
