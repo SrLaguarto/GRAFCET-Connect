@@ -1,0 +1,15 @@
+﻿GRAFCET Connect 2.0.0 · Licencja na bezpłatne użytkowanie
+© 2026–2027 Diego Laguarta Craver
+
+Możesz bezpłatnie instalować tę wersję bez ograniczeń liczby instalacji, używać jej i tworzyć kopie zapasowe, także w szkołach, firmach i pracy zarobkowej. Twoje projekty pozostają Twoje.
+
+Możesz bezpłatnie udostępniać na innych stronach kompletny i niezmieniony oficjalny instalator lub pakiet przenośny wraz z informacjami, licencjami i dostępem do odpowiednich kodów źródłowych podmiotów trzecich. Możesz udostępniać oficjalny link. Jeśli program pochodzi ze sklepu, możesz bezpłatnie pobrać z oficjalnego odnośnika pakiet przenośny tej samej wersji, także w celu wymiany bibliotek.
+
+Własny kod źródłowy programu jest prywatny. Bez pisemnej zgody nie wolno odsprzedawać programu, pobierać opłat za jego dystrybucję, modyfikować go, rozpowszechniać zmienionych wersji, usuwać informacji o autorstwie ani przypisywać sobie autorstwa.
+
+Warunki dotyczą wyłącznie własnych składników tej wersji. Zachowane są prawa nabyte, prawa ustawowe i licencje podmiotów trzecich, w tym wymiana bibliotek i inżynieria wsteczna w celu debugowania zmian w bibliotekach zgodnie z LGPL.
+
+Program jest dostarczany bez dodatkowych gwarancji. Przed użyciem sprawdź wyniki. Obowiązkowe gwarancje i odpowiedzialność pozostają w mocy. Przyszłe wersje mogą mieć inne warunki. W razie różnic między tłumaczeniem a tekstem hiszpańskim rozstrzyga tekst hiszpański.
+
+grafcetconnect@outlook.com
+https://github.com/SrLaguarto/GRAFCET-Connect/releases

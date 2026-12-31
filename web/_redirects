@@ -1,0 +1,3 @@
+# El manual va dentro del programa: las direcciones antiguas llevan a la portada.
+/guia / 302
+/guia/* / 302

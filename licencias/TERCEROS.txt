@@ -1,0 +1,96 @@
+GRAFCET Connect: avisos y licencias de terceros
+=================================================
+
+Versión del programa: 2.0.0
+Titular / copyright: © 2026–2027 Diego Laguarta Craver (repositorio: SrLaguarto).
+Licencia propia: software gratuito (Freeware) para uso personal, educativo,
+profesional y empresarial (véase LICENCIA-DE-USO.txt).
+
+Bibliotecas y componentes de terceros incluidos en tiempo de ejecución
+----------------------------------------------------------------------
+El programa incluye bibliotecas de terceros, cada una con su propia licencia,
+que prevalece íntegramente para ese componente. Sus textos completos y avisos
+se encuentran en la subcarpeta «terceros» (y en «licencias» en el árbol de
+fuentes):
+
+1. Qt 6 y Qt for Python (PySide6_Essentials 6.12.1 y shiboken6 6.12.1)
+   - Copyright: © The Qt Company Ltd. y colaboradores.
+   - Módulos Qt empleados: QtCore, QtGui, QtNetwork, QtPrintSupport, QtSvg y
+     QtWidgets (ningún módulo exclusivo de GPL).
+   - Licencia: GNU LGPL versión 3 (LGPL-3.0.txt, que remite a GPL-3.0.txt;
+     ambos textos se incluyen en terceros/).
+   - Aviso específico: terceros/Qt/AVISO-Qt-LGPL.txt.
+   - Derechos del usuario: las bibliotecas de Qt, PySide6 y shiboken6 se
+     entregan como archivos dinámicos separados en la carpeta del programa y
+     pueden sustituirse por otra versión compatible. Se permite modificar y
+     sustituir esas bibliotecas, volver a enlazar el programa, ejecutar el
+     resultado y realizar la ingeniería inversa necesaria para depurar dichas
+     modificaciones.
+   - Véase FUENTES-LGPL.txt para descargas y huellas SHA-256.
+   - Contacto: grafcetconnect@outlook.com
+   - Lista de componentes de terceros incluidos en Qt 6:
+     https://doc.qt.io/qt-6/licenses-used-in-qt.html
+
+2. Nuitka (4.4.2) — compilador y biblioteca de ejecución
+   - Copyright: © Kay Hayen y colaboradores.
+   - Licencia: GNU AGPL versión 3 junto con «Nuitka Runtime Library Exception
+     Version 1.0» (textos en terceros/Nuitka/LICENSE.txt,
+     terceros/Nuitka/LICENSE-RUNTIME.txt y terceros/Nuitka/NOTICE.txt).
+   - Papel: compilador por defecto usado para generar el ejecutable standalone
+     enlazando su Runtime Library estática bajo la excepción v1.0. Verificación
+     local en el paquete Nuitka 4.4.2 instalado: los 109 archivos C/H/CPP de
+     `build/static_src/` y 115/117 de `build/include/` incluyen el aviso de la
+     `Nuitka Runtime Library Exception Version 1.0`; los otros 2 son
+     `hedley.h` (CC0-1.0) e `incbin.h` (dominio público).
+3. Python (3.12.10) y bibliotecas del entorno de ejecución en Windows
+   - Copyright: © Python Software Foundation.
+   - Licencia: PSF-2.0 (texto y avisos embebidos en
+     terceros/Python/LICENSE.txt).
+   - DLLs presentes en el intérprete auditado (Python/DLLs): libffi-8.dll,
+     sqlite3.dll, zlib1.dll (además de OpenSSL listado aparte y las DLLs de
+     runtime MSVC que empaquete la compilación). El inventario definitivo de
+     DLLs redistribuidas debe verificarse sobre el binario compilado final.
+
+4. OpenSSL (3.0.16)
+   - Bibliotecas: libcrypto-3.dll y libssl-3.dll distribuidas con Python para
+     Windows.
+   - Copyright: © The OpenSSL Project (https://www.openssl.org/).
+   - Licencia: Apache-2.0. Texto completo en terceros/OpenSSL/Apache-2.0.txt
+     (y Apache-2.0.txt en «licencias» en el árbol de fuentes) y aviso
+     detallado en terceros/OpenSSL/AVISO-OpenSSL.txt.
+
+5. pypdfium2 (5.15.2) y PDFium
+   - Licencias: BSD-3-Clause, Apache-2.0 y licencias de las dependencias de
+     PDFium (37 archivos incluidos en terceros/pypdfium2/, incluida la carpeta
+     BUILD_LICENSES/).
+
+6. ezdxf (1.4.5) y sus dependencias de tiempo de ejecución
+   - ezdxf: MIT (terceros/ezdxf/).
+   - numpy (2.5.5, con OpenBLAS en binario): BSD-3-Clause, 0BSD, MIT, Zlib y
+     CC0-1.0 (terceros/numpy/LICENSE.txt y subcarpetas; incluye aviso OpenBLAS).
+   - fonttools (4.69.1): MIT y dependencias en LICENSE.external
+     (terceros/fonttools/).
+   - pyparsing (3.3.3): MIT (terceros/pyparsing/).
+   - typing_extensions (4.16.0): PSF-2.0 (terceros/typing_extensions/).
+
+Dependencias opcionales excluidas del ejecutable
+------------------------------------------------
+matplotlib, contourpy, kiwisolver, lxml y PIL/Pillow no son necesarios para el
+programa y se excluyen explícitamente en la construcción.
+
+Herramientas de construcción (no redistribuidas en tiempo de ejecución)
+-----------------------------------------------------------------------
+- Inno Setup 6 (generación del instalador; Inno Setup License).
+- pypdf (7.3.1, BSD-3-Clause; solo para generar el PDF del Manual F1).
+- PyInstaller (motor alternativo opcional; GPL-2.0 con Bootloader Exception,
+  no usado en la construcción por defecto).
+
+Tipografías y marcas de terceros
+--------------------------------
+- Tipografías de la aplicación (Bahnschrift, Segoe UI, Consolas, Microsoft
+  YaHei UI / Microsoft YaHei): provienen del sistema operativo Windows y no se
+  redistribuyen con el programa.
+- Factory I/O es una marca registrada de Real Games. IEC 60848, Modbus, Qt,
+  Python, Windows y GitHub pertenecen a sus respectivos titulares. Su mención
+  tiene carácter exclusivamente informativo y no implica afiliación, patrocinio
+  ni respaldo oficial.
