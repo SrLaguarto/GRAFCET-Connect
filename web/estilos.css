@@ -688,3 +688,5 @@ h1{overflow-wrap:break-word}.hero h1{font-size:clamp(32px,9.6vw,44px)}
 :root .classic .svg-grafcet[data-marcha="1"] #rec-t1-marcha,:root .classic .svg-grafcet[data-paro="1"] #rec-t1-paro,:root .classic .svg-grafcet[data-paro="0"] #rec-t2-paro,
 :root .classic .svg-grafcet[data-marcha="1"][data-paro="1"] #tr-1 .gf-receptividad{fill:#40d641}
 :root .classic .svg-grafcet[data-paro="0"] #rec-t2-paro-barra{stroke:#40d641}
+
+.locale select,.locale option{color:#14282f;background:#fff;color-scheme:light}
