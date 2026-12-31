@@ -1,4 +1,3 @@
-document.querySelector('.locale select')?.addEventListener('change',e=>{const v=e.target.value;if(!v.startsWith('/'))return;try{localStorage.setItem('gc-idioma',v.split('/')[1]||'es')}catch{}location.assign(v+location.hash)});
 'use strict';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const root=document.documentElement;
@@ -18,6 +17,29 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav.classList.conta
 function showLicense(){if(location.hash==='#license')$('#license').open=true}
 window.addEventListener('hashchange',showLicense);showLicense();
 
+const locale = $('.locale');
+const trigger = locale.querySelector('summary');
+locale.addEventListener('toggle',()=>{if(locale.open)toggleMenu(false)});
+for (const link of locale.querySelectorAll('a')) {
+  link.addEventListener('click',e=>{
+    if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    e.preventDefault();
+    locale.open=false;
+    const lang=link.lang;
+    const browser=navigator.language||navigator.languages?.[0]||'';
+    try{localStorage.setItem('gc-idioma-v2',JSON.stringify({lang,browser}))}catch{}
+    if(link.hasAttribute('aria-current')){trigger.focus();return}
+    const url=new URL(link.href);
+    url.hash=location.hash;
+    location.assign(url.href);
+  });
+}
+for(const type of ['click','focusin']) document.addEventListener(type,e=>{
+  if(locale.open&&!locale.contains(e.target))locale.open=false;
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&locale.open){locale.open=false;trigger.focus()}
+});
 const dialog=$('dialog');
 all('a.photo').forEach(el=>el.onclick=e=>{
   if(e.ctrlKey||e.metaKey||e.shiftKey)return;

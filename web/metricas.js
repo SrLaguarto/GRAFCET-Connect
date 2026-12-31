@@ -25,6 +25,7 @@
     const a=e.target.closest('a,button');
     if(!a)return;
     if(Object.hasOwn(controls,a.id))count(controls[a.id]);
+    if(a.matches('.locale a:not([aria-current])'))count('idioma');
     if(a.matches('a.photo'))count('foto-'+(a.closest('section')?.id||'hero'));
     if(a.hostname==='github.com'&&a.pathname.includes('/releases/latest/download/'))
       count('descarga-'+(a.closest('.hero')?'portada':a.pathname.endsWith('.zip')?'portable':'instalador'));
@@ -32,6 +33,5 @@
     if(a.hash==='#descarga')count('ver-descargas');
     if(a.id==='compartir')count('compartir');
   },true);
-  document.addEventListener('change',e=>{if(e.isTrusted&&e.target.matches('.locale select'))count('idioma')},true);
   window.addEventListener('error',e=>{if(e.filename?.startsWith(location.origin+'/'))count('error-js')});
 })();

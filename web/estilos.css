@@ -6,7 +6,7 @@ html{scroll-padding-top:76px}
 body{margin:0;font:16px/1.53 "IBM Plex Sans","Segoe UI",sans-serif;color:var(--ink);background:var(--paper)}
 a{color:var(--accent);text-underline-offset:4px}button,select{cursor:pointer;font:inherit;color:inherit}button{background:none;border:0;padding:0}
 a,button,select,summary{touch-action:manipulation}
-:focus-visible,.locale:focus-within{outline:3px solid #e09726;outline-offset:3px}
+:focus-visible{outline:3px solid #e09726;outline-offset:3px}
 .skip{position:absolute;top:-150px;background:var(--paper);z-index:6}.skip:focus{top:0}
 .wrap,.narrow{width:min(90%,1230px);margin:auto}.narrow{max-width:780px}
 header{background:var(--paper);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
@@ -15,8 +15,8 @@ header{background:var(--paper);border-bottom:1px solid var(--line);position:stic
 .brand img{border-radius:8px}.brand,nav a,.btn,.inline,.photo,.foot a{text-decoration:none}
 nav,.tools,.foot{gap:clamp(12px,1.8vw,28px);font-size:15px;font-weight:600}
 nav a,.foot a{color:var(--ink)}nav a:hover,.foot a:hover,summary:hover,.inline:hover{color:var(--accent);text-decoration:underline}
-.tools{gap:10px}.locale{position:relative;font-size:14px;cursor:pointer;padding:9px 5px}
-select{position:absolute;inset:0;width:100%;opacity:0}
+.tools{gap:10px}
+
 .btn{justify-content:center;gap:9px;font-weight:600;padding:13px 19px;border-radius:8px;border:1px solid var(--line);background:var(--paper);color:var(--ink);line-height:1.35;transition:box-shadow .16s,background .16s}
 .btn svg{flex-shrink:0}.btn:hover{border-color:var(--accent);box-shadow:0 3px 12px #0b55661a}
 .primary{color:white;background:var(--brand);border-color:var(--brand)}.primary:hover{background:#00565b}
@@ -86,7 +86,7 @@ figcaption{font-size:12px;padding:10px}figcaption b{display:none}
 
 .demo .block{padding-top:14px}.demo p{font-size:15px}.demo h2{font-size:29px}.demo .eyebrow{margin-bottom:6px}
 .foot{display:grid;gap:12px}
-.tools button{width:32px}.locale{padding-inline:3px}}
+.tools button{width:32px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .compact{display:none}
 .feature>.photo img{aspect-ratio:16/9;object-fit:contain;background:white}
@@ -632,7 +632,7 @@ button.fila-var.activa:hover{
 :root .classic .svg-grafcet[data-marcha="1"][data-paro="1"] #tr-1 .gf-receptividad{fill:#40d641}
 :root .classic .svg-grafcet[data-paro="0"] #rec-t2-paro-barra{stroke:#40d641}
 
-.locale select,.locale option{color:#14282f;background:#fff;color-scheme:light}
+
 
 /* Vista de producto */
 :root{--ink:#0c2931;--sub:#415e66;--accent:#007c77;--brand:#006c69;--ice:#f2f8f7;--mint:#d8f6ef;--grid:#0579700c}
@@ -686,3 +686,14 @@ figcaption i{background:#21a856;box-shadow:0 0 0 4px #21a85620}
 figcaption{padding:12px 14px;font-size:13px}
 }
 @media(max-width:370px){.brand{font-size:14px}}
+.locale{position:relative;border:0;color:var(--ink)}
+.locale summary{display:flex;align-items:center;justify-content:center;gap:5px;height:40px;padding:0 9px;border-radius:8px;font-size:14px;letter-spacing:.035em;line-height:1}
+.locale summary:after{display:none}
+.locale summary:hover,.locale[open] summary{background:var(--ice);color:var(--accent);text-decoration:none}
+.locale[open] svg{transform:rotate(180deg)}
+.locale>div{position:absolute;right:0;top:calc(100% + 9px);width:188px;max-height:calc(100dvh - 90px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:13px;background:var(--paper);box-shadow:0 14px 40px #06293126;z-index:6}
+.locale a{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:8px;color:var(--ink);font-size:15px;line-height:1.35;font-weight:500;text-decoration:none}
+.locale a:hover,.locale a:focus-visible{background:var(--ice);outline-offset:-2px}
+.locale a[aria-current]{background:var(--mint);color:var(--accent);font-weight:600}
+.locale a[aria-current]:after{content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg);margin-right:4px}
+@media(max-width:600px){.locale summary{padding:0 5px;gap:3px}.locale a{min-height:44px}}
