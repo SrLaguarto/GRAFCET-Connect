@@ -10,7 +10,7 @@ La web no publica el manual: va dentro del programa (F1). `_redirects` lleva las
 
 ## Caché de recursos
 
-Si sustituyes una captura publicada, el CSS o el JS, cambia su nombre o actualiza el parámetro de versión (`?v=AAAAMMDDx`, actualmente `?v=20261231d`) en `index.html` y `404.html` para evitar que una caché (`/img/*` se sirve con `max-age=31536000`) conserve la versión anterior.
+Si sustituyes una captura publicada, el CSS o el JS, cambia su nombre o actualiza el parámetro de versión (`?v=AAAAMMDDx`, actualmente `?v=20261231e`) en `index.html` y `404.html` para evitar que una caché (`/img/*` se sirve con `max-age=31536000`) conserve la versión anterior.
 
 ## Idiomas de la portada
 

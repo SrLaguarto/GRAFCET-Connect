@@ -44,6 +44,7 @@ dialog.onclick=()=>dialog.close();
 
   const strings=$(".classic").dataset;
   var etapa = 0;
+  var ultima = "";
   var marcha = 0;
   var paro = 1;
   var pulsado = { marcha: false, paro: false };
@@ -70,6 +71,7 @@ dialog.onclick=()=>dialog.close();
   }
 
   function render() {
+    svg.setAttribute("data-ultima", ultima);
     svg.setAttribute("data-estado", etapa === 1 ? "e1" : "e0");
     svg.setAttribute("data-marcha", marcha === 1 ? "1" : "0");
     svg.setAttribute("data-paro", paro === 1 ? "1" : "0");
@@ -96,8 +98,10 @@ dialog.onclick=()=>dialog.close();
   function evaluar() {
     if (etapa === 0 && marcha === 1 && paro === 1) {
       etapa = 1;
+      ultima = "t1";
     } else if (etapa === 1 && paro === 0) {
       etapa = 0;
+      ultima = "t2";
     }
     render();
   }
@@ -221,6 +225,7 @@ dialog.onclick=()=>dialog.close();
     modoAuto = true;
     pasoAuto = 0;
     etapa = 0;
+    ultima = "";
     reiniciarEntradas();
     render();
 
@@ -265,6 +270,7 @@ dialog.onclick=()=>dialog.close();
     btnReset.addEventListener("click", function () {
       detenerAuto();
       etapa = 0;
+      ultima = "";
       reiniciarEntradas();
       render();
     });

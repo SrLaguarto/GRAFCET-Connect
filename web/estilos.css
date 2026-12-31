@@ -678,3 +678,13 @@ details,details:last-child{border-color:var(--trazo)}
 .activa>.etapa:after{display:none}
 h1{overflow-wrap:break-word}.hero h1{font-size:clamp(32px,9.6vw,44px)}
 }
+
+:root .classic{--tinta:#1d2330;--sim:#1a7f37;--sim-vivo:#40d641;--sim-suave:#e4f9e4}
+:root .classic .svg-grafcet .gf-trans-id{fill:#1d2330}
+:root .classic .svg-grafcet[data-estado=e0] #tr-1 .gf-trans-barra,:root .classic .svg-grafcet[data-estado=e1] #tr-2 .gf-trans-barra{stroke:#1d2330}
+:root .classic .svg-grafcet[data-ultima=t1] #enlace-t1,:root .classic .svg-grafcet[data-ultima=t1] #enlace-t1-etapa1,:root .classic .svg-grafcet[data-ultima=t1] #tr-1 .gf-trans-barra,
+:root .classic .svg-grafcet[data-ultima=t2] #enlace-t2,:root .classic .svg-grafcet[data-ultima=t2] #enlace-retorno,:root .classic .svg-grafcet[data-ultima=t2] #tr-2 .gf-trans-barra{stroke:#1a7f1b}
+:root .classic .svg-grafcet[data-ultima=t2] #flecha-retorno{fill:#1a7f1b}
+:root .classic .svg-grafcet[data-marcha="1"] #rec-t1-marcha,:root .classic .svg-grafcet[data-paro="1"] #rec-t1-paro,:root .classic .svg-grafcet[data-paro="0"] #rec-t2-paro,
+:root .classic .svg-grafcet[data-marcha="1"][data-paro="1"] #tr-1 .gf-receptividad{fill:#40d641}
+:root .classic .svg-grafcet[data-paro="0"] #rec-t2-paro-barra{stroke:#40d641}
