@@ -1,4 +1,4 @@
-﻿GRAFCET Connect 2.0.0 · 免费使用许可
+﻿GRAFCET Connect 2.0.1 · 免费使用许可
 © 2026–2027 Diego Laguarta Craver
 
 您可以免费安装、使用和备份本版本，安装次数不限，适用于学校、企业和有偿工作。您的项目仍归您所有。

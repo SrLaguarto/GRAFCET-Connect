@@ -10,8 +10,8 @@ La web no publica el manual: va dentro del programa (F1). `_redirects` lleva las
 
 ## Caché de recursos
 
-Si sustituyes una captura publicada, el CSS o el JS, cambia su nombre o actualiza el parámetro de versión (`?v=AAAAMMDDx`, actualmente `?v=20261231e`) en `index.html` y `404.html` para evitar que una caché (`/img/*` se sirve con `max-age=31536000`) conserve la versión anterior.
+Si sustituyes una captura publicada, el CSS o el JS, cambia su nombre o actualiza el parámetro de versión (`?v=AAAAMMDDx`, actualmente `?v=20261231f` en las capturas) en `index.html` y `404.html` para evitar que una caché (`/img/*` se sirve con `max-age=31536000`) conserve la versión anterior.
 
 ## Idiomas de la portada
 
-Hay ocho: español en la raíz y los demás en su carpeta. `idioma.js` elige en la raíz según el navegador (catalán y similares, español; el resto, inglés) y respeta lo elegido a mano. La política de seguridad de `_headers` no permite código incrustado en el HTML.
+Hay ocho: español en la raíz y los demás en su carpeta. Cada portada usa las capturas de su idioma: `img/<idioma>/`, y las españolas en `img/`. `idioma.js` elige en la raíz según el navegador (catalán y similares, español; el resto, inglés) y respeta lo elegido a mano. La política de seguridad de `_headers` no permite código incrustado en el HTML.

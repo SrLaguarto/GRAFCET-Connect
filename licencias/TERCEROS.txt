@@ -1,7 +1,7 @@
 GRAFCET Connect: avisos y licencias de terceros
 =================================================
 
-Versión del programa: 2.0.0
+Versión del programa: 2.0.1
 Titular / copyright: © 2026–2027 Diego Laguarta Craver (repositorio: SrLaguarto).
 Licencia propia: software gratuito (Freeware) para uso personal, educativo,
 profesional y empresarial (véase LICENCIA-DE-USO.txt).
