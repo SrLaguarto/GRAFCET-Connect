@@ -20,7 +20,7 @@ async function send(key,to,subject,text,id){
  const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',
   headers:{'api-key':key,'Content-Type':'application/json',Accept:'application/json'},
   body:JSON.stringify({sender:{name:'GRAFCET Connect',email:'avisos@correo.grafcetconnect.com'},
-   replyTo:{email:owner},to:[{email:to}],subject,textContent:text,headers:{idempotencyKey:await hash(id)}}),
+   replyTo:{email:owner},to:[{email:to}],subject,textContent:text,headers:{idempotencyKey:(await hash(id)).replace(/^(.{8})(.{4}).(.{3}).(.{3})(.{12}).*/,'$1-$2-4$3-8$4-$5')}}),
   signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Error('correo-'+r.status+'-'+String((await r.json().catch(()=>({}))).code).replace(/[^a-z_]/g,'').slice(0,40));
 }
