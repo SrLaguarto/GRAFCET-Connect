@@ -320,3 +320,45 @@ dialog.onclick=()=>dialog.close();
   }
 })();
 
+
+// Compartir desde el dispositivo sin recopilar direcciones.
+(()=>{
+  const button=document.getElementById('compartir');
+  if(!button)return;
+  const box=button.parentElement;
+  const status=box.querySelector('[role=status]');
+  const field=box.querySelector('input');
+  const lang=document.documentElement.lang;
+  const url='https://grafcetconnect.com/'+(lang==='es'?'?lang=es':lang+'/')+'#descarga';
+  const data={title:'GRAFCET Connect',url};
+  let share=typeof navigator.share==='function'&&(!navigator.canShare||navigator.canShare(data));
+  function copyMode(){
+    share=false;
+    button.querySelector('span').textContent=button.dataset.copy;
+    button.querySelector('svg').innerHTML='<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M4 16H3V3h13v1"/>';
+  }
+  if(!share)copyMode();
+  box.hidden=false;
+  button.addEventListener('click',async()=>{
+    status.textContent='';
+    field.hidden=true;
+    if(share){
+      try{await navigator.share(data);return}
+      catch(err){
+        if(err.name==='AbortError')return;
+        copyMode();
+      }
+    } else {
+      try{
+        await navigator.clipboard.writeText(url);
+        status.textContent=button.dataset.ok;
+        return;
+      }catch{}
+    }
+    field.value=url;
+    field.hidden=false;
+    status.textContent=button.dataset.manual;
+    field.focus();
+    field.select();
+  });
+})();
