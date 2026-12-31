@@ -1,0 +1,6 @@
+.privacidad h1,.privacidad #en>h2{font-size:clamp(30px,4vw,42px);margin:28px 0 16px}
+.privacidad .h-texto,.privacidad h3{font:700 21px/1.3 var(--title);letter-spacing:-.02em;margin:32px 0 8px}
+.privacidad p,.privacidad li{font-size:17px;line-height:1.6;color:var(--sub);margin:8px 0}
+.privacidad strong{display:inline;font:inherit;font-weight:600;letter-spacing:normal;margin:0;color:var(--ink)}
+.privacidad ul{padding-left:22px}
+.privacidad #en{border-top:1px solid var(--line);margin-top:48px;scroll-margin-top:0}
