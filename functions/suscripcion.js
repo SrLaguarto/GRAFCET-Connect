@@ -22,7 +22,7 @@ async function send(key,to,subject,text,id){
   body:JSON.stringify({sender:{name:'GRAFCET Connect',email:'avisos@correo.grafcetconnect.com'},
    replyTo:{email:owner},to:[{email:to}],subject,textContent:text,headers:{idempotencyKey:await hash(id)}}),
   signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw Error('mail unavailable');
+ if(!r.ok)throw Error('correo-'+r.status+'-'+String((await r.json().catch(()=>({}))).code).replace(/[^a-z_]/g,'').slice(0,40));
 }
 async function run(request,env){
  const u=new URL(request.url), h=request.headers,db=env.METRICAS,key=env.BREVO_API_KEY;
@@ -83,5 +83,5 @@ async function run(request,env){
  return reply();
 }
 export async function onRequest({request,env}){
- try{return await run(request,env)}catch{return reply(503)}
+ try{return await run(request,env)}catch(e){const r=reply(503);if(/^correo-/.test(e?.message))r.headers.set('X-Motivo',e.message);return r}
 }
