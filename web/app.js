@@ -49,6 +49,11 @@ all('a.photo').forEach(el=>el.onclick=e=>{
   dialog.showModal();
 });
 dialog.onclick=()=>dialog.close();
+for(const ver of all('.video .ver')){
+  const video=ver.parentElement.querySelector('video');
+  video.controls=false;ver.hidden=false;
+  ver.onclick=()=>{ver.hidden=true;video.controls=true;video.focus();video.play().catch(()=>{})};
+}
 
 (function(){
   /* Demo interactiva del GRAFCET «Marcha y paro» */

@@ -700,3 +700,10 @@ figcaption{padding:12px 14px;font-size:13px}
 .locale a[aria-current]{background:var(--mint);color:var(--accent);font-weight:600}
 .locale a[aria-current]:after{content:"";width:5px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg);margin-right:4px}
 @media(max-width:600px){.locale summary{padding:0 5px;gap:3px}.locale a{min-height:44px}}
+
+/* El vídeo de Factory I/O, a lo ancho debajo del texto y la captura */
+.feature>.video{position:relative;grid-column:1/-1;margin-top:clamp(0px,2vw,24px);border-radius:16px}
+.video .ver{position:absolute;left:50%;top:calc((100% - 48px)/2);translate:-50% -50%;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;box-shadow:0 8px 30px #00262a66}
+.video .ver[hidden]{display:none}.video .ver:hover{filter:brightness(1.15)}
+@media(max-width:600px){.video .ver{width:60px;height:60px}.video .ver svg{width:26px;height:26px}}
+.video video{display:block;width:100%;height:auto;aspect-ratio:1920/1146;background:#000}
