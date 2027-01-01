@@ -710,4 +710,4 @@ figcaption{padding:12px 14px;font-size:13px}
 .video .ver .parar,.video .marcha .ir{display:none}.video .marcha .parar{display:block}
 .video .ver.marcha{left:auto;right:14px;top:auto;bottom:5px;translate:none;width:36px;height:36px;background:none;color:var(--accent);box-shadow:none}
 .video .marcha svg{width:20px;height:20px}
-.video video{display:block;width:100%;height:auto;aspect-ratio:1920/1146;background:#000}
+.video video{display:block;width:100%;height:auto;aspect-ratio:1920/1146;background:url(/img/video-factory-io-inicio.webp) center/100% 100% no-repeat}

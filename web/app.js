@@ -65,8 +65,8 @@ for(const ver of all('.video .ver')){
   video.addEventListener('pause',()=>{if(!quiere)pintar()});
   ver.onclick=()=>{quiere=video.paused;if(quiere)arrancar();else video.pause()};
   if(!quiere)pintar();
-  new IntersectionObserver(([e])=>{
-    if(!e.isIntersecting)video.pause();else if(quiere)arrancar();
+  new IntersectionObserver(avisos=>{
+    if(!avisos.at(-1).isIntersecting)video.pause();else if(quiere)arrancar();
   },{threshold:.35}).observe(video);
 }
 
