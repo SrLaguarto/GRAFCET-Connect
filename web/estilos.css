@@ -704,7 +704,7 @@ figcaption{padding:12px 14px;font-size:13px}
 /* El vídeo de Factory I/O, junto al texto */
 .feature>.video{position:relative;min-width:0}
 @media(min-width:851px){#factory{grid-template-columns:34% 61%;gap:5%}}
-.video .ver{position:absolute;left:50%;top:calc((100% - 48px)/2);translate:-50% -50%;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;box-shadow:0 8px 30px #00262a66}
+.video .ver{position:absolute;z-index:2;left:50%;top:calc((100% - 48px)/2);translate:-50% -50%;width:84px;height:84px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:#fff;box-shadow:0 8px 30px #00262a66}
 .video .ver[hidden]{display:none}.video .ver:hover{filter:brightness(1.15)}
 @media(max-width:600px){.video .ver{width:60px;height:60px}.video .ver svg{width:26px;height:26px}}
 .video .ver .parar,.video .marcha .ir{display:none}.video .marcha .parar{display:block}
