@@ -2,13 +2,15 @@
 (()=>{
   if(!['grafcetconnect.com','www.grafcetconnect.com'].includes(location.hostname)
       ||navigator.globalPrivacyControl||navigator.doNotTrack==='1')return;
+  const lang=document.documentElement.lang.toLowerCase();
   const seen=new Set();
   function count(event){
     if(seen.has(event))return;
     seen.add(event);
-    fetch('/medir?e='+event,{method:'POST',credentials:'omit',referrerPolicy:'origin',keepalive:true}).catch(()=>{});
+    const extra=event.startsWith('pagina-')?'':'&l='+lang;
+    fetch('/medir?e='+event+extra,{method:'POST',credentials:'omit',referrerPolicy:'origin',keepalive:true}).catch(()=>{});
   }
-  function page(){if(!document.hidden){count('pagina-'+document.documentElement.lang);document.removeEventListener('visibilitychange',page)}}
+  function page(){if(!document.hidden){count('pagina-'+lang);document.removeEventListener('visibilitychange',page)}}
   document.addEventListener('visibilitychange',page);
   page();
   const controls={'var-marcha':'demo-marcha','var-paro':'demo-paro','btn-demo-auto':'demo-auto','btn-demo-reset':'demo-reset'};
@@ -27,7 +29,11 @@
     if(Object.hasOwn(controls,a.id))count(controls[a.id]);
     if(a.matches('.locale a:not([aria-current])'))count('idioma');
     if(a.matches('a.photo'))count('foto-'+(a.closest('section')?.id||'hero'));
-    if(a.hostname==='github.com'&&a.pathname.includes('/releases/latest/download/'))
+    const store=a.hostname==='apps.microsoft.com'&&a.pathname.toUpperCase().includes('9NT5P57613PZ');
+    const github=a.hostname==='github.com'&&a.pathname.includes('/releases/latest/download/');
+    if(store||github)count('clic-descarga');
+    if(store)count('descarga-store');
+    if(github)
       count('descarga-'+(a.closest('.hero')?'portada':a.pathname.endsWith('.zip')?'portable':'instalador'));
     if(a.hash==='#grafcet-vivo')count('ver-demo');
     if(a.hash==='#descarga')count('ver-descargas');

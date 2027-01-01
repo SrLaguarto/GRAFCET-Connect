@@ -1,4 +1,4 @@
-const valid = /^(?:pagina-(?:es|en|de|it|fr|pl|pt-br|zh-cn)|descarga-(?:portada|instalador|portable)|foto-(?:hero|factory|condiciones|planos|modbus)|demo-(?:marcha|paro|auto|reset)|idioma|ver-demo|ver-descargas|error-js|compartir)$/;
+const valid = /^(?:pagina-(?:es|en|de|it|fr|pl|pt-br|zh-cn)|descarga-(?:portada|instalador|portable|store)|foto-(?:hero|factory|condiciones|planos|modbus)|demo-(?:marcha|paro|auto|reset)|idioma|ver-demo|ver-descargas|error-js|compartir)$/;
 const hosts = new Set(['grafcetconnect.com','www.grafcetconnect.com']);
 // Best-effort burst limit per isolate. Shared school networks may open the
 // demo on a whole classroom at once. No addresses are written to D1 or logs.
@@ -37,6 +37,10 @@ const increment = [
   "ON CONFLICT(dia,evento) DO UPDATE SET total=total+1"
 ].join(' ');
 
+// Keep the original aggregate and the language breakdown in a single transaction.
+const createBreakdown = 'CREATE TABLE IF NOT EXISTS eventos_idioma (dia TEXT, idioma TEXT, evento TEXT, total INTEGER NOT NULL, PRIMARY KEY(dia,idioma,evento))';
+const breakdown = "INSERT INTO eventos_idioma(dia,idioma,evento,total) SELECT date('now'), ?, ?, 1 WHERE (SELECT COALESCE(SUM(total),0) FROM recuentos WHERE dia=date('now')) < 40000 ON CONFLICT(dia,idioma,evento) DO UPDATE SET total=total+1";
+
 export async function onRequest({request,env}) {
   if (request.method !== 'POST') return reply(405);
   const url = new URL(request.url);
@@ -47,11 +51,30 @@ export async function onRequest({request,env}) {
   if (url.pathname !== '/medir' || url.search.length > 40 || h.has('Transfer-Encoding') ||
       (h.has('Content-Length') && h.get('Content-Length') !== '0')) return reply(400);
   const event = url.searchParams.get('e');
-  if (!event || !valid.test(event) || url.search !== '?e='+event) return reply(400);
+  const lang = url.searchParams.get('l');
+  if (lang !== null && !/^(es|en|de|it|fr|pl|pt-br|zh-cn)$/.test(lang)) return reply(400);
+  if (!event || !(valid.test(event) || (lang && event === 'clic-descarga')) ||
+      (lang && event.startsWith('pagina-')) ||
+      url.search !== '?e='+event+(lang ? '&l='+lang : '')) return reply(400);
   if (!env.METRICAS) return reply(503);
   if (!allowed(h.get('CF-Connecting-IP'), Date.now())) return reply(429);
   try {
-    const result = await env.METRICAS.prepare(increment).bind(event).run();
+    const db = env.METRICAS;
+    const aggregate = db.prepare(increment).bind(event);
+    const locale = lang || (event.startsWith('pagina-') ? event.slice(7) : null);
+    if (!locale) {
+      const result = await aggregate.run();
+      return reply(result.meta.changes ? 204 : 429);
+    }
+    const write = () => db.batch([db.prepare(breakdown).bind(locale, lang ? event : 'pagina'), aggregate]);
+    let result;
+    try {
+      [, result] = await write();
+    } catch (err) {
+      if (!String(err).includes('no such table: eventos_idioma')) throw err;
+      await db.prepare(createBreakdown).run();
+      [, result] = await write();
+    }
     return reply(result.meta.changes ? 204 : 429);
   } catch {
     return reply(503);
