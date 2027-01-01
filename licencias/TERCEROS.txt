@@ -1,7 +1,7 @@
 GRAFCET Connect: avisos y licencias de terceros
 =================================================
 
-Versión del programa: 2.0.1
+Versión del programa: 2.0.2
 Titular / copyright: © 2026–2027 Diego Laguarta Craver (repositorio: SrLaguarto).
 Licencia propia: software gratuito (Freeware) para uso personal, educativo,
 profesional y empresarial (véase LICENCIA-DE-USO.txt).
@@ -25,7 +25,9 @@ fuentes):
      pueden sustituirse por otra versión compatible. Se permite modificar y
      sustituir esas bibliotecas, volver a enlazar el programa, ejecutar el
      resultado y realizar la ingeniería inversa necesaria para depurar dichas
-     modificaciones.
+     modificaciones. Instrucciones paso a paso:
+     SUSTITUCION-BIBLIOTECAS-LGPL.md (en inglés,
+     SUSTITUCION-BIBLIOTECAS-LGPL-en.md).
    - Véase FUENTES-LGPL.txt para descargas y huellas SHA-256.
    - Contacto: grafcetconnect@outlook.com
    - Lista de componentes de terceros incluidos en Qt 6:

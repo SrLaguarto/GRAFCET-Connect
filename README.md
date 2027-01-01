@@ -132,7 +132,7 @@ Un sello que permite comprobar si el archivo `.grafnet` conserva una firma váli
 Un simulador de fábricas puede enviar valores con decimales. Una variable Entera los redondea al entero más cercano y avisa. Para conservar los decimales, usa una variable Decimal.
 
 **¿Es gratis?**
-Sí. La versión 2.0.1 es gratuita para particulares, centros educativos y empresas.
+Sí. La versión 2.0.2 es gratuita para particulares, centros educativos y empresas.
 
 ## Comunicar un fallo
 
@@ -140,9 +140,9 @@ Los fallos y las sugerencias se comunican en las [Issues de GitHub](https://gith
 
 ## Licencia
 
-La versión 2.0.1 se distribuye como [Freeware](LICENSE). Las versiones hasta la 1.2.6 conservan su licencia GPL-3.0. Puedes alojar y compartir los paquetes oficiales completos de forma gratuita bajo estas condiciones. El código propio es privado. Contacto: grafcetconnect@outlook.com
+La versión 2.0.2 se distribuye como [Freeware](LICENSE). Las versiones hasta la 1.2.6 conservan su licencia GPL-3.0. Puedes alojar y compartir los paquetes oficiales completos de forma gratuita bajo estas condiciones. El código propio es privado. Contacto: grafcetconnect@outlook.com
 
-Las bibliotecas de Qt (PySide6, LGPL v3) van en el programa como ficheros separados. Sus textos y los de los demás componentes de terceros están en la carpeta `licencias/` del programa. Código fuente de las bibliotecas de Qt incluidas: [Qt 6.12.1](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz) y [PySide6 y Shiboken6 6.12.1](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz). El programa se ofrece sin garantías adicionales, respetando los derechos irrenunciables.
+Las bibliotecas de Qt (PySide6, LGPL v3) van en el programa como ficheros separados y [puedes cambiarlas](docs/SUSTITUCION-BIBLIOTECAS-LGPL.md) ([English](docs/SUSTITUCION-BIBLIOTECAS-LGPL-en.md)). Sus textos y los de los demás componentes de terceros están en la carpeta `licencias/` del programa. Código fuente de las bibliotecas de Qt incluidas: [Qt 6.12.1](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz) y [PySide6 y Shiboken6 6.12.1](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz). El programa se ofrece sin garantías adicionales, respetando los derechos irrenunciables.
 
 ---
 

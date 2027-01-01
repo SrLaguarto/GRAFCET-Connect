@@ -1,4 +1,4 @@
-﻿GRAFCET Connect 2.0.1 · Licenza d’uso gratuito
+﻿GRAFCET Connect 2.0.2 · Licenza d’uso gratuito
 © 2026–2027 Diego Laguarta Craver
 
 Puoi installare, usare e copiare per sicurezza questa versione gratuitamente, senza limiti di installazioni, anche a scuola, in azienda e per lavori retribuiti. I tuoi progetti restano tuoi.
@@ -6,6 +6,8 @@ Puoi installare, usare e copiare per sicurezza questa versione gratuitamente, se
 Puoi ospitare e condividere gratuitamente su altri siti il programma di installazione ufficiale o il pacchetto portatile completo e inalterato, conservando avvisi, licenze e accesso ai sorgenti corrispondenti di terzi. Puoi condividere il link ufficiale. Se hai ottenuto il programma da uno store, puoi scaricare gratuitamente dal link ufficiale il pacchetto portatile della stessa versione, anche per sostituirne le librerie.
 
 Il codice sorgente proprietario è privato. Senza autorizzazione scritta non puoi rivendere il programma, distribuirlo a pagamento, modificarlo, distribuirne versioni modificate, rimuovere le attribuzioni o presentarlo come tuo.
+
+In via eccezionale, puoi modificare e sostituire le librerie Qt, PySide6 e Shiboken6 incluse, ricombinarle con il programma, eseguire il risultato ed effettuare la retroingegneria necessaria per correggere errori in tali modifiche, come previsto dalla LGPL v3. Nessun’altra condizione di questo testo limita tale diritto. Istruzioni (in inglese): https://github.com/SrLaguarto/GRAFCET-Connect/blob/main/docs/SUSTITUCION-BIBLIOTECAS-LGPL-en.md
 
 Queste condizioni riguardano solo i componenti proprietari di questa versione. Restano validi i diritti acquisiti, i diritti di legge e le licenze di terzi, inclusa la sostituzione delle librerie e la retroingegneria per correggere errori nelle modifiche alle librerie secondo la LGPL.
 
