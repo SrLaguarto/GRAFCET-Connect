@@ -1,48 +1,49 @@
+<p align="center"><strong>English</strong> · <a href="docs/readme/es.md">Español</a> · <a href="docs/readme/fr.md">Français</a> · <a href="docs/readme/de.md">Deutsch</a> · <a href="docs/readme/it.md">Italiano</a> · <a href="docs/readme/pt-br.md">Português (BR)</a> · <a href="docs/readme/pl.md">Polski</a> · <a href="docs/readme/zh-cn.md">简体中文</a></p>
+
 <p align="center">
-  <a href="https://grafcetconnect.com/"><img src="web/img/logo.png" width="72" alt="GRAFCET Connect"></a>
+  <a href="https://grafcetconnect.com/en/"><img src="web/img/logo.png" width="72" alt="GRAFCET Connect"></a>
 </p>
 
 <h1 align="center">GRAFCET Connect</h1>
 
 <p align="center">
-  <strong>Dibuja y simula tu GRAFCET.</strong><br>
-  Gratis · Sin registro · Windows 10 y 11 de 64 bits
+  <strong>Draw and simulate your GRAFCET.</strong><br>
+  Free · No account required · Windows 10 and 11 (64-bit)
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe">Descargar para Windows</a></strong>
-  &nbsp; · &nbsp; <a href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-portable.zip">Versión portable</a>
-  &nbsp; · &nbsp; <a href="https://grafcetconnect.com/#grafcet-vivo">Probar en el navegador</a>
+  <strong><a href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-setup.exe">Download for Windows</a></strong>
+  &nbsp; · &nbsp; <a href="https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest/download/GRAFCET-Connect-portable.zip">Portable version</a>
+  &nbsp; · &nbsp; <a href="https://grafcetconnect.com/en/#grafcet-vivo">Try it in your browser</a>
 </p>
 
-[![Simulación en GRAFCET Connect con las etapas activas resaltadas en verde](web/img/v2-simulacion.png)](https://grafcetconnect.com/#grafcet-vivo)
+[![From diagram to simulation](web/img/en/v2-simulacion.png)](https://grafcetconnect.com/en/#grafcet-vivo)
 
-## Del dibujo a la simulación
+## From diagram to simulation
 
-Arrastra etapas, transiciones y acciones. Pulsa **Simular**, cambia las entradas y sigue en verde las etapas activas. Puedes trabajar sin conexión a internet.
+Drag steps, transitions and actions into place. Start the simulation, change the inputs and watch the active steps turn green. You can work offline.
 
-- **Formulador visual.** Construye las condiciones con botones o escríbelas a mano.
-- **Factory I/O y Modbus TCP.** Conecta tu escena mediante el Web Server de Factory I/O o [configura Modbus TCP](docs/PRIMERA_CONEXION_MODBUS.md).
-- **Planos.** Organiza el esquema en hojas con cajetín y exporta el resultado a PDF o SVG.
+- [**Visual formula editor**](https://grafcetconnect.com/en/#condiciones) · Build conditions with buttons or type them directly.
+- [**Factory I/O**](https://grafcetconnect.com/en/#factory) / [**Modbus TCP**](https://grafcetconnect.com/en/#modbus) · Connect to a Factory I/O scene through its Web Server or exchange signals over Modbus TCP.
+- [**Drawing sheets**](https://grafcetconnect.com/en/#planos) · Arrange the diagram on sheets with title blocks and export to PDF or SVG.
 
-En el programa, pulsa **F1** para abrir el manual. La interfaz y el manual están disponibles en ocho idiomas.
+Press **F1** to open the manual. Both the interface and the manual are available in eight languages.
 
-[Web oficial](https://grafcetconnect.com/) · [Novedades y descargas](https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest) · [Comunicar un fallo](https://github.com/SrLaguarto/GRAFCET-Connect/issues)
+[Website](https://grafcetconnect.com/en/) · [Releases and downloads](https://github.com/SrLaguarto/GRAFCET-Connect/releases/latest) · [Report a bug](https://github.com/SrLaguarto/GRAFCET-Connect/issues)
 
 ---
 
-Uso gratuito para particulares, centros educativos y empresas. [Licencia de uso](LICENSE)
+Free for individuals, schools and businesses. [License](licencias/LICENCIA-DE-USO-en.txt)
 
 <details>
-<summary>Licencias, bibliotecas Qt y marcas</summary>
+<summary>Licenses, Qt libraries and trademarks</summary>
 
-Las versiones hasta la 1.2.6 conservan su licencia GPL-3.0. Puedes alojar y compartir los paquetes oficiales completos de forma gratuita bajo estas condiciones. El código propio es privado. Contacto: grafcetconnect@outlook.com
+The application is proprietary. Versions up to 1.2.6 retain their GPL-3.0 license. [LICENSE](LICENSE) · grafcetconnect@outlook.com
 
-Las bibliotecas de Qt (PySide6, LGPL v3) van en el programa como ficheros separados y [puedes cambiarlas](docs/SUSTITUCION-BIBLIOTECAS-LGPL.md) ([English](docs/SUSTITUCION-BIBLIOTECAS-LGPL-en.md)). Sus textos y los de los demás componentes de terceros están en la carpeta `licencias/` del programa. Código fuente de las bibliotecas de Qt incluidas: [Qt 6.12.1](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz) y [PySide6 y Shiboken6 6.12.1](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz). El programa se ofrece sin garantías adicionales, respetando los derechos irrenunciables.
+Qt / PySide6 · [LGPL v3](licencias/LGPL-3.0.txt) · [Replace Qt libraries (EN)](docs/SUSTITUCION-BIBLIOTECAS-LGPL-en.md) · [ES](docs/SUSTITUCION-BIBLIOTECAS-LGPL.md)
 
----
+Source code · [Qt 6.12.1](https://download.qt.io/official_releases/qt/6.12/6.12.1/single/qt-everywhere-src-6.12.1.tar.xz) · [PySide6 / Shiboken6 6.12.1](https://download.qt.io/official_releases/QtForPython/pyside6/PySide6-6.12.1-src/pyside-setup-everywhere-src-6.12.1.tar.xz)
 
-### Aviso legal
-*Factory I/O es una marca registrada de Real Games. GRAFCET Connect es un proyecto independiente y no está afiliado, patrocinado ni respaldado oficialmente por Real Games.*
+*Factory I/O · Real Games. GRAFCET Connect is independent and is not affiliated with or endorsed by Real Games.*
 
 </details>
