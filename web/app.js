@@ -49,10 +49,25 @@ all('a.photo').forEach(el=>el.onclick=e=>{
   dialog.showModal();
 });
 dialog.onclick=()=>dialog.close();
+/* El vídeo arranca solo al verse y para al salir de la pantalla; el botón manda sobre lo automático. */
 for(const ver of all('.video .ver')){
-  const video=ver.parentElement.querySelector('video');
-  video.controls=false;ver.hidden=false;
-  ver.onclick=()=>{ver.hidden=true;video.controls=true;video.focus();video.play().catch(()=>{})};
+  const video=ver.parentElement.querySelector('video'),reproducir=ver.getAttribute('aria-label');
+  let quiere=!matchMedia('(prefers-reduced-motion: reduce)').matches&&!navigator.connection?.saveData;
+  const pintar=()=>{
+    const marcha=!video.paused;
+    ver.classList.toggle('marcha',marcha);
+    ver.setAttribute('aria-label',marcha?ver.dataset.pausa:reproducir);
+    ver.hidden=false;
+  };
+  const arrancar=()=>video.play().catch(e=>{if(e.name!=='AbortError'){quiere=false;pintar()}});
+  video.controls=false;video.muted=true;
+  video.addEventListener('playing',pintar);
+  video.addEventListener('pause',()=>{if(!quiere)pintar()});
+  ver.onclick=()=>{quiere=video.paused;if(quiere)arrancar();else video.pause()};
+  if(!quiere)pintar();
+  new IntersectionObserver(([e])=>{
+    if(!e.isIntersecting)video.pause();else if(quiere)arrancar();
+  },{threshold:.35}).observe(video);
 }
 
 (function(){
