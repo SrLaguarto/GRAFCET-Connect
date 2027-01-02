@@ -11,7 +11,14 @@ function elegirIdioma(lista) {
 (() => {
   if (/bot|crawl|spider/i.test(navigator.userAgent)) return;
   const url = new URL(location.href);
-  if (url.searchParams.get('lang') === 'es') {
+  const current = document.documentElement.lang.toLowerCase();
+  // Search results can point to any translation. Keep explicit shared links intact.
+  let google = false;
+  try {
+    google = /^(?:www[.])?google[.](?:[a-z]{2,3}|(?:com|co)[.][a-z]{2})$/.test(new URL(document.referrer).hostname);
+  } catch {}
+  if (!google && current !== 'es') return;
+  if (current === 'es' && url.searchParams.get('lang') === 'es') {
     url.searchParams.delete('lang');
     history.replaceState(history.state,'',url);
     return;
@@ -19,7 +26,10 @@ function elegirIdioma(lista) {
   const browser = navigator.language || navigator.languages?.[0] || '';
   let chosen;
   try { chosen = JSON.parse(localStorage.getItem('gc-idioma-v2')); } catch {}
-  const lang = chosen?.browser === browser && ['es','en','fr','de','it','pl','pt-br','zh-cn'].includes(chosen.lang)
+  const lang = !google && chosen?.browser === browser && ['es','en','fr','de','it','pl','pt-br','zh-cn'].includes(chosen.lang)
     ? chosen.lang : elegirIdioma([browser,...(navigator.languages || [])]);
-  if (lang !== 'es') location.replace('/'+lang+'/'+url.search+url.hash);
+  if (lang === current) return;
+  url.pathname = lang === 'es' ? '/' : '/'+lang+'/';
+  if (lang === 'es') url.searchParams.set('lang','es');
+  location.replace(url.href);
 })();
