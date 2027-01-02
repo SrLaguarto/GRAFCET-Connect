@@ -1,6 +1,8 @@
 'use strict';
 const $=s=>document.querySelector(s),all=s=>[...document.querySelectorAll(s)];
 const root=document.documentElement;
+const copyrightYear=$('[data-copyright-year]');
+if(copyrightYear)copyrightYear.textContent=String(Math.max(2027,new Date().getFullYear()));
 try {root.classList.toggle('dark',localStorage.getItem('gc-theme')==='dark')}catch{}
 $('#theme').onclick=()=>{
   root.classList.toggle('dark');
